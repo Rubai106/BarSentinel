@@ -163,7 +163,7 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                 when (state.step) {
                     CompileStep.TYPE -> TypeStep(
                         selected = state.answers.type,
-                        onSelect = { viewModel.updateAnswers { it.copy(type = it) } },
+                        onSelect = { selected -> viewModel.updateAnswers { it.copy(type = selected) } },
                         onTemplate = { template ->
                             viewModel.applyTemplate(template)
                             templateNotice = "Template applied: ${template.label}. Adjust any answer."
@@ -171,19 +171,19 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                     )
                     CompileStep.VENUE -> VenueStep(
                         selected = state.answers.venue,
-                        onSelect = { viewModel.updateAnswers { it.copy(venue = it) } }
+                        onSelect = { selected -> viewModel.updateAnswers { it.copy(venue = selected) } }
                     )
                     CompileStep.TIME -> TimeStep(
                         afterDark = state.answers.afterDark,
                         duration = state.answers.durationMinutes,
-                        onAfterDark = { viewModel.updateAnswers { it.copy(afterDark = it) } },
-                        onDuration = { viewModel.updateAnswers { it.copy(durationMinutes = it) } }
+                        onAfterDark = { value -> viewModel.updateAnswers { it.copy(afterDark = value) } },
+                        onDuration = { value -> viewModel.updateAnswers { it.copy(durationMinutes = value) } }
                     )
                     CompileStep.PEOPLE -> PeopleStep(
                         company = state.answers.company,
                         counterparty = state.answers.counterparty,
                         counterpartySet = state.answers.counterpartySet,
-                        onCompany = { viewModel.updateAnswers { it.copy(company = it) } },
+                        onCompany = { selected -> viewModel.updateAnswers { it.copy(company = selected) } },
                         onCounterparty = { value ->
                             viewModel.updateAnswers { it.copy(counterparty = value, counterpartySet = true) }
                         }
@@ -191,8 +191,8 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                     CompileStep.TRAVEL -> TravelStep(
                         travel = state.answers.travel,
                         connectivity = state.answers.connectivity,
-                        onTravel = { viewModel.updateAnswers { it.copy(travel = it) } },
-                        onConnectivity = { viewModel.updateAnswers { it.copy(connectivity = it) } }
+                        onTravel = { selected -> viewModel.updateAnswers { it.copy(travel = selected) } },
+                        onConnectivity = { selected -> viewModel.updateAnswers { it.copy(connectivity = selected) } }
                     )
                     CompileStep.REVIEW -> Unit
                 }

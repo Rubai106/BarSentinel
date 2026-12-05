@@ -36,7 +36,7 @@ fun CountdownRing(
         Canvas(modifier = Modifier.size(size)) {
             val stroke = 9.dp.toPx()
             val inset = stroke / 2f
-            val arcSize = Size(size.width - stroke, size.height - stroke)
+            val arcSize = Size(this.size.width - stroke, this.size.height - stroke)
             drawArc(
                 color = Color.White.copy(alpha = 0.12f),
                 startAngle = 0f,

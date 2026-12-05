@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.barsentinel.BarsentinelApp
+import com.barsentinel.BarSentinelApp
 import com.barsentinel.domain.chain.HashChain
 import com.barsentinel.ui.components.GlassColumnCard
 import com.barsentinel.ui.theme.Danger
@@ -47,7 +47,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
     val context = LocalContext.current
-    val app = context.applicationContext as BarsentinelApp
+    val app = context.applicationContext as BarSentinelApp
     val viewModel: TimelineVerifyViewModel = viewModel(
         factory = TimelineVerifyViewModelFactory(app.container.timelineDao, envelopeId)
     )
