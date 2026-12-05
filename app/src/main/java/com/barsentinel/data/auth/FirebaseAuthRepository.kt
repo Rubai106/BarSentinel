@@ -29,8 +29,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  *   false and every call fails with a plain message instead of crashing.
  * - SMS delivery depends on the network. The screens say so; the code
  *   never claims a code was delivered.
- * - Error messages are mapped to plain language. Firebase's raw messages
- *   (which can contain internal detail) are never shown.
+ * - Error messages are mapped to plain language where the cause is known.
+ *   For an unknown failure the message includes Firebase's own detail in
+ *   brackets, so a failed sign-in on the device names its real cause
+ *   (reCAPTCHA, quota, app not authorised) instead of hiding it.
  */
 class FirebaseAuthRepository(context: Context) : AuthRepository {
 
@@ -142,8 +144,8 @@ class FirebaseAuthRepository(context: Context) : AuthRepository {
                 detail.contains("network", ignoreCase = true) ->
                     "No network connection. Check your signal and try again."
                 detail.contains("quota", ignoreCase = true) ->
-                    "SMS sending is temporarily unavailable. Try again later."
-                else -> "Sign-in failed. Try again."
+                    "SMS sending is temporarily unavailable. Firebase says: ${detail.trim()}"
+                else -> "Sign-in failed (${error.javaClass.simpleName}: ${detail.trim()}). Try again."
             }
         }
     }
