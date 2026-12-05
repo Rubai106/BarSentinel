@@ -2,51 +2,63 @@
            AI USAGE DECLARATION
 ============================================================
 
-Name:
+Name: Samin Yeasar Rubai
 Student ID:
-Assignment:
-Date:
+Assignment: CSE489 Android Application Development — BarSentinel, Milestone 2
+Date: 5 December 2026
 
 ------------------------------------------------------------
 1. AI TOOLS USED (check all that apply)
 ------------------------------------------------------------
 [ ] None
-[ ] ChatGPT
+[x] ChatGPT
 [ ] GitHub Copilot
 [ ] Google Gemini
 [ ] Claude
 [ ] Cursor
-[ ] Other: ________________
+[x] Other: Muse (Meta AI assistant)
 
 ------------------------------------------------------------
 2. PURPOSE OF AI USE (check all that apply)
 ------------------------------------------------------------
-[ ] Learning/understanding concepts
-[ ] Debugging my code
-[ ] Generating code snippets
-[ ] Writing text content
-[ ] Design/styling ideas
-[ ] Image generation
-[ ] Other: ________________
+[x] Learning/understanding concepts
+[x] Debugging my code
+[x] Generating code snippets
+[x] Writing text content
+[x] Design/styling ideas
+[x] Image generation
 
 ------------------------------------------------------------
 3. DESCRIPTION OF AI USE
 ------------------------------------------------------------
 Briefly describe what you used AI for and how:
 
-
-
-
-
+ChatGPT produced the first draft of the 15-feature idea list for
+BarSentinel. Muse (Meta AI assistant) then helped through the whole
+build: it wrote the full project specification, the wireframe and
+schema diagrams, the design research and home-screen mockup, the
+app code for Phases 1–3 (scaffold, design system, engagement
+compiler, hash-chained timeline, compile wizard, scenario tester,
+Firebase phone registration and login), the project documentation,
+and the CI workflow. It also debugged build failures and the
+Firebase SMS setup with me, and reviewed the code in four audit
+rounds whose findings were then fixed. I reviewed the code, built
+it in Android Studio on my own machine, tested sign-in on my own
+phone, and I am responsible for the final submission.
 
 ------------------------------------------------------------
 4. AI-ASSISTED SECTIONS
 ------------------------------------------------------------
 List specific files/sections where AI helped significantly:
 
-File: _________________ Section: _________________
-File: _________________ Section: _________________
-File: _________________ Section: _________________
+File: barsentinel-specification.pdf (held outside the repo) Section: full specification, sections 1-20
+File: docs/barsentinel-wireframes.pdf Section: all 14 screen wireframes
+File: docs/barsentinel-schema-diagram.pdf Section: database schema diagram (13 entities)
+File: app/ (Phase 1) Section: scaffold, design system, compiler rules engine, hash chain
+File: app/ (Phase 2) Section: compile wizard, precautions review, scenario tester
+File: app/ (Phase 3) Section: timeline writer and verify screen, Firebase phone auth
+File: docs/ Section: architecture, rules catalogue, threat model, measurements, demo script, auth
+File: .github/workflows/android.yml Section: CI workflow (unit tests)
 
 ------------------------------------------------------------
 5. DECLARATION
