@@ -1,0 +1,68 @@
+name: Android unit tests
+
+# Runs the JVM unit tests (Gate G1: the 33-case scenario suite, plus the
+# compiler, invalidation, hash-chain, timeline and phone-number tests) on
+# every push to main and on pull requests. The instrumented tests
+# (DraftSaveAtomicityTest) need a device or emulator and are not run here.
+#
+# Two repo facts shape this workflow:
+# - gradle-wrapper.jar is not in the repo (Android Studio regenerates it),
+#   so Gradle is installed directly instead of using ./gradlew.
+# - google-services.json is gitignored and never pushed, but the
+#   google-services plugin needs the file to configure the build. CI writes
+#   a placeholder with the right package name before running the tests.
+#   It is only a build placeholder: no real Firebase project, no real
+#   sign-in — the unit tests never touch Firebase.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform and build tools
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "8.7"
+
+      - name: Write placeholder google-services.json (build only)
+        run: |
+          cat > app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "barsentinel-ci"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                  "android_client_info": { "package_name": "com.barsentinel" }
+                },
+                "api_key": [{ "current_key": "CI_PLACEHOLDER" }],
+                "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+              }
+            ]
+          }
+          JSON
+
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --no-daemon
