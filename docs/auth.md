@@ -60,7 +60,15 @@ call fails with a plain message.
 - No "verified advocate" claim anywhere: phone verification proves the
   advocate controls the number, nothing more (spec §12).
 
-## Versions (verified against Google's Maven repo, 5 Dec 2026)
+## Versions (verified 5 Dec 2026)
 
-- Firebase BOM `35.2.0` (latest), google-services plugin `4.6.0`
-  (latest). Declared in `gradle/libs.versions.toml`.
+- `firebase-auth` **23.2.0**, pinned directly (no BOM). The first attempt
+  used Firebase BOM 35.2.0, whose firebase-auth 25.0.0 is compiled with
+  Kotlin 2.4 metadata — this project uses Kotlin 2.0.20, so the build
+  failed with "binary version of its metadata is 2.4.0, expected 2.0.0".
+  23.2.0 was verified in the sandbox to compile clean under kotlinc
+  2.0.20 (a stub using FirebaseAuth / PhoneAuthOptions / PhoneAuthProvider
+  compiled; the same stub reproduces the 2.4.0 error against 25.0.0).
+  Do not raise the BOM or the auth version without raising Kotlin first.
+- google-services plugin `4.6.0` (latest). Declared in
+  `gradle/libs.versions.toml`.
