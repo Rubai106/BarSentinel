@@ -57,16 +57,17 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
             )
 
             Section("Who sees what") {
-                Body("Today, nothing leaves this phone. Your plans, drafts and timelines are stored only in the app's on-device database. There is no buddy view yet and no server copy — nobody else can see anything.")
+                Body("Your plans, drafts and timelines stay on this phone — no server copy, no buddy view yet, nobody else can see them.")
+                Body("One thing does leave the phone: sign-in. Your number is sent to Firebase (Google) to verify it and prevent abuse. That is the only data that leaves the device.")
                 Body("Planned: when buddy sharing lands, your buddy will see status only — for example, “Checked in 12 minutes ago, on schedule” — with no map, no coordinates and no history. Your second contact will see nothing until the buddy has not acknowledged an escalation.")
             }
             Section("Location — planned, not built") {
                 Body("BarSentinel does not collect your location yet. The design, when it lands, is: precise location collected only while an envelope is active or SOS has fired; only the latest fix kept, no history built; released to your buddy only when a check-in is missed or SOS fires, with the release written to your timeline; deleted on safe closure, with the deletion logged.")
             }
             Section("What BarSentinel cannot do") {
-                Body("It cannot guarantee an emergency-service response. SOS notifies your buddy and offers the 999 dialler — the response is theirs, not the app's.")
-                Body("With no data signal and no cellular service anywhere in the chain, delivery cannot be guaranteed. The app says so on screen instead of pretending otherwise.")
-                Body("The timeline proves the record has not changed since it was written. It does not prove the events themselves were true, and it does not establish court admissibility.")
+                Body("It cannot guarantee an emergency-service response, and SOS is not wired up yet: in this build the SOS button is a demonstration only — it opens a dialog and notifies nobody. Planned: SOS will notify your buddy and offer the 999 dialler, and the response is theirs, not the app's.")
+                Body("Planned: with no data signal and no cellular service anywhere in the chain, delivery cannot be guaranteed. The app does not handle that case yet — offline delivery states, and the honest on-screen wording for them, arrive with the escalation ladder (Phase 4).")
+                Body("The timeline's hash chain proves the stored events link together unchanged, and a separate record of the last event's hash — kept apart from the database — catches events cut off the end. It does not prove the events themselves were true, it does not establish court admissibility, and it cannot rule out someone rewriting the database and that separate record together.")
                 Body("No identity is verified. BarSentinel does not check Bar Council membership or any professional credential.")
             }
             Section("Permissions, when they are asked") {

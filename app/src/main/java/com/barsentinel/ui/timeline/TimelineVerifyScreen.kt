@@ -40,16 +40,17 @@ import java.time.format.DateTimeFormatter
 
 /**
  * Timeline + verify (spec §10, §11, Phase 3). One verdict card — Valid,
- * Broken at a named event, or Empty — plus the per-event list. The copy
- * stays honest: the chain proves the record has not changed since it was
- * written; it does not prove the events themselves were true.
+ * Broken at a named event, Record incomplete (anchor mismatch), or Empty —
+ * plus the per-event list. The copy stays honest: the chain proves the
+ * record has not changed since it was written, and the anchor catches
+ * events cut off the end; neither proves the events themselves were true.
  */
 @Composable
 fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
     val viewModel: TimelineVerifyViewModel = viewModel(
-        factory = TimelineVerifyViewModelFactory(app.container.timelineDao, envelopeId)
+        factory = TimelineVerifyViewModelFactory(app.container.timelineDao, envelopeId, app.container.chainHeadAnchor)
     )
     val state by viewModel.state.collectAsState()
 
@@ -102,7 +103,10 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     "The chain proves this record has not changed since it was " +
-                        "written. It does not prove the events themselves were true.",
+                        "written, and a separate record of the last event's hash — kept " +
+                        "apart from the database — catches events cut off the end. It does " +
+                        "not prove the events themselves were true, and it cannot rule out " +
+                        "someone rewriting the database and that separate record together.",
                     color = TextMuted,
                     fontSize = 13.sp
                 )
@@ -150,12 +154,14 @@ private fun verdictTitle(verdict: HashChain.Verification, eventCount: Int): Stri
     HashChain.Verification.Valid -> "Chain intact · $eventCount events"
     HashChain.Verification.Empty -> "No events yet"
     is HashChain.Verification.Broken -> "Broken at event #${verdict.sequence}"
+    is HashChain.Verification.AnchorMismatch -> "Record incomplete"
 }
 
 private fun verdictColor(verdict: HashChain.Verification) = when (verdict) {
     HashChain.Verification.Valid -> Success
     HashChain.Verification.Empty -> TextSecondary
     is HashChain.Verification.Broken -> Danger
+    is HashChain.Verification.AnchorMismatch -> Danger
 }
 
 private fun verdictDetail(verdict: HashChain.Verification): String = when (verdict) {
@@ -164,6 +170,8 @@ private fun verdictDetail(verdict: HashChain.Verification): String = when (verdi
     HashChain.Verification.Empty ->
         "No events recorded for this envelope yet. Saving a plan records its first event."
     is HashChain.Verification.Broken ->
+        verdict.reason
+    is HashChain.Verification.AnchorMismatch ->
         verdict.reason
 }
 

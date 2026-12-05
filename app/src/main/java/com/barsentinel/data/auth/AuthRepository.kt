@@ -16,9 +16,12 @@ sealed interface AuthResult {
      * [isNewUser] is true when this sign-in created the account — Firebase
      * phone sign-in creates an account on first use, so the screens need
      * this to enforce the Register / Log in distinction: logging in with
-     * a number that had no account must not silently register it.
+     * a number that had no account must not silently register it. It is
+     * null when Firebase did not say whether the account is new; that
+     * unknown must fail closed (ask to try again), never be read as
+     * "existing account".
      */
-    data class SignedIn(val user: SignedInUser, val isNewUser: Boolean = false) : AuthResult
+    data class SignedIn(val user: SignedInUser, val isNewUser: Boolean? = null) : AuthResult
     data class Failed(val message: String) : AuthResult
 }
 

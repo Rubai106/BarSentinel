@@ -77,4 +77,80 @@ class TimelineChainTest {
         result as HashChain.Verification.Broken
         assertEquals(3L, result.sequence)
     }
+
+    @Test
+    fun jsonStringEscapesQuotesBackslashesAndNewlines() {
+        val payload = TimelineChain.statusPayload(
+            "PROPOSED",
+            "Say \"hi\" \\ and a new\nline"
+        )
+        assertEquals(
+            """{"status":"PROPOSED","detail":"Say \"hi\" \\ and a new\nline"}""",
+            payload
+        )
+    }
+
+    @Test
+    fun jsonStringEscapesControlCharacters() {
+        assertEquals("\"\\u0001\"", TimelineChain.jsonString("\u0001"))
+        assertEquals("\"a\\tb\"", TimelineChain.jsonString("a\tb"))
+    }
+
+    @Test
+    fun anchorCheckPassesWhenHeadMatchesAnchor() {
+        val events = buildChain(4)
+        val head = events.last()
+        assertEquals(
+            TimelineChain.AnchorCheck.Ok,
+            TimelineChain.checkAnchor(events, head.sequence, head.eventHash)
+        )
+    }
+
+    @Test
+    fun anchorCheckPassesWhenAnchorLagsBehindHead() {
+        // The app was killed between writing event #4 and recording the
+        // anchor, so the anchor still points at #3. The head is ahead and
+        // the anchored event matches, so this is not tampering.
+        val events = buildChain(4)
+        val third = events[2]
+        assertEquals(
+            TimelineChain.AnchorCheck.Ok,
+            TimelineChain.checkAnchor(events, third.sequence, third.eventHash)
+        )
+    }
+
+    @Test
+    fun anchorCheckFailsWhenEventsCutOffTheEnd() {
+        val full = buildChain(5)
+        val truncated = full.take(3)
+        val head = full.last()
+        val result = TimelineChain.checkAnchor(truncated, head.sequence, head.eventHash)
+        assertTrue(result is TimelineChain.AnchorCheck.Mismatch)
+        result as TimelineChain.AnchorCheck.Mismatch
+        assertTrue(result.reason.contains("cut off the end"))
+    }
+
+    @Test
+    fun anchorCheckFailsWhenAnchoredEventHashChanged() {
+        val events = buildChain(4)
+        val third = events[2]
+        val result = TimelineChain.checkAnchor(events, third.sequence, "deadbeef")
+        assertTrue(result is TimelineChain.AnchorCheck.Mismatch)
+    }
+
+    @Test
+    fun anchorCheckFailsWhenAllEventsRemoved() {
+        val result = TimelineChain.checkAnchor(emptyList(), 4L, "deadbeef")
+        assertTrue(result is TimelineChain.AnchorCheck.Mismatch)
+        result as TimelineChain.AnchorCheck.Mismatch
+        assertTrue(result.reason.contains("empty"))
+    }
+
+    @Test
+    fun anchorCheckPassesWithNoAnchorRecorded() {
+        assertEquals(
+            TimelineChain.AnchorCheck.Ok,
+            TimelineChain.checkAnchor(buildChain(3), null, null)
+        )
+    }
 }

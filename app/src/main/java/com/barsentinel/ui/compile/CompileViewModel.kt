@@ -255,7 +255,7 @@ class CompileViewModelFactory(
             container.database,
             container.envelopeDao,
             container.compilerDao,
-            TimelineWriter(container.timelineDao),
+            TimelineWriter(container.timelineDao, container.chainHeadAnchor),
             container.authRepository
         ) as T
     }

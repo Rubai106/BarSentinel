@@ -191,10 +191,10 @@ private fun Header(isLive: Boolean) {
         )
         Surface(
             shape = RoundedCornerShape(50),
-            color = if (isLive) Success else Gold
+            color = Gold
         ) {
             Text(
-                text = if (isLive) "● LIVE" else "DEMO",
+                text = if (isLive) "● DEMO · LIVE PREVIEW" else "DEMO",
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -367,7 +367,7 @@ private fun LiveContent(
     InfoCard(
         icon = Icons.Filled.LocationOn,
         title = "Location escrow",
-        subtitle = "Precise location stays on this phone until a missed check-in or SOS.",
+        subtitle = "Planned — location is not collected in this build.",
         onClick = null
     )
     Spacer(modifier = Modifier.height(10.dp))

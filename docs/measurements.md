@@ -56,7 +56,17 @@ event — both results published.
 | Check | Status |
 |---|---|
 | Unit tests: clean / tampered / deleted / reordered | Passing (see `HashChainTest`) |
+| Anchor: tail deletion detected | Passing (see `TimelineChainTest` — checkAnchor) |
 | Live tamper demo on exported bundles | Not yet measured |
+
+The hash chain alone cannot detect events cut off the end — the
+remaining prefix still verifies. The verifier also checks the stored
+chain against a chain-head anchor: the (sequence, hash) of the last
+event the writer recorded, kept in SharedPreferences apart from the
+Room database. That catches truncation and casual tampering. It does
+not rule out someone rewriting the database and the anchor together;
+a signed export (Phase 6) would be the next step, not a claim made
+here.
 
 ## Compiler correctness (Gate G1)
 

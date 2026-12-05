@@ -1,6 +1,8 @@
 package com.barsentinel.data.demo
 
-import com.barsentinel.data.local.TimelineDao
+import androidx.room.withTransaction
+import com.barsentinel.data.local.BarSentinelDatabase
+import com.barsentinel.data.local.ChainHeadAnchor
 import com.barsentinel.data.local.TimelineWriter
 import com.barsentinel.domain.compiler.EngagementCompiler
 import com.barsentinel.domain.timeline.TimelineChain
@@ -14,53 +16,72 @@ import com.barsentinel.domain.timeline.TimelineChain
  * preview (draft, plan v1, plan v2 accepted, live, two check-ins) and
  * match the demo envelope's story: plan v2 accepted, check-in 2 of 5.
  *
- * Idempotent: it does nothing when the demo envelope already has events,
- * so it never duplicates or rewrites the chain. Deleted with [DemoData]
- * when real envelopes land in Phase 3.
+ * Crash-safe: the read of what is already stored and the append of the
+ * rest run in one Room transaction, so either all six events land or
+ * none do. If an earlier version of the seeder was killed halfway, the
+ * next launch resumes from the events already stored (they are a prefix
+ * of the same six, in the same order) instead of stopping and leaving a
+ * permanently incomplete timeline. Deleted with [DemoData] when real
+ * envelopes land in Phase 3.
  */
 object DemoTimelineSeeder {
 
-    suspend fun seedIfAbsent(timelineDao: TimelineDao) {
-        if (timelineDao.getLatest(DemoData.liveEnvelope.id) != null) return
-        val writer = TimelineWriter(timelineDao)
-        val now = System.currentTimeMillis()
+    /** The six demo events, in order: type, payload, minutes before now. */
+    private fun demoEvents(now: Long): List<Triple<String, String, Long>> {
         val minute = 60_000L
-        writer.recordDraftCreated(
-            envelopeId = DemoData.liveEnvelope.id,
-            tier = "ELEVATED",
-            rulesetVersion = EngagementCompiler.RULESET_VERSION,
-            intervalMinutes = DemoData.liveEnvelope.intervalMinutes,
-            timestampEpochMillis = now - 50 * minute
+        return listOf(
+            Triple(
+                TimelineChain.DRAFT_CREATED,
+                TimelineChain.draftCreatedPayload(
+                    "ELEVATED",
+                    EngagementCompiler.RULESET_VERSION,
+                    DemoData.liveEnvelope.intervalMinutes
+                ),
+                now - 50 * minute
+            ),
+            Triple(
+                TimelineChain.PROPOSED,
+                TimelineChain.statusPayload("PROPOSED", "Plan v1 sent to buddy"),
+                now - 48 * minute
+            ),
+            Triple(
+                TimelineChain.PROPOSED,
+                TimelineChain.statusPayload("PROPOSED", "Plan v2 sent to buddy"),
+                now - 45 * minute
+            ),
+            Triple(
+                TimelineChain.LIVE,
+                TimelineChain.statusPayload("LIVE", "Envelope live"),
+                now - 40 * minute
+            ),
+            Triple(
+                TimelineChain.CHECKED_IN,
+                TimelineChain.statusPayload("CHECKED_IN", "Check-in 1 of 5"),
+                now - 30 * minute
+            ),
+            Triple(
+                TimelineChain.CHECKED_IN,
+                TimelineChain.statusPayload("CHECKED_IN", "Check-in 2 of 5"),
+                now - 15 * minute
+            )
         )
-        writer.recordEvent(
-            envelopeId = DemoData.liveEnvelope.id,
-            eventType = TimelineChain.PROPOSED,
-            canonicalPayload = TimelineChain.statusPayload("PROPOSED", "Plan v1 sent to buddy"),
-            timestampEpochMillis = now - 48 * minute
-        )
-        writer.recordEvent(
-            envelopeId = DemoData.liveEnvelope.id,
-            eventType = TimelineChain.PROPOSED,
-            canonicalPayload = TimelineChain.statusPayload("PROPOSED", "Plan v2 sent to buddy"),
-            timestampEpochMillis = now - 45 * minute
-        )
-        writer.recordEvent(
-            envelopeId = DemoData.liveEnvelope.id,
-            eventType = TimelineChain.LIVE,
-            canonicalPayload = TimelineChain.statusPayload("LIVE", "Envelope live"),
-            timestampEpochMillis = now - 40 * minute
-        )
-        writer.recordEvent(
-            envelopeId = DemoData.liveEnvelope.id,
-            eventType = TimelineChain.CHECKED_IN,
-            canonicalPayload = TimelineChain.statusPayload("CHECKED_IN", "Check-in 1 of 5"),
-            timestampEpochMillis = now - 30 * minute
-        )
-        writer.recordEvent(
-            envelopeId = DemoData.liveEnvelope.id,
-            eventType = TimelineChain.CHECKED_IN,
-            canonicalPayload = TimelineChain.statusPayload("CHECKED_IN", "Check-in 2 of 5"),
-            timestampEpochMillis = now - 15 * minute
-        )
+    }
+
+    suspend fun seedIfAbsent(database: BarSentinelDatabase, anchor: ChainHeadAnchor) {
+        val timelineDao = database.timelineDao()
+        database.withTransaction {
+            val existing = timelineDao.getAllList(DemoData.liveEnvelope.id)
+            val events = demoEvents(System.currentTimeMillis())
+            if (existing.size >= events.size) return@withTransaction
+            val writer = TimelineWriter(timelineDao, anchor)
+            events.drop(existing.size).forEach { (type, payload, timestamp) ->
+                writer.recordEvent(
+                    envelopeId = DemoData.liveEnvelope.id,
+                    eventType = type,
+                    canonicalPayload = payload,
+                    timestampEpochMillis = timestamp
+                )
+            }
+        }
     }
 }

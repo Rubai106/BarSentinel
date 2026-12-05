@@ -26,7 +26,7 @@ object TimelineChain {
      * must never change shape once written.
      */
     fun draftCreatedPayload(tier: String, rulesetVersion: String, intervalMinutes: Int): String =
-        """{"status":"DRAFT","tier":"$tier","ruleset":"$rulesetVersion","intervalMinutes":$intervalMinutes}"""
+        """{"status":${jsonString("DRAFT")},"tier":${jsonString(tier)},"ruleset":${jsonString(rulesetVersion)},"intervalMinutes":$intervalMinutes}"""
 
     /**
      * Canonical payload for the other lifecycle events (PROPOSED, LIVE,
@@ -34,7 +34,94 @@ object TimelineChain {
      * the string is part of the hash, so its shape must never change.
      */
     fun statusPayload(status: String, detail: String): String =
-        """{"status":"$status","detail":"$detail"}"""
+        """{"status":${jsonString(status)},"detail":${jsonString(detail)}}"""
+
+    /**
+     * JSON string literal with deterministic escaping: quotes, backslashes
+     * and control characters are escaped, everything else passes through
+     * unchanged. Payloads are built by hand (no JSON library in the domain
+     * layer), so without this a quote or line break in a future detail
+     * string would produce invalid JSON — and a different hash for the
+     * same event on a re-encode.
+     */
+    fun jsonString(value: String): String {
+        val out = StringBuilder(value.length + 2)
+        out.append('"')
+        for (ch in value) {
+            when (ch) {
+                '"' -> out.append("\\\"")
+                '\\' -> out.append("\\\\")
+                '\n' -> out.append("\\n")
+                '\r' -> out.append("\\r")
+                '\t' -> out.append("\\t")
+                '\b' -> out.append("\\b")
+                '' -> out.append("\\f")
+                else -> if (ch < ' ') {
+                    out.append("\\u%04x".format(ch.code))
+                } else {
+                    out.append(ch)
+                }
+            }
+        }
+        out.append('"')
+        return out.toString()
+    }
+
+    /**
+     * Outcome of checking the stored chain against the chain-head anchor
+     * — the (sequence, hash) of the last event the writer recorded, kept
+     * in a separate store from the database ([ChainHeadAnchor]).
+     */
+    sealed interface AnchorCheck {
+        data object Ok : AnchorCheck
+        data class Mismatch(val reason: String) : AnchorCheck
+    }
+
+    /**
+     * Checks the stored events against the anchor. The hash chain alone
+     * cannot detect events cut off the end: the remaining prefix still
+     * verifies. The anchor catches that — the stored head must reach at
+     * least the anchored sequence, and the event at that sequence must
+     * carry the anchored hash. A lagging anchor (the app was killed
+     * between writing the event and recording the anchor) is fine: the
+     * head is ahead of it and the anchored event still matches.
+     *
+     * What this does NOT establish: someone who rewrites the database
+     * and the anchor together can produce another internally valid chain.
+     * The anchor raises the bar from "rewrite one file" to "rewrite two
+     * stores consistently" and catches truncation and casual tampering;
+     * it is not proof against a determined rewrite of the whole device.
+     * No anchor (null sequence/hash — for example events written before
+     * anchors existed) means no anchor check, not a failure.
+     */
+    fun checkAnchor(
+        events: List<HashChain.ChainEvent>,
+        anchorSequence: Long?,
+        anchorHash: String?
+    ): AnchorCheck {
+        if (anchorSequence == null || anchorHash == null) return AnchorCheck.Ok
+        if (events.isEmpty()) {
+            return AnchorCheck.Mismatch(
+                "The timeline is empty, but event #$anchorSequence was recorded before. " +
+                    "Every event has been removed."
+            )
+        }
+        val headSequence = events.maxOf { it.sequence }
+        if (headSequence < anchorSequence) {
+            return AnchorCheck.Mismatch(
+                "The stored record ends at event #$headSequence, but event #$anchorSequence " +
+                    "was recorded before. Events were cut off the end."
+            )
+        }
+        val anchored = events.firstOrNull { it.sequence == anchorSequence }
+        if (anchored == null || anchored.eventHash != anchorHash) {
+            return AnchorCheck.Mismatch(
+                "The event at #$anchorSequence does not match the recorded hash. " +
+                    "The stored record was changed after writing."
+            )
+        }
+        return AnchorCheck.Ok
+    }
 
     /**
      * Builds the next event in an envelope's chain, linked to [previous]

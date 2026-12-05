@@ -31,13 +31,18 @@ fun HashChain.ChainEvent.toEntity(): TimelineEventEntity = TimelineEventEntity(
  * so the chain can never fork; the timeline table itself is append-only
  * and exposes no update or delete path.
  */
-class TimelineWriter(private val timelineDao: TimelineDao) {
+class TimelineWriter(
+    private val timelineDao: TimelineDao,
+    private val anchor: ChainHeadAnchor? = null
+) {
 
     /**
      * Appends one event to an envelope's chain, reading the latest stored
      * event first so the chain can never fork. Callers inside a Room
      * transaction (for example the atomic draft save) join that
-     * transaction; otherwise the insert is its own write.
+     * transaction; otherwise the insert is its own write. After the
+     * insert, the chain-head anchor is updated to this event, so the
+     * verifier can later catch events cut off the end.
      */
     suspend fun recordEvent(
         envelopeId: String,
@@ -55,6 +60,7 @@ class TimelineWriter(private val timelineDao: TimelineDao) {
         )
         val entity = next.toEntity()
         timelineDao.insert(entity)
+        anchor?.put(envelopeId, entity.sequence, entity.eventHash)
         return entity
     }
 

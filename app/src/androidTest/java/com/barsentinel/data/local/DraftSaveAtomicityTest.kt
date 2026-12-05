@@ -71,6 +71,17 @@ class DraftSaveAtomicityTest {
         connectivity = "GOOD"
     )
 
+    private fun precaution(id: String) = PrecautionEntity(
+        envelopeId = id,
+        envelopeVersion = 1,
+        ruleId = "R-09",
+        level = "CONSIDER",
+        action = "Notify a contact of your expected end time",
+        triggerText = "A hearing at a known venue.",
+        state = "ACTIVE",
+        stateReason = null
+    )
+
     @Test
     fun failedTransactionLeavesNothing() = runBlocking {
         val envelopeId = "test-envelope-failed"
@@ -78,11 +89,21 @@ class DraftSaveAtomicityTest {
             db.withTransaction {
                 db.envelopeDao().insert(envelope(envelopeId))
                 db.compilerDao().insertInput(input(envelopeId))
-                throw IllegalStateException("simulated failure after two writes")
+                db.compilerDao().insertPrecautions(listOf(precaution(envelopeId)))
+                TimelineWriter(db.timelineDao()).recordDraftCreated(
+                    envelopeId = envelopeId,
+                    tier = "STANDARD",
+                    rulesetVersion = "1.0.1",
+                    intervalMinutes = 30,
+                    timestampEpochMillis = 1_000L
+                )
+                throw IllegalStateException("simulated failure after all four writes")
             }
         }
         assertNull(db.envelopeDao().getVersion(envelopeId, 1))
         assertNull(db.compilerDao().getInput(envelopeId, 1))
+        assertEquals(0, db.compilerDao().getPrecautions(envelopeId, 1).first().size)
+        assertEquals(0, db.timelineDao().getByEnvelope(envelopeId).first().size)
     }
 
     @Test
@@ -91,20 +112,7 @@ class DraftSaveAtomicityTest {
         db.withTransaction {
             db.envelopeDao().insert(envelope(envelopeId))
             db.compilerDao().insertInput(input(envelopeId))
-            db.compilerDao().insertPrecautions(
-                listOf(
-                    PrecautionEntity(
-                        envelopeId = envelopeId,
-                        envelopeVersion = 1,
-                        ruleId = "R-09",
-                        level = "CONSIDER",
-                        action = "Notify a contact of your expected end time",
-                        triggerText = "A hearing at a known venue.",
-                        state = "ACTIVE",
-                        stateReason = null
-                    )
-                )
-            )
+            db.compilerDao().insertPrecautions(listOf(precaution(envelopeId)))
             TimelineWriter(db.timelineDao()).recordDraftCreated(
                 envelopeId = envelopeId,
                 tier = "STANDARD",
@@ -115,6 +123,9 @@ class DraftSaveAtomicityTest {
         }
         assertEquals(envelopeId, db.envelopeDao().getVersion(envelopeId, 1)?.id)
         assertEquals(envelopeId, db.compilerDao().getInput(envelopeId, 1)?.envelopeId)
+        val precautions = db.compilerDao().getPrecautions(envelopeId, 1).first()
+        assertEquals(1, precautions.size)
+        assertEquals("R-09", precautions.first().ruleId)
         assertEquals(1, db.timelineDao().getByEnvelope(envelopeId).first().size)
     }
 }

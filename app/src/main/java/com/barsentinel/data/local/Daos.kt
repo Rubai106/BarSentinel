@@ -40,6 +40,10 @@ interface TimelineDao {
 
     @Query("SELECT * FROM timeline_events WHERE envelopeId = :envelopeId ORDER BY sequence DESC LIMIT 1")
     suspend fun getLatest(envelopeId: String): TimelineEventEntity?
+
+    /** All events for one envelope, in sequence order, as a one-shot list. */
+    @Query("SELECT * FROM timeline_events WHERE envelopeId = :envelopeId ORDER BY sequence ASC")
+    suspend fun getAllList(envelopeId: String): List<TimelineEventEntity>
 }
 
 @Dao

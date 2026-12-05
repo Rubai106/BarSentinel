@@ -35,7 +35,14 @@ call fails with a plain message.
   use, so the distinction is enforced with the sign-in result's
   `isNewUser` flag (`AuthResult.SignedIn`): a Log in that just created
   an account has the fresh, empty account deleted at once, so the
-  attempt leaves no trace.
+  attempt leaves no trace. Two failure modes are handled, not ignored:
+  if the delete itself fails (for example no network), the app signs
+  out and says the account now exists, switching back to Log in so the
+  advocate can sign in with it — it never tells the user an account
+  does not exist while one is still standing. And if Firebase does not
+  say whether the account is new, that unknown fails closed: the app
+  signs out and asks to try again, never silently reading it as an
+  existing account.
 - Sign-in is handled by Firebase (Google): the number is sent to Google
   to verify it and prevent abuse. The sign-in screen says so.
   BarSentinel does not share the number with anyone else.

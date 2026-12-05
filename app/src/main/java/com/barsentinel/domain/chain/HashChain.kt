@@ -36,6 +36,13 @@ object HashChain {
         data object Valid : Verification
         data object Empty : Verification
         data class Broken(val sequence: Long, val reason: String) : Verification
+        /**
+         * The chain itself is internally consistent, but it does not match
+         * the chain-head anchor: events were cut off the end, or the event
+         * at the anchored sequence was changed. See
+         * [com.barsentinel.domain.timeline.TimelineChain.checkAnchor].
+         */
+        data class AnchorMismatch(val reason: String) : Verification
     }
 
     fun hashEvent(

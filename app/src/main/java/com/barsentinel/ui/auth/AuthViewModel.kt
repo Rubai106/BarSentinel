@@ -162,18 +162,46 @@ class AuthViewModel(
      * uid. Firebase phone sign-in creates an account on first use, so a
      * Log in with a number that had no account would otherwise silently
      * register it: in that case the fresh, empty account is deleted and
-     * the advocate is told to register first. Registering with a number
-     * that already has an account signs straight back out and says to
-     * log in instead. Registration uses the name typed on the form;
-     * login keeps the name already stored (or the Firebase display name,
-     * or "Advocate" when neither exists).
+     * the advocate is told to register first. If the delete itself fails
+     * (for example no network), the account still exists — the app signs
+     * out and says so, switching back to Log in so the advocate can sign
+     * in with the account that now exists, instead of being told it does
+     * not exist. When Firebase does not say whether the account is new,
+     * that unknown fails closed: sign out and ask to try again, never
+     * treat it as an existing account. Registering with a number that
+     * already has an account signs straight back out and says to log in
+     * instead. Registration uses the name typed on the form; login keeps
+     * the name already stored (or the Firebase display name, or
+     * "Advocate" when neither exists).
      */
-    private suspend fun ensureProfileAndSignIn(user: SignedInUser, isNewUser: Boolean) {
+    private suspend fun ensureProfileAndSignIn(user: SignedInUser, isNewUser: Boolean?) {
         val current = _state.value
-        if (current.mode == AuthMode.LOGIN && isNewUser) {
-            authRepository.deleteCurrentUser()
+        if (isNewUser == null) {
+            authRepository.signOut()
             _state.update {
-                it.copy(isBusy = false, error = "No account with this number. Register first.")
+                it.copy(isBusy = false, error = "Couldn't confirm whether this number has an account. Try again.")
+            }
+            return
+        }
+        if (current.mode == AuthMode.LOGIN && isNewUser) {
+            val deleted = authRepository.deleteCurrentUser()
+            if (deleted) {
+                _state.update {
+                    it.copy(isBusy = false, error = "No account with this number. Register first.")
+                }
+            } else {
+                authRepository.signOut()
+                resendToken = null
+                _state.update {
+                    it.copy(
+                        isBusy = false,
+                        mode = AuthMode.LOGIN,
+                        step = AuthStep.ENTER_PHONE,
+                        code = "",
+                        verificationId = null,
+                        error = "Couldn't remove the new account, so this number now has one. Log in with it instead."
+                    )
+                }
             }
             return
         }

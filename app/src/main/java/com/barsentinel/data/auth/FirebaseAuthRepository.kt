@@ -123,7 +123,7 @@ class FirebaseAuthRepository(context: Context) : AuthRepository {
                     phoneNumber = user.phoneNumber ?: "",
                     displayName = user.displayName
                 ),
-                isNewUser = result.additionalUserInfo?.isNewUser ?: false
+                isNewUser = result.additionalUserInfo?.isNewUser
             )
         }.getOrElse { error -> AuthResult.Failed(mapError(error)) }
     }

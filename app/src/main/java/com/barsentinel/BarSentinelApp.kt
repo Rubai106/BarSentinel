@@ -25,10 +25,10 @@ class BarSentinelApp : Application() {
         container = AppContainer(applicationContext)
         // The Home live preview is demo data; its six timeline events are
         // seeded once through the real writer so the verifier shows the
-        // same chain Home displays. Seeding is idempotent — it does
-        // nothing once the demo envelope already has events.
+        // same chain Home displays. Seeding is transactional and resumes
+        // a partial seed instead of stopping at it.
         applicationScope.launch {
-            DemoTimelineSeeder.seedIfAbsent(container.timelineDao)
+            DemoTimelineSeeder.seedIfAbsent(container.database, container.chainHeadAnchor)
         }
     }
 }

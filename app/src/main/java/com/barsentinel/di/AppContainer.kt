@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.auth.FirebaseAuthRepository
 import com.barsentinel.data.local.BarSentinelDatabase
+import com.barsentinel.data.local.ChainHeadAnchor
 
 /**
  * Explicit construction root. Phase 1 needs only the database; repositories
@@ -26,6 +27,13 @@ class AppContainer(context: Context) {
     val contactDao get() = database.contactDao()
     val evidenceDao get() = database.evidenceDao()
     val outboxDao get() = database.outboxDao()
+
+    /**
+     * Chain-head anchor: the (sequence, hash) of the last timeline event
+     * per envelope, kept in SharedPreferences apart from the database so
+     * the verifier can catch events cut off the end of a chain.
+     */
+    val chainHeadAnchor = ChainHeadAnchor(context)
 
     /**
      * Firebase phone auth (spec §14). Constructing it touches nothing
