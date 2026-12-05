@@ -38,10 +38,17 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                 BarSentinelBottomBar(
                     currentRoute = currentRoute ?: Routes.HOME,
                     onNavigate = { route ->
-                        navController.navigate(route) {
-                            popUpTo(Routes.HOME) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
+                        // Plain tab switching: pop back to Home, one copy of
+                        // the tab on top. The earlier
+                        // popUpTo(HOME) { saveState = true } + restoreState
+                        // combination restored the wrong tab on this
+                        // Navigation version (tapping Home showed Vault), so
+                        // no state is saved or restored across tabs.
+                        if (route != currentRoute) {
+                            navController.navigate(route) {
+                                popUpTo(Routes.HOME)
+                                launchSingleTop = true
+                            }
                         }
                     }
                 )
