@@ -85,6 +85,7 @@ fun HomeScreen(
     onOpenVault: () -> Unit,
     onOpenTimeline: (String) -> Unit,
     onOpenSimulation: () -> Unit,
+    onSignOut: () -> Unit,
     viewModel: HomeViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -136,6 +137,15 @@ fun HomeScreen(
                 onOpenSimulation = onOpenSimulation,
                 onOpenPrivacy = onOpenPrivacy
             )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                TextButton(onClick = onSignOut) {
+                    Text("Sign out", color = TextMuted, fontSize = 14.sp)
+                }
+            }
         }
 
         SnackbarHost(

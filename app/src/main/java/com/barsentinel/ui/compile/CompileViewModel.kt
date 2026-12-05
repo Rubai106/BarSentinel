@@ -3,6 +3,7 @@ package com.barsentinel.ui.compile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.draft.CompileDraftStore
 import com.barsentinel.data.draft.DraftAnswers
 import com.barsentinel.data.local.CompilerDao
@@ -49,7 +50,8 @@ class CompileViewModel(
     private val draftStore: CompileDraftStore,
     private val envelopeDao: EnvelopeDao,
     private val compilerDao: CompilerDao,
-    private val timelineWriter: TimelineWriter
+    private val timelineWriter: TimelineWriter,
+    private val authRepository: AuthRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CompileUiState())
@@ -148,8 +150,8 @@ class CompileViewModel(
      * envelope's hash-chained timeline (DRAFT_CREATED), so the Timeline
      * verify screen has a real chain to check from the first save.
      * Times are draft placeholders (now + duration), replaced with the
-     * real schedule at propose time. The owner id is a local placeholder
-     * until accounts land (Milestone 2 auth work).
+     * real schedule at propose time. The owner id is the signed-in
+     * Firebase uid; saving without a signed-in user fails.
      */
     fun savePlan() {
         val current = _state.value
@@ -159,12 +161,14 @@ class CompileViewModel(
         _state.update { it.copy(isSaving = true, saveFailed = false) }
         viewModelScope.launch {
             runCatching {
+                val ownerId = authRepository.currentUser()?.uid
+                    ?: throw IllegalStateException("Nobody is signed in")
                 val now = System.currentTimeMillis()
                 val envelopeId = UUID.randomUUID().toString()
                 envelopeDao.insert(
                     EnvelopeEntity(
                         id = envelopeId,
-                        ownerId = OWNER_PLACEHOLDER,
+                        ownerId = ownerId,
                         version = 1,
                         status = "DRAFT",
                         type = input.engagementType.name,
@@ -226,10 +230,6 @@ class CompileViewModel(
             }
         }
     }
-
-    companion object {
-        const val OWNER_PLACEHOLDER = "local-user"
-    }
 }
 
 class CompileViewModelFactory(
@@ -245,7 +245,8 @@ class CompileViewModelFactory(
             draftStore,
             container.envelopeDao,
             container.compilerDao,
-            TimelineWriter(container.timelineDao)
+            TimelineWriter(container.timelineDao),
+            container.authRepository
         ) as T
     }
 }

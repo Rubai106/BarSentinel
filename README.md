@@ -40,7 +40,7 @@ follow spec §18; the current phase is marked below.
 |---|---|---|
 | 1. Foundations | Skeleton, Room schema, navigation, design system, privacy centre, simulated-buddy harness | **Done — this build** |
 | 2. Compiler | Rules engine, catalogue v1.0.0, wizard, precautions review, scenario suite | **Done — wizard, precautions review, scenario tester, draft save** |
-| 3. Envelope + buddy | Lifecycle, versioned acceptance, backend mirror, scheduler skeleton | Not started |
+| 3. Envelope + buddy | Lifecycle, versioned acceptance, backend mirror, scheduler skeleton | Registration + login done (Firebase phone auth, Milestone 2); envelope lifecycle + buddy acceptance still to build |
 | 4. Escalation | Check-ins, grace, steps 0–4, transport ladder, stand-down | Not started |
 | 5. Location escrow | Foreground service, adaptive sampling, status-only buddy view, release + deletion | Not started |
 | 6. Timeline + vault | Hash chain UI, export + offline verify, evidence capture, access log | Chain engine + tests done; verify UI + DRAFT_CREATED writer built 24 Nov 2026 as the auth-independent half of the Milestone 2 plan (5 new tests pass; UI not compile-verified in the sandbox — first full build in Android Studio) |
@@ -71,6 +71,11 @@ actually been run, it reads "Not yet measured."
 
 Requirements: Android Studio (Ladybug or newer) or JDK 17 + Android SDK
 (API 35). The project uses the Gradle wrapper.
+
+Firebase phone auth needs `google-services.json` from your Firebase
+project in the `app/` folder (setup steps in `docs/auth.md`). The file
+is ignored by git — never commit it. Without it the app still opens,
+but the sign-in screen says Firebase isn't set up instead of working.
 
 ```sh
 ./gradlew :app:assembleDebug

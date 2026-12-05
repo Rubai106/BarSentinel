@@ -26,7 +26,7 @@ import com.barsentinel.ui.timeline.TimelineVerifyScreen
  * through envelopes, not the bottom bar.
  */
 @Composable
-fun BarSentinelNavGraph() {
+fun BarSentinelNavGraph(onSignOut: () -> Unit) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -61,7 +61,8 @@ fun BarSentinelNavGraph() {
                         onOpenScenarios = { navController.navigate(Routes.SCENARIO_TESTER) },
                         onOpenVault = { navController.navigate(Routes.VAULT) },
                         onOpenTimeline = { id -> navController.navigate(Routes.timeline(id)) },
-                        onOpenSimulation = { navController.navigate(Routes.SIMULATED_BUDDY) }
+                        onOpenSimulation = { navController.navigate(Routes.SIMULATED_BUDDY) },
+                        onSignOut = onSignOut
                     )
                 }
                 composable(Routes.ENVELOPES) {
