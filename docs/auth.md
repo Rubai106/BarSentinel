@@ -57,7 +57,16 @@ call fails with a plain message.
   profile holds no credential: sign-in is proven by Firebase phone
   verification, and this table only holds what the app displays.
 - The session persists across restarts (Firebase's own token storage)
-  until the advocate signs out from the bottom of the Home screen.
+  until the advocate signs out from the bottom of the Home screen. The
+  app observes the session through Firebase's auth-state listener
+  (`AuthRepository.authState`), not a one-shot read at startup:
+  Firebase can report no current user while it is still restoring a
+  saved session, so "still checking" is its own state, distinct from
+  signed out — a returning user sees a loading screen, never briefly
+  the login screen for a session that is about to be restored. The
+  listener is registered only when a Firebase app exists; without
+  google-services.json the state is SignedOut and nothing touches
+  Firebase.
 - `PhoneNumbers` (`domain/auth/`) normalizes Bangladeshi numbers
   (`01XXXXXXXXX`, `8801XXXXXXXXX`, `+8801XXXXXXXXX`) to E.164 and passes
   any other valid E.164 number through unchanged. Unit-tested

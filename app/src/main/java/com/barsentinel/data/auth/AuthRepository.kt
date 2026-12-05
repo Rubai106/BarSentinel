@@ -2,6 +2,7 @@ package com.barsentinel.data.auth
 
 import android.app.Activity
 import com.google.firebase.auth.PhoneAuthProvider
+import kotlinx.coroutines.flow.StateFlow
 
 /** The signed-in advocate, as the rest of the app sees them. */
 data class SignedInUser(
@@ -9,6 +10,20 @@ data class SignedInUser(
     val phoneNumber: String,
     val displayName: String?
 )
+
+/**
+ * The sign-in state the app observes. Loading is its own state:
+ * Firebase can report no current user while it is still restoring a
+ * saved session, so "no user yet" must never be read as "signed out".
+ * The first emission is always Loading; the restored session (or
+ * SignedOut) follows, and every later change — including a sign-out
+ * from another part of the app — is emitted too.
+ */
+sealed interface AuthState {
+    data object Loading : AuthState
+    data object SignedOut : AuthState
+    data class SignedIn(val user: SignedInUser) : AuthState
+}
 
 /** Outcome of a sign-in attempt. Messages are plain-language, for the screen. */
 sealed interface AuthResult {
@@ -53,6 +68,17 @@ sealed interface SendCodeResult {
 interface AuthRepository {
     /** The signed-in user, or null when nobody is signed in. */
     fun currentUser(): SignedInUser?
+
+    /**
+     * The sign-in state as a flow — the source of truth for whether
+     * anyone is signed in. Screens must observe this instead of reading
+     * [currentUser] once: that snapshot can be null while Firebase is
+     * still restoring a saved session, and a one-shot read would show
+     * the login screen to a returning user. [currentUser] stays as a
+     * one-shot snapshot for call sites that need the user right now,
+     * not as a source of truth.
+     */
+    val authState: StateFlow<AuthState>
 
     /** True when Firebase is configured on this build (google-services.json present). */
     val isConfigured: Boolean

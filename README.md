@@ -16,8 +16,10 @@ Course: CSE489 — Android Application Development, BRAC University.
 
 Read these before any claim about what the app does:
 
-- BarSentinel **cannot guarantee an emergency-service response**. SOS notifies
-  the buddy and offers the 999 dialler; the response is theirs, not the app's.
+- BarSentinel **cannot guarantee an emergency-service response**. SOS is a
+  demo in this build: the button opens a dialog and notifies nobody.
+  Buddy notification and the 999 dialler are planned (Phases 3–4); the
+  response would be theirs, not the app's.
 - With **no data signal and no cellular service** anywhere in the chain,
   delivery cannot be guaranteed. The app says so on screen.
 - The hash chain proves the record **has not changed since it was written**.
@@ -57,7 +59,7 @@ A gate stays **AT RISK** until its evidence exists. Nothing here is assumed.
 | G2 Invalidation works | Engine + tests done; UI pending |
 | G3 Dead-phone escalation | Not yet measured |
 | G4 Location escrow honoured | Not yet measured |
-| G5 Hash chain verifies | Unit tests pass (clean, tampered, deleted, reordered, tail deletion via the chain-head anchor; anchor recorded only after the Room commit and reconciled after a verified chain); live tamper demo pending |
+| G5 Hash chain verifies | Unit tests pass (clean, tampered, deleted, reordered, tail deletion via the chain-head anchor; anchor recorded only after the Room commit, reconciled after a verified chain, and adopted from the verified head when none was recorded); live tamper demo pending |
 | G6 Offline honesty | Not yet measured |
 | G7 Battery measured | Not yet measured |
 | G8 Escalation timing measured | Not yet measured |

@@ -6,6 +6,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
@@ -14,6 +15,9 @@ import com.google.firebase.ktx.Firebase
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
@@ -24,9 +28,11 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  * envelope the advocate saves.
  *
  * Safety notes:
- * - The repository never touches Firebase at construction time: if
- *   google-services.json is missing from the build, [isConfigured] is
- *   false and every call fails with a plain message instead of crashing.
+ * - The repository touches Firebase at construction only to register
+ *   the auth-state listener, and only when a Firebase app exists
+ *   (google-services.json present): without it, [isConfigured] is
+ *   false, no listener is registered, and every call fails with a plain
+ *   message instead of crashing.
  * - SMS delivery depends on the network. The screens say so; the code
  *   never claims a code was delivered.
  * - Error messages are mapped to plain language where the cause is known.
@@ -43,14 +49,48 @@ class FirebaseAuthRepository(context: Context) : AuthRepository {
 
     private fun auth(): FirebaseAuth = Firebase.auth
 
+    private fun toSignedInUser(user: FirebaseUser): SignedInUser = SignedInUser(
+        uid = user.uid,
+        phoneNumber = user.phoneNumber ?: "",
+        displayName = user.displayName
+    )
+
+    /**
+     * The observed sign-in state. Firebase's own auth-state listener
+     * reports the restored session — [currentUser] can return null
+     * while Firebase is still initialising, so the listener (not a
+     * one-shot read) is what tells the app a returning user is signed
+     * in. The first emission is Loading; the listener fires on
+     * registration with the current state, and the explicit read in
+     * init makes the first value deterministic even if that callback
+     * is delivered a beat later.
+     */
+    private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
+    override val authState: StateFlow<AuthState> = _authState.asStateFlow()
+
+    private val authStateListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+        _authState.value = firebaseAuth.currentUser?.let { AuthState.SignedIn(toSignedInUser(it)) }
+            ?: AuthState.SignedOut
+    }
+
+    init {
+        if (isConfigured) {
+            runCatching {
+                auth().addAuthStateListener(authStateListener)
+                _authState.value = auth().currentUser?.let { AuthState.SignedIn(toSignedInUser(it)) }
+                    ?: AuthState.SignedOut
+            }.onFailure {
+                _authState.value = AuthState.SignedOut
+            }
+        } else {
+            _authState.value = AuthState.SignedOut
+        }
+    }
+
     override fun currentUser(): SignedInUser? {
         if (!isConfigured) return null
         val user = runCatching { auth().currentUser }.getOrNull() ?: return null
-        return SignedInUser(
-            uid = user.uid,
-            phoneNumber = user.phoneNumber ?: "",
-            displayName = user.displayName
-        )
+        return toSignedInUser(user)
     }
 
     override suspend fun sendCode(

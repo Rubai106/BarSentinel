@@ -6,12 +6,16 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.auth.AuthResult
+import com.barsentinel.data.auth.AuthState
 import com.barsentinel.data.auth.SendCodeResult
 import com.barsentinel.data.auth.SignedInUser
 import com.barsentinel.data.local.UserDao
 import com.barsentinel.data.local.UserEntity
 import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthProvider
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -28,14 +32,25 @@ class AuthTestActivity : ComponentActivity()
 /**
  * Fake repository: sign-in always auto-verifies and returns the scripted
  * result, so the tests exercise the ViewModel's Register / Log in
- * enforcement without Firebase, SMS or the network.
+ * enforcement without Firebase, SMS or the network. The auth-state flow
+ * starts at the scripted state and can be driven by the test, so the
+ * restoration tests can script Loading → SignedIn → SignedOut.
  */
 private class FakeAuthRepository(
     var signInResult: AuthResult,
-    var deleteResult: Boolean = true
+    var deleteResult: Boolean = true,
+    initialAuthState: AuthState = AuthState.SignedOut
 ) : AuthRepository {
     var deleteCalled = false
     var signedOut = false
+
+    private val _authState = MutableStateFlow(initialAuthState)
+    override val authState: StateFlow<AuthState> = _authState.asStateFlow()
+
+    /** Drives the observed sign-in state, the way Firebase's listener would. */
+    fun emitAuthState(state: AuthState) {
+        _authState.value = state
+    }
 
     override fun currentUser(): SignedInUser? = null
     override val isConfigured: Boolean = true
@@ -175,5 +190,54 @@ class AuthModeEnforcementTest {
             "Couldn't confirm whether this number has an account. Try again.",
             state.error
         )
+    }
+}
+
+/**
+ * Session restoration (audit fix, fourth round). The ViewModel observes
+ * the repository's auth-state flow: Loading is its own state, distinct
+ * from signed out, so a returning user never briefly sees the login
+ * screen while Firebase restores their session — and a later sign-out
+ * is observed too. Runs on a device or emulator
+ * (`connectedDebugAndroidTest`); the ViewModel needs the Android
+ * lifecycle.
+ */
+@RunWith(AndroidJUnit4::class)
+class AuthStateRestorationTest {
+
+    @Test
+    fun loadingIsDistinctFromSignedOutThenRestoresSession() {
+        val repo = FakeAuthRepository(
+            AuthResult.Failed("unused"),
+            initialAuthState = AuthState.Loading
+        )
+        val viewModel = AuthViewModel(repo, FakeUserDao())
+
+        // Loading on construction: no user yet, and not signed out.
+        assertTrue(viewModel.state.value.isAuthLoading)
+        assertNull(viewModel.state.value.signedInUser)
+
+        // Firebase finishes restoring the session.
+        val user = SignedInUser(
+            uid = "test-uid",
+            phoneNumber = "+8801757007084",
+            displayName = null
+        )
+        repo.emitAuthState(AuthState.SignedIn(user))
+        val restored = runBlocking {
+            withTimeout(10_000) {
+                viewModel.state.first { !it.isAuthLoading }
+            }
+        }
+        assertEquals(user, restored.signedInUser)
+
+        // And a later sign-out is observed too.
+        repo.emitAuthState(AuthState.SignedOut)
+        val signedOut = runBlocking {
+            withTimeout(10_000) {
+                viewModel.state.first { it.signedInUser == null && !it.isAuthLoading }
+            }
+        }
+        assertNull(signedOut.signedInUser)
     }
 }

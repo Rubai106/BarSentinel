@@ -6,7 +6,7 @@ do it.
 
 | Time | Beat | What the viewer sees | Status |
 |---|---|---|---|
-| 0:00 | Compile | Create a home-visit envelope: first visit, alone, finishing after dark. Three precautions, each with its stated reason and rule ID. | Engine built + tested; wizard UI pending (Phase 2) |
+| 0:00 | Compile | Create a home-visit envelope: first visit, alone, finishing after dark. Three precautions, each with its stated reason and rule ID. | Engine built + tested; wizard UI built (Phase 2) |
 | 0:20 | Invalidate | Move the end time later. The diff shows which precautions fell, what is newly required, and the envelope dropping back to not-live. | Engine built + tested; diff UI pending (Phase 7) |
 | 0:35 | Bind | Buddy accepts the revised version on the second phone (or simulated buddy). LIVE state; the buddy's status-only view — no map. | Pending (Phases 3–4) |
 | 0:50 | Fail | Miss the check-in (shortened demo interval; advocate phone into airplane mode on camera). Buddy-side escalation fires anyway. Location appears on the buddy screen only now. | Pending (Phases 4–5) |

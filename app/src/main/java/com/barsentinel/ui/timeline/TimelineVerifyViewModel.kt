@@ -21,7 +21,11 @@ import kotlinx.coroutines.launch
  * disagree about a chain. The verdict is then checked against the
  * chain-head anchor (the last event's hash, kept apart from the database),
  * which is what catches events cut off the end: the remaining prefix
- * would verify on its own. The anchor cannot rule out someone rewriting
+ * would verify on its own. A missing anchor is not a failure: records
+ * written before anchors existed, and records whose first anchor write
+ * was lost when the app was killed between the Room commit and the anchor
+ * write, both record their first anchor from the verified head on first
+ * verification. The anchor cannot rule out someone rewriting
  * the database and the anchor together, and the screen says so.
  */
 data class TimelineVerifyUiState(
@@ -62,6 +66,16 @@ class TimelineVerifyViewModel(
      * is advanced to the head — otherwise a later deletion of the newest
      * events would still match the stale anchor and go undetected. The
      * anchor is never moved on a broken or mismatched chain.
+     *
+     * A missing anchor is handled deliberately, not skipped. Two kinds
+     * of record can have none: records written before anchors existed
+     * (legacy), and records whose first anchor write was lost when the
+     * app was killed between the Room commit and the anchor write. Both
+     * are treated the same way — when the chain verifies, the first
+     * anchor is recorded from the verified head, so a later deletion of
+     * the newest events is detectable from now on. A missing anchor is
+     * never read as tampering for either kind of record. An empty chain
+     * has nothing to anchor to, and a broken chain never gets an anchor.
      */
     private fun verdictFor(chain: List<HashChain.ChainEvent>): HashChain.Verification {
         val chainVerdict = HashChain.verify(chain)
@@ -70,12 +84,21 @@ class TimelineVerifyViewModel(
         ) {
             return chainVerdict
         }
-        val head = anchor?.get(_state.value.envelopeId) ?: return chainVerdict
+        val anchorStore = anchor
+        val head = anchorStore?.get(_state.value.envelopeId)
+        if (head == null) {
+            if (chainVerdict is HashChain.Verification.Valid) {
+                TimelineChain.reconciledAnchor(chain, null, null)?.let { (sequence, hash) ->
+                    anchorStore?.put(_state.value.envelopeId, sequence, hash)
+                }
+            }
+            return chainVerdict
+        }
         return when (val anchorCheck = TimelineChain.checkAnchor(chain, head.sequence, head.hash)) {
             TimelineChain.AnchorCheck.Ok -> {
                 if (chainVerdict is HashChain.Verification.Valid) {
                     TimelineChain.reconciledAnchor(chain, head.sequence, head.hash)?.let { (sequence, hash) ->
-                        anchor.put(_state.value.envelopeId, sequence, hash)
+                        anchorStore.put(_state.value.envelopeId, sequence, hash)
                     }
                 }
                 chainVerdict

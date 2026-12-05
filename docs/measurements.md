@@ -59,6 +59,7 @@ event — both results published.
 | Anchor: tail deletion detected | Passing (see `TimelineChainTest` — checkAnchor) |
 | Anchor: recorded only after the Room commit, never inside the transaction | Passing (see `ChainHeadAnchorTest` — rollback leaves no anchor) |
 | Anchor: lagging anchor advanced after a verified chain | Passing (see `TimelineChainTest` — reconciledAnchor; `ChainHeadAnchorTest` — interruption and verification) |
+| Anchor: missing anchor adopted from the verified head | Passing (see `TimelineVerifyMissingAnchorTest` — the production verifier, not only the helper: a verifying chain with no anchor records its first anchor; an empty or broken chain records nothing) |
 | Live tamper demo on exported bundles | Not yet measured |
 
 The hash chain alone cannot detect events cut off the end — the
@@ -78,6 +79,15 @@ killed between committing an event and recording the anchor) is
 advanced to the verified head when the chain verifies — without that,
 a later deletion of the newest events would still match the stale
 anchor.
+
+A missing anchor is not a failure. Records written before anchors
+existed, and records whose first anchor write was lost when the app
+was killed between the Room commit and the anchor write, both record
+their first anchor from the verified head on first verification — so
+a later deletion of the newest events is detectable from then on.
+The distinction is preserved in the treatment: a missing anchor is
+never read as tampering for either kind of record, an empty chain
+has nothing to anchor to, and a broken chain never gains an anchor.
 
 ## Compiler correctness (Gate G1)
 

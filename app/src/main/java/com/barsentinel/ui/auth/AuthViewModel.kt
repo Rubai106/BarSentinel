@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.auth.AuthResult
+import com.barsentinel.data.auth.AuthState
 import com.barsentinel.data.auth.SendCodeResult
 import com.barsentinel.data.auth.SignedInUser
 import com.barsentinel.data.local.UserDao
@@ -30,7 +31,12 @@ enum class AuthStep { ENTER_PHONE, ENTER_CODE }
  * the number with the 6-digit SMS code Firebase sends. There is no
  * password anywhere. The signed-in user is held in state; Firebase itself
  * persists the session, so the advocate stays signed in across restarts
- * until they sign out.
+ * until they sign out. The session is observed through the repository's
+ * auth-state flow, not read once at construction: Firebase can report no
+ * current user while it is still restoring a saved session, so Loading
+ * is its own state, distinct from signed out — a returning user never
+ * briefly sees the login screen for a session that is about to be
+ * restored.
  */
 data class AuthUiState(
     val mode: AuthMode = AuthMode.REGISTER,
@@ -43,6 +49,7 @@ data class AuthUiState(
     val isBusy: Boolean = false,
     val error: String? = null,
     val signedInUser: SignedInUser? = null,
+    val isAuthLoading: Boolean = true,
     val isConfigured: Boolean = true
 )
 
@@ -54,12 +61,38 @@ class AuthViewModel(
     private var resendToken: PhoneAuthProvider.ForceResendingToken? = null
 
     private val _state = MutableStateFlow(
-        AuthUiState(
-            signedInUser = authRepository.currentUser(),
-            isConfigured = authRepository.isConfigured
-        )
+        AuthUiState(isConfigured = authRepository.isConfigured)
     )
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            authRepository.authState.collect { authState ->
+                _state.update { current ->
+                    when (authState) {
+                        AuthState.Loading -> current.copy(isAuthLoading = true)
+                        AuthState.SignedOut -> current.copy(
+                            isAuthLoading = false,
+                            signedInUser = null
+                        )
+                        is AuthState.SignedIn -> current.copy(
+                            isAuthLoading = false,
+                            // Keep the richer profile name the sign-in
+                            // flow resolved (form / Room) over Firebase's
+                            // own record, which has no display name for
+                            // phone sign-in: the listener can fire after
+                            // the sign-in flow already set the user.
+                            signedInUser = if (current.signedInUser?.uid == authState.user.uid) {
+                                current.signedInUser
+                            } else {
+                                authState.user
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     fun setMode(mode: AuthMode) {
         _state.update {

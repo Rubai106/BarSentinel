@@ -23,8 +23,12 @@ import android.content.Context
  * reconciles it: after a chain verifies, the anchor is advanced to the
  * verified head ([com.barsentinel.domain.timeline.TimelineChain.reconciledAnchor]).
  * Without that, a later deletion of the newest events would still match
- * the stale anchor. The anchor is never moved on a broken or mismatched
- * chain, and never moves backwards.
+ * the stale anchor. A missing anchor is expected too — records written
+ * before anchors existed, and records whose first anchor write was lost
+ * to a kill between the commit and the write — and the verifier records
+ * the first anchor from the verified head instead of treating it as a
+ * failure. The anchor is never moved on a broken or mismatched chain,
+ * and never moves backwards.
  *
  * Honest limit, stated in the code so it is not oversold: the anchor is
  * on the same device, so someone who rewrites the database and this store
