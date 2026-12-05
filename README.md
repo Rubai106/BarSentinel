@@ -57,7 +57,7 @@ A gate stays **AT RISK** until its evidence exists. Nothing here is assumed.
 | G2 Invalidation works | Engine + tests done; UI pending |
 | G3 Dead-phone escalation | Not yet measured |
 | G4 Location escrow honoured | Not yet measured |
-| G5 Hash chain verifies | Unit tests pass (clean, tampered, deleted, reordered, tail deletion via the chain-head anchor); live tamper demo pending |
+| G5 Hash chain verifies | Unit tests pass (clean, tampered, deleted, reordered, tail deletion via the chain-head anchor; anchor recorded only after the Room commit and reconciled after a verified chain); live tamper demo pending |
 | G6 Offline honesty | Not yet measured |
 | G7 Battery measured | Not yet measured |
 | G8 Escalation timing measured | Not yet measured |

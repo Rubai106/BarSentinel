@@ -3,13 +3,28 @@ package com.barsentinel.data.local
 import android.content.Context
 
 /**
- * Chain-head anchor (audit fix, second round). After every timeline append,
- * [TimelineWriter] records the new head — the (sequence, hash) of the last
- * event — here, in SharedPreferences, a separate store from the Room
- * database file. The verifier checks the stored chain against this anchor
+ * Chain-head anchor (audit fix, second round). The (sequence, hash) of
+ * the last event of an envelope, kept in SharedPreferences, a separate
+ * store from the Room database file. The verifier checks the stored
+ * chain against this anchor
  * ([com.barsentinel.domain.timeline.TimelineChain.checkAnchor]): the hash
  * chain alone cannot detect events cut off the end, because the remaining
  * prefix still verifies.
+ *
+ * Consistency rule (third audit): the anchor is written ONLY after the
+ * Room transaction that appended the event has committed — never inside
+ * it. SharedPreferences is not part of a Room transaction, so an anchor
+ * written mid-transaction could point at an event that was rolled back.
+ * The writer ([TimelineWriter]) never touches the anchor; callers record
+ * it from the returned event once the transaction commits.
+ *
+ * A lagging anchor is expected (the app killed between committing an
+ * event and recording the anchor) and is safe only because the verifier
+ * reconciles it: after a chain verifies, the anchor is advanced to the
+ * verified head ([com.barsentinel.domain.timeline.TimelineChain.reconciledAnchor]).
+ * Without that, a later deletion of the newest events would still match
+ * the stale anchor. The anchor is never moved on a broken or mismatched
+ * chain, and never moves backwards.
  *
  * Honest limit, stated in the code so it is not oversold: the anchor is
  * on the same device, so someone who rewrites the database and this store
@@ -17,11 +32,6 @@ import android.content.Context
  * truncation, partial writes and casual tampering; it is not proof against
  * a determined rewrite of the whole device. A signed export (Phase 6)
  * would be the next step, not this class.
- *
- * The anchor can lag the database (the app killed between writing the
- * event and recording the anchor); the check tolerates that. It can never
- * lead the database except by truncation or tampering, which is exactly
- * what it is there to catch.
  */
 class ChainHeadAnchor(context: Context) {
 

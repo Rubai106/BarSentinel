@@ -124,6 +124,37 @@ object TimelineChain {
     }
 
     /**
+     * Decides what the chain-head anchor should hold after a chain has
+     * been verified as [HashChain.Verification.Valid]. A lagging anchor
+     * (the app was killed between committing an event and recording the
+     * anchor) is advanced to the verified head — otherwise a later
+     * deletion of the newest events would still match the stale anchor
+     * and go undetected. Returns null when the anchor needs no change:
+     * no events, no anchor recorded yet but nothing to anchor to, the
+     * anchor already at the head, or the head behind the anchor (that
+     * last case is an [AnchorCheck.Mismatch], never a reconcile — the
+     * anchor must never move backwards).
+     *
+     * Call only after [checkAnchor] has passed: reconciling an
+     * unverified chain would bless a tampered record.
+     */
+    fun reconciledAnchor(
+        events: List<HashChain.ChainEvent>,
+        anchorSequence: Long?,
+        anchorHash: String?
+    ): Pair<Long, String>? {
+        if (events.isEmpty()) return null
+        val head = events.maxBy { it.sequence }
+        if (anchorSequence == null || anchorHash == null) {
+            return head.sequence to head.eventHash
+        }
+        if (head.sequence <= anchorSequence) return null
+        val anchored = events.firstOrNull { it.sequence == anchorSequence }
+        if (anchored == null || anchored.eventHash != anchorHash) return null
+        return head.sequence to head.eventHash
+    }
+
+    /**
      * Builds the next event in an envelope's chain, linked to [previous]
      * (null for the first event, which links to the genesis hash).
      */

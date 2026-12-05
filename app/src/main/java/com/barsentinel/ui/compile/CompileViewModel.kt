@@ -8,6 +8,7 @@ import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.draft.CompileDraftStore
 import com.barsentinel.data.draft.DraftAnswers
 import com.barsentinel.data.local.BarSentinelDatabase
+import com.barsentinel.data.local.ChainHeadAnchor
 import com.barsentinel.data.local.CompilerDao
 import com.barsentinel.data.local.CompilerInputEntity
 import com.barsentinel.data.local.EnvelopeDao
@@ -54,7 +55,8 @@ class CompileViewModel(
     private val envelopeDao: EnvelopeDao,
     private val compilerDao: CompilerDao,
     private val timelineWriter: TimelineWriter,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val chainHeadAnchor: ChainHeadAnchor? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CompileUiState())
@@ -172,7 +174,7 @@ class CompileViewModel(
                     ?: throw IllegalStateException("Nobody is signed in")
                 val now = System.currentTimeMillis()
                 val envelopeId = UUID.randomUUID().toString()
-                database.withTransaction {
+                val draftEvent = database.withTransaction {
                     envelopeDao.insert(
                         EnvelopeEntity(
                             id = envelopeId,
@@ -230,8 +232,14 @@ class CompileViewModel(
                         timestampEpochMillis = now
                     )
                 }
-                envelopeId
-            }.onSuccess { envelopeId ->
+                // The anchor is recorded only after the transaction has
+                // committed (in onSuccess below): SharedPreferences is
+                // not part of the Room transaction, so recording it
+                // inside could leave it pointing at an event that was
+                // rolled back.
+                draftEvent to envelopeId
+            }.onSuccess { (draftEvent, envelopeId) ->
+                chainHeadAnchor?.put(draftEvent.envelopeId, draftEvent.sequence, draftEvent.eventHash)
                 draftStore.clear()
                 _state.update { it.copy(isSaving = false, savedEnvelopeId = envelopeId) }
             }.onFailure {
@@ -255,8 +263,9 @@ class CompileViewModelFactory(
             container.database,
             container.envelopeDao,
             container.compilerDao,
-            TimelineWriter(container.timelineDao, container.chainHeadAnchor),
-            container.authRepository
+            TimelineWriter(container.timelineDao),
+            container.authRepository,
+            container.chainHeadAnchor
         ) as T
     }
 }

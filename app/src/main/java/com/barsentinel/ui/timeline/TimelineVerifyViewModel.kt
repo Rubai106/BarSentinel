@@ -55,7 +55,14 @@ class TimelineVerifyViewModel(
         }
     }
 
-    /** Runs the chain verifier, then the anchor check. */
+    /**
+     * Runs the chain verifier, then the anchor check. When the chain
+     * verifies and the anchor lags the verified head (the app was killed
+     * between committing an event and recording the anchor), the anchor
+     * is advanced to the head — otherwise a later deletion of the newest
+     * events would still match the stale anchor and go undetected. The
+     * anchor is never moved on a broken or mismatched chain.
+     */
     private fun verdictFor(chain: List<HashChain.ChainEvent>): HashChain.Verification {
         val chainVerdict = HashChain.verify(chain)
         if (chainVerdict !is HashChain.Verification.Valid &&
@@ -65,7 +72,14 @@ class TimelineVerifyViewModel(
         }
         val head = anchor?.get(_state.value.envelopeId) ?: return chainVerdict
         return when (val anchorCheck = TimelineChain.checkAnchor(chain, head.sequence, head.hash)) {
-            TimelineChain.AnchorCheck.Ok -> chainVerdict
+            TimelineChain.AnchorCheck.Ok -> {
+                if (chainVerdict is HashChain.Verification.Valid) {
+                    TimelineChain.reconciledAnchor(chain, head.sequence, head.hash)?.let { (sequence, hash) ->
+                        anchor.put(_state.value.envelopeId, sequence, hash)
+                    }
+                }
+                chainVerdict
+            }
             is TimelineChain.AnchorCheck.Mismatch ->
                 HashChain.Verification.AnchorMismatch(anchorCheck.reason)
         }

@@ -153,4 +153,66 @@ class TimelineChainTest {
             TimelineChain.checkAnchor(buildChain(3), null, null)
         )
     }
+
+    @Test
+    fun reconciledAnchorAdvancesLaggingAnchorToVerifiedHead() {
+        // The app was killed after event #4 committed but before the
+        // anchor was recorded, so the anchor still says #3. After the
+        // chain verifies, the anchor must move to #4 — otherwise a later
+        // deletion of #4 would still match the stale anchor.
+        val events = buildChain(4)
+        val third = events[2]
+        val head = events.last()
+        assertEquals(
+            head.sequence to head.eventHash,
+            TimelineChain.reconciledAnchor(events, third.sequence, third.eventHash)
+        )
+    }
+
+    @Test
+    fun reconciledAnchorIsNullWhenAlreadyAtHead() {
+        val events = buildChain(4)
+        val head = events.last()
+        assertEquals(
+            null,
+            TimelineChain.reconciledAnchor(events, head.sequence, head.eventHash)
+        )
+    }
+
+    @Test
+    fun reconciledAnchorRecordsFirstAnchorWhenNoneExists() {
+        val events = buildChain(3)
+        val head = events.last()
+        assertEquals(
+            head.sequence to head.eventHash,
+            TimelineChain.reconciledAnchor(events, null, null)
+        )
+    }
+
+    @Test
+    fun reconciledAnchorIsNullWithNoEvents() {
+        assertEquals(
+            null,
+            TimelineChain.reconciledAnchor(emptyList(), 2L, "deadbeef")
+        )
+    }
+
+    @Test
+    fun reconciledAnchorNeverMovesBackwards() {
+        // Head behind the anchor: that is a mismatch, not a reconcile.
+        val events = buildChain(3)
+        assertEquals(
+            null,
+            TimelineChain.reconciledAnchor(events, 5L, "deadbeef")
+        )
+    }
+
+    @Test
+    fun reconciledAnchorIsNullWhenAnchoredHashDoesNotMatch() {
+        val events = buildChain(4)
+        assertEquals(
+            null,
+            TimelineChain.reconciledAnchor(events, 3L, "deadbeef")
+        )
+    }
 }

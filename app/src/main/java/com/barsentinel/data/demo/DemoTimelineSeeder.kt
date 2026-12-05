@@ -69,13 +69,14 @@ object DemoTimelineSeeder {
 
     suspend fun seedIfAbsent(database: BarSentinelDatabase, anchor: ChainHeadAnchor) {
         val timelineDao = database.timelineDao()
+        var lastSeeded: com.barsentinel.data.local.TimelineEventEntity? = null
         database.withTransaction {
             val existing = timelineDao.getAllList(DemoData.liveEnvelope.id)
             val events = demoEvents(System.currentTimeMillis())
             if (existing.size >= events.size) return@withTransaction
-            val writer = TimelineWriter(timelineDao, anchor)
+            val writer = TimelineWriter(timelineDao)
             events.drop(existing.size).forEach { (type, payload, timestamp) ->
-                writer.recordEvent(
+                lastSeeded = writer.recordEvent(
                     envelopeId = DemoData.liveEnvelope.id,
                     eventType = type,
                     canonicalPayload = payload,
@@ -83,5 +84,11 @@ object DemoTimelineSeeder {
                 )
             }
         }
+        // The anchor is recorded only after the transaction has committed:
+        // SharedPreferences is not part of the Room transaction, so
+        // recording it inside could leave it pointing at events that were
+        // rolled back. When nothing was seeded (already complete), the
+        // anchor is left as it is — the verifier reconciles a lagging one.
+        lastSeeded?.let { anchor.put(it.envelopeId, it.sequence, it.eventHash) }
     }
 }

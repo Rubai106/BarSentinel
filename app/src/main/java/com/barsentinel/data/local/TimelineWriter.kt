@@ -30,19 +30,24 @@ fun HashChain.ChainEvent.toEntity(): TimelineEventEntity = TimelineEventEntity(
  * (spec §10, Phase 3). Every append reads the latest stored event first,
  * so the chain can never fork; the timeline table itself is append-only
  * and exposes no update or delete path.
+ *
+ * The writer never touches the chain-head anchor ([ChainHeadAnchor]).
+ * SharedPreferences is not part of a Room transaction, so updating the
+ * anchor inside a transaction could leave it pointing at an event that
+ * was rolled back. The caller records the anchor after the transaction
+ * commits, from the returned event — see CompileViewModel.savePlan and
+ * DemoTimelineSeeder.
  */
 class TimelineWriter(
-    private val timelineDao: TimelineDao,
-    private val anchor: ChainHeadAnchor? = null
+    private val timelineDao: TimelineDao
 ) {
 
     /**
      * Appends one event to an envelope's chain, reading the latest stored
      * event first so the chain can never fork. Callers inside a Room
      * transaction (for example the atomic draft save) join that
-     * transaction; otherwise the insert is its own write. After the
-     * insert, the chain-head anchor is updated to this event, so the
-     * verifier can later catch events cut off the end.
+     * transaction; otherwise the insert is its own write. The returned
+     * entity is what the caller anchors after the transaction commits.
      */
     suspend fun recordEvent(
         envelopeId: String,
@@ -60,7 +65,6 @@ class TimelineWriter(
         )
         val entity = next.toEntity()
         timelineDao.insert(entity)
-        anchor?.put(envelopeId, entity.sequence, entity.eventHash)
         return entity
     }
 

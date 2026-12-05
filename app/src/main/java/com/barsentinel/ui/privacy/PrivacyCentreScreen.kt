@@ -58,7 +58,7 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
 
             Section("Who sees what") {
                 Body("Your plans, drafts and timelines stay on this phone — no server copy, no buddy view yet, nobody else can see them.")
-                Body("One thing does leave the phone: sign-in. Your number is sent to Firebase (Google) to verify it and prevent abuse. That is the only data that leaves the device.")
+                Body("One thing does leave the phone: sign-in. Your number is sent to Firebase (Google) to verify it and prevent abuse — along with the connection and device details Firebase collects automatically for sign-in: your IP address, user-agent and device information, and the Firebase app ID. Depending on the flow, a Play Integrity or reCAPTCHA token is also collected to check the sign-in is genuine. That is everything that leaves the device for sign-in; your plans, drafts and timelines stay on the phone.")
                 Body("Planned: when buddy sharing lands, your buddy will see status only — for example, “Checked in 12 minutes ago, on schedule” — with no map, no coordinates and no history. Your second contact will see nothing until the buddy has not acknowledged an escalation.")
             }
             Section("Location — planned, not built") {

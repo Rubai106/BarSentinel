@@ -57,6 +57,8 @@ event — both results published.
 |---|---|
 | Unit tests: clean / tampered / deleted / reordered | Passing (see `HashChainTest`) |
 | Anchor: tail deletion detected | Passing (see `TimelineChainTest` — checkAnchor) |
+| Anchor: recorded only after the Room commit, never inside the transaction | Passing (see `ChainHeadAnchorTest` — rollback leaves no anchor) |
+| Anchor: lagging anchor advanced after a verified chain | Passing (see `TimelineChainTest` — reconciledAnchor; `ChainHeadAnchorTest` — interruption and verification) |
 | Live tamper demo on exported bundles | Not yet measured |
 
 The hash chain alone cannot detect events cut off the end — the
@@ -67,6 +69,15 @@ Room database. That catches truncation and casual tampering. It does
 not rule out someone rewriting the database and the anchor together;
 a signed export (Phase 6) would be the next step, not a claim made
 here.
+
+The anchor is recorded only after the Room transaction that appended
+the event has committed. SharedPreferences is not part of a Room
+transaction, so recording the anchor inside one could leave it
+pointing at an event that was rolled back. A lagging anchor (the app
+killed between committing an event and recording the anchor) is
+advanced to the verified head when the chain verifies — without that,
+a later deletion of the newest events would still match the stale
+anchor.
 
 ## Compiler correctness (Gate G1)
 

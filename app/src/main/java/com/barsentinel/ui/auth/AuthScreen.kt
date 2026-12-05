@@ -134,8 +134,11 @@ fun AuthScreen(viewModel: AuthViewModel) {
                 Text(
                     "We send a 6-digit code by SMS to prove the number is yours. " +
                         "Sign-in is handled by Firebase (Google): your number is sent " +
-                        "to Google to verify it and prevent abuse. BarSentinel does " +
-                        "not share it with anyone else. SMS delivery depends on your network.",
+                        "to Google to verify it and prevent abuse, along with the " +
+                        "connection and device details Firebase collects for sign-in " +
+                        "(IP address, user-agent, app ID, and a Play Integrity or " +
+                        "reCAPTCHA check when used). BarSentinel does not share it " +
+                        "with anyone else. SMS delivery depends on your network.",
                     color = TextFaint,
                     fontSize = 12.sp
                 )
