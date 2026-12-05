@@ -10,6 +10,7 @@ import com.barsentinel.data.local.CompilerInputEntity
 import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.PrecautionEntity
+import com.barsentinel.data.local.TimelineWriter
 import com.barsentinel.domain.compiler.CompileResult
 import com.barsentinel.domain.compiler.CompilerInput
 import com.barsentinel.domain.compiler.EngagementCompiler
@@ -47,7 +48,8 @@ data class CompileUiState(
 class CompileViewModel(
     private val draftStore: CompileDraftStore,
     private val envelopeDao: EnvelopeDao,
-    private val compilerDao: CompilerDao
+    private val compilerDao: CompilerDao,
+    private val timelineWriter: TimelineWriter
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CompileUiState())
@@ -141,8 +143,10 @@ class CompileViewModel(
     /**
      * Saves the compiled plan as a DRAFT envelope with its compiler input
      * and precautions (including dismissals with reasons). A draft is a
-     * plan, not a live envelope: no buddy is involved, nothing is sent,
-     * and the timeline starts when the envelope is proposed in Phase 3.
+     * plan, not a live envelope: no buddy is involved, nothing is sent.
+     * Saving also records the draft's creation as the first event of the
+     * envelope's hash-chained timeline (DRAFT_CREATED), so the Timeline
+     * verify screen has a real chain to check from the first save.
      * Times are draft placeholders (now + duration), replaced with the
      * real schedule at propose time. The owner id is a local placeholder
      * until accounts land (Milestone 2 auth work).
@@ -206,6 +210,13 @@ class CompileViewModel(
                         )
                     }
                 )
+                timelineWriter.recordDraftCreated(
+                    envelopeId = envelopeId,
+                    tier = result.tier.name,
+                    rulesetVersion = result.rulesetVersion,
+                    intervalMinutes = result.intervalMinutes,
+                    timestampEpochMillis = now
+                )
                 envelopeId
             }.onSuccess { envelopeId ->
                 draftStore.clear()
@@ -230,6 +241,11 @@ class CompileViewModelFactory(
         require(modelClass.isAssignableFrom(CompileViewModel::class.java)) {
             "Unknown ViewModel class: ${modelClass.name}"
         }
-        return CompileViewModel(draftStore, container.envelopeDao, container.compilerDao) as T
+        return CompileViewModel(
+            draftStore,
+            container.envelopeDao,
+            container.compilerDao,
+            TimelineWriter(container.timelineDao)
+        ) as T
     }
 }

@@ -43,7 +43,7 @@ follow spec §18; the current phase is marked below.
 | 3. Envelope + buddy | Lifecycle, versioned acceptance, backend mirror, scheduler skeleton | Not started |
 | 4. Escalation | Check-ins, grace, steps 0–4, transport ladder, stand-down | Not started |
 | 5. Location escrow | Foreground service, adaptive sampling, status-only buddy view, release + deletion | Not started |
-| 6. Timeline + vault | Hash chain UI, export + offline verify, evidence capture, access log | Chain engine + tests done; UI pending |
+| 6. Timeline + vault | Hash chain UI, export + offline verify, evidence capture, access log | Chain engine + tests done; verify UI + DRAFT_CREATED writer built 24 Nov 2026 as the auth-independent half of the Milestone 2 plan (5 new tests pass; UI not compile-verified in the sandbox — first full build in Android Studio) |
 | 7. Invalidation + polish | Diff UI, offline states, Bangla pass, accessibility pass | Not started (the what-would-change preview shipped early, inside the review screen) |
 | 8. Showcase freeze | Demo build, script rehearsal, case study, measurements published | Not started |
 

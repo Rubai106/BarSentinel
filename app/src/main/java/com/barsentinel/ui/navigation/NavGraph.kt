@@ -18,6 +18,7 @@ import com.barsentinel.ui.placeholder.PhasePlaceholderScreen
 import com.barsentinel.ui.privacy.PrivacyCentreScreen
 import com.barsentinel.ui.scenarios.ScenarioTesterScreen
 import com.barsentinel.ui.simulation.SimulatedBuddyScreen
+import com.barsentinel.ui.timeline.TimelineVerifyScreen
 
 /**
  * Single-activity navigation (spec §11). Bottom navigation serves the
@@ -133,12 +134,11 @@ fun BarSentinelNavGraph() {
                         description = "Hold to fire, a cancel window, a category, and the 999 dialler. The hold control itself is already built — try it on Home."
                     )
                 }
-                composable(Routes.TIMELINE) {
-                    PhasePlaceholderScreen(
-                        title = "Timeline + verify",
-                        onBack = { navController.popBackStack() },
-                        phase = "Phase 6",
-                        description = "Readable events, the hash view, export, and offline re-verification. The chain builder and verifier are already built and tested."
+                composable(Routes.TIMELINE) { backStackEntry ->
+                    val envelopeId = backStackEntry.arguments?.getString("envelopeId").orEmpty()
+                    TimelineVerifyScreen(
+                        envelopeId = envelopeId,
+                        onBack = { navController.popBackStack() }
                     )
                 }
                 composable(Routes.SCENARIO_TESTER) {
