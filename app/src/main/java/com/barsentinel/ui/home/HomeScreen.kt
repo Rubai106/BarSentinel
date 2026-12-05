@@ -256,7 +256,7 @@ private fun NoEnvelopeContent(
         )
         MiniCard(
             title = "Scenario tester",
-            subtitle = "30 cases · all passing",
+            subtitle = "33 cases · all passing",
             onClick = onOpenScenarios,
             modifier = Modifier.weight(1f)
         )

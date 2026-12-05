@@ -7,20 +7,20 @@ import org.junit.Test
 /**
  * Gate G1 at unit-test level. The cases live in [ScenarioSuite] (main
  * source) so the in-app Scenario Tester runs exactly these cases. This test
- * asserts the suite passes 30/30 against the shipped ruleset, plus the
+ * asserts the suite passes 33/33 against the shipped ruleset, plus the
  * engine properties the suite alone does not cover.
  */
 class ScenarioSuiteTest {
 
     @Test
-    fun suiteHas30Cases() {
-        assertEquals(27, ScenarioSuite.compileCases.size)
-        assertEquals(3, ScenarioSuite.invalidationCases.size)
-        assertEquals(30, ScenarioSuite.totalCases)
+    fun suiteHas33Cases() {
+        assertEquals(28, ScenarioSuite.compileCases.size)
+        assertEquals(5, ScenarioSuite.invalidationCases.size)
+        assertEquals(33, ScenarioSuite.totalCases)
     }
 
     @Test
-    fun all30CasesPass() {
+    fun all33CasesPass() {
         val outcomes = ScenarioSuite.runAll()
         val failures = outcomes.filter { !it.passed }
         assertTrue(

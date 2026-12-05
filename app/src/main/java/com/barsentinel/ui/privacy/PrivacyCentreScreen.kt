@@ -24,7 +24,9 @@ import com.barsentinel.ui.theme.TextSecondary
 /**
  * Privacy centre (spec §9, §15). Shown before the first envelope and always
  * reachable. Every statement here must match the shipped system — if a
- * behaviour changes, this screen changes in the same release.
+ * behaviour changes, this screen changes in the same release. Anything
+ * the app does not do yet is labelled "planned", never stated as if it
+ * already ran.
  */
 @Composable
 fun PrivacyCentreScreen(onBack: () -> Unit) {
@@ -48,20 +50,18 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 "BarSentinel is built so you can check what it does. This screen " +
-                    "states who sees what, when, and when it is deleted.",
+                    "states what the app does with your information today. Anything " +
+                    "marked “planned” is not in this build yet.",
                 color = TextSecondary,
                 fontSize = 14.sp
             )
 
             Section("Who sees what") {
-                Body("During a healthy envelope, your buddy sees status only — for example, “Checked in 12 minutes ago, on schedule.” They see no map, no coordinates and no history.")
-                Body("Your second contact sees nothing until the buddy has not acknowledged an escalation.")
-                Body("Nobody else sees anything. There is no dashboard, no monitoring team and no analytics on safety events.")
+                Body("Today, nothing leaves this phone. Your plans, drafts and timelines are stored only in the app's on-device database. There is no buddy view yet and no server copy — nobody else can see anything.")
+                Body("Planned: when buddy sharing lands, your buddy will see status only — for example, “Checked in 12 minutes ago, on schedule” — with no map, no coordinates and no history. Your second contact will see nothing until the buddy has not acknowledged an escalation.")
             }
-            Section("When your location is shared") {
-                Body("Precise location is collected only while an envelope is active or SOS has fired. Only the latest fix is kept — no history is built.")
-                Body("It is released to your buddy only when a check-in is missed or SOS fires, and the release is written to your timeline so you can review it afterwards.")
-                Body("On safe closure, the escrowed location is deleted, and the deletion is logged.")
+            Section("Location — planned, not built") {
+                Body("BarSentinel does not collect your location yet. The design, when it lands, is: precise location collected only while an envelope is active or SOS has fired; only the latest fix kept, no history built; released to your buddy only when a check-in is missed or SOS fires, with the release written to your timeline; deleted on safe closure, with the deletion logged.")
             }
             Section("What BarSentinel cannot do") {
                 Body("It cannot guarantee an emergency-service response. SOS notifies your buddy and offers the 999 dialler — the response is theirs, not the app's.")
@@ -70,20 +70,18 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
                 Body("No identity is verified. BarSentinel does not check Bar Council membership or any professional credential.")
             }
             Section("Permissions, when they are asked") {
-                Body("Location — at first envelope activation, in context. If denied, envelopes can run without location escrow, and both you and your buddy see the reduced-protection label.")
-                Body("Notifications — at first proposal. If denied, check-ins still work inside the app and the reduced reminders are stated.")
-                Body("SMS — only when the escalation ladder first needs it. If denied, the ladder stops at data plus queue, and the state is shown honestly.")
-                Body("Camera — at first evidence capture. Notes still work without it.")
+                Body("The app currently asks for no permissions. Location, notifications, SMS and camera will each be asked in context, with a plain-language explanation, when the feature that needs them arrives — and the app will say what happens if you say no.")
             }
             Section("Your data") {
                 Body("No client names, case numbers or matter details are required by any screen, and the app discourages entering them.")
-                Body("Export and deletion of your data are available in Settings, with the consequences stated before you confirm.")
+                Body("Your data lives in the app's on-device database, and the app does not back it up anywhere: Android backup is off, so your records stay on this phone.")
+                Body("Planned: export and deletion of your data, from Settings, with the consequences stated before you confirm. Settings is a placeholder in this build.")
+                Body("Sign-in is handled by Firebase (Google): your number is sent to Google to verify it and prevent abuse. BarSentinel does not share it with anyone else.")
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "This screen reflects the system as specified. Until a behaviour " +
-                    "is built and measured, the project documents say “not yet measured” — " +
-                    "see docs/measurements.md in the repository.",
+                "This screen describes the app as built today. When a behaviour " +
+                    "lands, this screen changes in the same release.",
                 color = TextMuted,
                 fontSize = 12.5.sp
             )

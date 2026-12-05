@@ -60,9 +60,9 @@ event — both results published.
 
 ## Compiler correctness (Gate G1)
 
-Method: 30-case scenario suite, in CI and in-app.
+Method: 33-case scenario suite, in CI and in-app.
 
 | Check | Status |
 |---|---|
-| 30/30 unit tests (27 compile + 3 invalidation) | Passing locally; CI not yet configured |
-| In-app scenario tester screen | Done — ships the same 30 cases as the unit tests |
+| 33/33 unit tests (28 compile + 5 invalidation) | Passing locally; CI runs them on every push to main |
+| In-app scenario tester screen | Done — ships the same 33 cases as the unit tests |

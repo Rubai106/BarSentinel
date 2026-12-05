@@ -143,7 +143,7 @@ class AuthViewModel(
         _state.update { it.copy(isBusy = true, error = null) }
         viewModelScope.launch {
             when (val result = authRepository.confirmCode(verificationId, current.code)) {
-                is AuthResult.SignedIn -> ensureProfileAndSignIn(result.user)
+                is AuthResult.SignedIn -> ensureProfileAndSignIn(result.user, result.isNewUser)
                 is AuthResult.Failed -> _state.update { it.copy(isBusy = false, error = result.message) }
             }
         }
@@ -151,19 +151,39 @@ class AuthViewModel(
 
     private suspend fun completeSignIn(credential: PhoneAuthCredential) {
         when (val result = authRepository.confirmCredential(credential)) {
-            is AuthResult.SignedIn -> ensureProfileAndSignIn(result.user)
+            is AuthResult.SignedIn -> ensureProfileAndSignIn(result.user, result.isNewUser)
             is AuthResult.Failed -> _state.update { it.copy(isBusy = false, error = result.message) }
         }
     }
 
     /**
-     * Makes sure the signed-in advocate has a profile row in Room, keyed
-     * by the Firebase uid. Registration uses the name typed on the form;
+     * Enforces the Register / Log in distinction, then makes sure the
+     * signed-in advocate has a profile row in Room, keyed by the Firebase
+     * uid. Firebase phone sign-in creates an account on first use, so a
+     * Log in with a number that had no account would otherwise silently
+     * register it: in that case the fresh, empty account is deleted and
+     * the advocate is told to register first. Registering with a number
+     * that already has an account signs straight back out and says to
+     * log in instead. Registration uses the name typed on the form;
      * login keeps the name already stored (or the Firebase display name,
      * or "Advocate" when neither exists).
      */
-    private suspend fun ensureProfileAndSignIn(user: SignedInUser) {
+    private suspend fun ensureProfileAndSignIn(user: SignedInUser, isNewUser: Boolean) {
         val current = _state.value
+        if (current.mode == AuthMode.LOGIN && isNewUser) {
+            authRepository.deleteCurrentUser()
+            _state.update {
+                it.copy(isBusy = false, error = "No account with this number. Register first.")
+            }
+            return
+        }
+        if (current.mode == AuthMode.REGISTER && !isNewUser) {
+            authRepository.signOut()
+            _state.update {
+                it.copy(isBusy = false, error = "This number already has an account. Log in instead.")
+            }
+            return
+        }
         val displayName = when {
             current.mode == AuthMode.REGISTER -> current.displayName.trim()
             user.displayName?.isNotBlank() == true -> user.displayName

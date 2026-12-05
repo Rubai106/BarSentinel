@@ -3,9 +3,11 @@ package com.barsentinel.ui.compile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.draft.CompileDraftStore
 import com.barsentinel.data.draft.DraftAnswers
+import com.barsentinel.data.local.BarSentinelDatabase
 import com.barsentinel.data.local.CompilerDao
 import com.barsentinel.data.local.CompilerInputEntity
 import com.barsentinel.data.local.EnvelopeDao
@@ -48,6 +50,7 @@ data class CompileUiState(
 
 class CompileViewModel(
     private val draftStore: CompileDraftStore,
+    private val database: BarSentinelDatabase,
     private val envelopeDao: EnvelopeDao,
     private val compilerDao: CompilerDao,
     private val timelineWriter: TimelineWriter,
@@ -152,6 +155,10 @@ class CompileViewModel(
      * Times are draft placeholders (now + duration), replaced with the
      * real schedule at propose time. The owner id is the signed-in
      * Firebase uid; saving without a signed-in user fails.
+     *
+     * All four writes run in one Room transaction: if any of them fails,
+     * none of them is stored, so the "Saving failed. Nothing was stored"
+     * message is true and a retry starts clean with a fresh envelope id.
      */
     fun savePlan() {
         val current = _state.value
@@ -165,62 +172,64 @@ class CompileViewModel(
                     ?: throw IllegalStateException("Nobody is signed in")
                 val now = System.currentTimeMillis()
                 val envelopeId = UUID.randomUUID().toString()
-                envelopeDao.insert(
-                    EnvelopeEntity(
-                        id = envelopeId,
-                        ownerId = ownerId,
-                        version = 1,
-                        status = "DRAFT",
-                        type = input.engagementType.name,
-                        venueCategory = input.venueFamiliarity.name,
-                        areaLabel = "Area not set yet",
-                        startEpochMillis = now,
-                        expectedEndEpochMillis = now + input.durationMinutes * 60_000L,
-                        intervalMinutes = result.intervalMinutes,
-                        graceMinutes = 10,
-                        tier = result.tier.name,
-                        rulesetVersion = result.rulesetVersion,
-                        buddyId = null,
-                        secondContactId = null,
-                        createdAtEpochMillis = now
+                database.withTransaction {
+                    envelopeDao.insert(
+                        EnvelopeEntity(
+                            id = envelopeId,
+                            ownerId = ownerId,
+                            version = 1,
+                            status = "DRAFT",
+                            type = input.engagementType.name,
+                            venueCategory = input.venueFamiliarity.name,
+                            areaLabel = "Area not set yet",
+                            startEpochMillis = now,
+                            expectedEndEpochMillis = now + input.durationMinutes * 60_000L,
+                            intervalMinutes = result.intervalMinutes,
+                            graceMinutes = 10,
+                            tier = result.tier.name,
+                            rulesetVersion = result.rulesetVersion,
+                            buddyId = null,
+                            secondContactId = null,
+                            createdAtEpochMillis = now
+                        )
                     )
-                )
-                compilerDao.insertInput(
-                    CompilerInputEntity(
-                        envelopeId = envelopeId,
-                        envelopeVersion = 1,
-                        engagementType = input.engagementType.name,
-                        venueFamiliarity = input.venueFamiliarity.name,
-                        finishesAfterDark = input.finishesAfterDark,
-                        durationMinutes = input.durationMinutes,
-                        company = input.company.name,
-                        counterparty = input.counterparty?.name,
-                        travel = input.travel.name,
-                        connectivity = input.connectivity.name
-                    )
-                )
-                compilerDao.insertPrecautions(
-                    result.precautions.map { precaution ->
-                        val reason = current.dismissals[precaution.ruleId]
-                        PrecautionEntity(
+                    compilerDao.insertInput(
+                        CompilerInputEntity(
                             envelopeId = envelopeId,
                             envelopeVersion = 1,
-                            ruleId = precaution.ruleId,
-                            level = precaution.level.name,
-                            action = precaution.action,
-                            triggerText = precaution.triggerText,
-                            state = if (reason == null) "ACTIVE" else "DISMISSED",
-                            stateReason = reason
+                            engagementType = input.engagementType.name,
+                            venueFamiliarity = input.venueFamiliarity.name,
+                            finishesAfterDark = input.finishesAfterDark,
+                            durationMinutes = input.durationMinutes,
+                            company = input.company.name,
+                            counterparty = input.counterparty?.name,
+                            travel = input.travel.name,
+                            connectivity = input.connectivity.name
                         )
-                    }
-                )
-                timelineWriter.recordDraftCreated(
-                    envelopeId = envelopeId,
-                    tier = result.tier.name,
-                    rulesetVersion = result.rulesetVersion,
-                    intervalMinutes = result.intervalMinutes,
-                    timestampEpochMillis = now
-                )
+                    )
+                    compilerDao.insertPrecautions(
+                        result.precautions.map { precaution ->
+                            val reason = current.dismissals[precaution.ruleId]
+                            PrecautionEntity(
+                                envelopeId = envelopeId,
+                                envelopeVersion = 1,
+                                ruleId = precaution.ruleId,
+                                level = precaution.level.name,
+                                action = precaution.action,
+                                triggerText = precaution.triggerText,
+                                state = if (reason == null) "ACTIVE" else "DISMISSED",
+                                stateReason = reason
+                            )
+                        }
+                    )
+                    timelineWriter.recordDraftCreated(
+                        envelopeId = envelopeId,
+                        tier = result.tier.name,
+                        rulesetVersion = result.rulesetVersion,
+                        intervalMinutes = result.intervalMinutes,
+                        timestampEpochMillis = now
+                    )
+                }
                 envelopeId
             }.onSuccess { envelopeId ->
                 draftStore.clear()
@@ -243,6 +252,7 @@ class CompileViewModelFactory(
         }
         return CompileViewModel(
             draftStore,
+            container.database,
             container.envelopeDao,
             container.compilerDao,
             TimelineWriter(container.timelineDao),

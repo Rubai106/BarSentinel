@@ -39,7 +39,7 @@ follow spec §18; the current phase is marked below.
 | Phase | Deliverable | Status |
 |---|---|---|
 | 1. Foundations | Skeleton, Room schema, navigation, design system, privacy centre, simulated-buddy harness | **Done — this build** |
-| 2. Compiler | Rules engine, catalogue v1.0.0, wizard, precautions review, scenario suite | **Done — wizard, precautions review, scenario tester, draft save** |
+| 2. Compiler | Rules engine, catalogue v1.0.1, wizard, precautions review, scenario suite | **Done — wizard, precautions review, scenario tester, draft save** |
 | 3. Envelope + buddy | Lifecycle, versioned acceptance, backend mirror, scheduler skeleton | Registration + login done (Firebase phone auth, Milestone 2); envelope lifecycle + buddy acceptance still to build |
 | 4. Escalation | Check-ins, grace, steps 0–4, transport ladder, stand-down | Not started |
 | 5. Location escrow | Foreground service, adaptive sampling, status-only buddy view, release + deletion | Not started |
@@ -53,7 +53,7 @@ A gate stays **AT RISK** until its evidence exists. Nothing here is assumed.
 
 | Gate | Status |
 |---|---|
-| G1 Compiler correctness — 30/30 scenario suite | Suite passes locally (27 compile + 3 invalidation cases); the in-app tester ships the same cases; CI not yet configured |
+| G1 Compiler correctness — 33/33 scenario suite | Suite passes locally (28 compile + 5 invalidation cases); the in-app tester ships the same cases; CI runs the unit tests on every push to main |
 | G2 Invalidation works | Engine + tests done; UI pending |
 | G3 Dead-phone escalation | Not yet measured |
 | G4 Location escrow honoured | Not yet measured |

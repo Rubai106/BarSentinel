@@ -27,9 +27,18 @@ call fails with a plain message.
 ## How it works
 
 - **Register** collects a display name + mobile number; **Log in**
-  collects only the number. Both send the same SMS code; the only
-  difference is whether a profile row is created (register) or loaded
-  (login).
+  collects only the number. Both send the same SMS code, but they are
+  not the same operation: Register refuses a number that already has an
+  account ("This number already has an account. Log in instead."), and
+  Log in refuses a number that has none ("No account with this number.
+  Register first."). Firebase phone sign-in creates an account on first
+  use, so the distinction is enforced with the sign-in result's
+  `isNewUser` flag (`AuthResult.SignedIn`): a Log in that just created
+  an account has the fresh, empty account deleted at once, so the
+  attempt leaves no trace.
+- Sign-in is handled by Firebase (Google): the number is sent to Google
+  to verify it and prevent abuse. The sign-in screen says so.
+  BarSentinel does not share the number with anyone else.
 - `AuthRepository` (`data/auth/`) is the contract the screens talk to;
   `FirebaseAuthRepository` is the Firebase phone implementation. A
   future implementation can replace it without touching the screens.

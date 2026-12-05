@@ -122,9 +122,16 @@ class FirebaseAuthRepository(context: Context) : AuthRepository {
                     uid = user.uid,
                     phoneNumber = user.phoneNumber ?: "",
                     displayName = user.displayName
-                )
+                ),
+                isNewUser = result.additionalUserInfo?.isNewUser ?: false
             )
         }.getOrElse { error -> AuthResult.Failed(mapError(error)) }
+    }
+
+    override suspend fun deleteCurrentUser(): Boolean {
+        if (!isConfigured) return false
+        val user = runCatching { auth().currentUser }.getOrNull() ?: return false
+        return runCatching { user.delete().awaitTask() }.isSuccess
     }
 
     override fun signOut() {

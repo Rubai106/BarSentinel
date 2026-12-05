@@ -1,13 +1,13 @@
 package com.barsentinel.domain.compiler
 
 /**
- * The 30-case scenario suite (spec §17, Gate G1), defined once and used in
+ * The 33-case scenario suite (spec §17, Gate G1), defined once and used in
  * two places: the unit tests and the in-app Scenario Tester screen. One
  * definition means the app can never drift from the tests.
  *
  * Composition per the spec: 6 standard court/chamber, 6 home-visit
- * combinations, 4 after-dark, 4 connectivity, 4 counterparty, 3 travel,
- * 3 invalidation. Every case states the expected rule ids, tier and
+ * combinations, 4 after-dark, 4 connectivity, 5 counterparty, 3 travel,
+ * 5 invalidation. Every case states the expected rule ids, tier and
  * interval. A failing case blocks release.
  */
 data class ScenarioCase(
@@ -29,7 +29,9 @@ data class InvalidationScenario(
     val expectedInvalidated: List<String>,
     val expectedNewlyRequired: List<String>,
     val expectedUnchanged: List<String>,
-    val expectedMaterial: Boolean
+    val expectedMaterial: Boolean,
+    val expectedTierChanged: Boolean = false,
+    val expectedIntervalChanged: Boolean = false
 )
 
 data class ScenarioOutcome(
@@ -88,7 +90,7 @@ object ScenarioSuite {
                 company = Company.ALONE,
                 counterparty = Counterparty.FIRST_CONTACT
             ),
-            listOf("R-03", "R-04"), RiskTier.ELEVATED, 30
+            listOf("R-03", "R-04"), RiskTier.STANDARD, 30
         ),
         ScenarioCase(
             "H02", "Home visit, other premises, alone",
@@ -234,14 +236,24 @@ object ScenarioSuite {
             listOf("R-01", "R-05"), RiskTier.ELEVATED, 15
         ),
         ScenarioCase(
-            "P04", "Client meeting, first visit, alone, first contact",
+            "P04", "Client meeting, first visit (public café), alone, first contact",
             base(
                 type = EngagementType.CLIENT_MEETING,
                 venue = VenueFamiliarity.FIRST_VISIT,
                 company = Company.ALONE,
                 counterparty = Counterparty.FIRST_CONTACT
             ),
-            listOf("R-03", "R-04"), RiskTier.ELEVATED, 30
+            listOf("R-03", "R-04"), RiskTier.STANDARD, 30
+        ),
+        ScenarioCase(
+            "P05", "Client meeting, other premises, alone, first contact",
+            base(
+                type = EngagementType.CLIENT_MEETING,
+                venue = VenueFamiliarity.OTHER_PREMISES,
+                company = Company.ALONE,
+                counterparty = Counterparty.FIRST_CONTACT
+            ),
+            listOf("R-01", "R-04"), RiskTier.ELEVATED, 30
         ),
 
         // 3 travel variations.
@@ -287,7 +299,9 @@ object ScenarioSuite {
             expectedInvalidated = emptyList(),
             expectedNewlyRequired = listOf("R-02"),
             expectedUnchanged = listOf("R-09"),
-            expectedMaterial = true
+            expectedMaterial = true,
+            expectedTierChanged = true,
+            expectedIntervalChanged = true
         ),
         InvalidationScenario(
             "V02", "Company changes to alone",
@@ -326,12 +340,89 @@ object ScenarioSuite {
             expectedInvalidated = listOf("R-01"),
             expectedNewlyRequired = emptyList(),
             expectedUnchanged = emptyList(),
-            expectedMaterial = true
+            expectedMaterial = true,
+            expectedTierChanged = true
+        ),
+        InvalidationScenario(
+            "V04", "Connectivity improves, interval relaxes",
+            original = base(type = EngagementType.CLIENT_MEETING, connectivity = Connectivity.POOR),
+            changed = base(type = EngagementType.CLIENT_MEETING, connectivity = Connectivity.GOOD),
+            buddyChanged = false,
+            expectedChangedFields = listOf("connectivity"),
+            expectedInvalidated = listOf("R-08"),
+            expectedNewlyRequired = emptyList(),
+            expectedUnchanged = emptyList(),
+            expectedMaterial = true,
+            expectedIntervalChanged = true
+        ),
+        InvalidationScenario(
+            "V05", "Venue becomes private, tier escalates",
+            original = base(
+                type = EngagementType.CLIENT_MEETING,
+                venue = VenueFamiliarity.FIRST_VISIT,
+                company = Company.ALONE,
+                counterparty = Counterparty.FIRST_CONTACT
+            ),
+            changed = base(
+                type = EngagementType.CLIENT_MEETING,
+                venue = VenueFamiliarity.OTHER_PREMISES,
+                company = Company.ALONE,
+                counterparty = Counterparty.FIRST_CONTACT
+            ),
+            buddyChanged = false,
+            expectedChangedFields = listOf("venue"),
+            expectedInvalidated = listOf("R-03"),
+            expectedNewlyRequired = listOf("R-01"),
+            expectedUnchanged = listOf("R-04"),
+            expectedMaterial = true,
+            expectedTierChanged = true
         )
     )
 
-    /** Total cases in the suite: 27 compile + 3 invalidation = 30. */
+    /** Total cases in the suite: 28 compile + 5 invalidation = 33. */
     val totalCases: Int get() = compileCases.size + invalidationCases.size
+
+    /**
+     * Canonical level, action and trigger text per rule. The suite pins the
+     * exact wording the compiler emits, so a silent wording change fails
+     * Gate G1. `{connectivity}` in R-08's trigger is the venue's
+     * connectivity in lowercase (poor / unknown).
+     */
+    private val ruleLevel = mapOf(
+        "R-01" to PrecautionLevel.REQUIRED,
+        "R-02" to PrecautionLevel.REQUIRED,
+        "R-03" to PrecautionLevel.RECOMMENDED,
+        "R-04" to PrecautionLevel.RECOMMENDED,
+        "R-05" to PrecautionLevel.REQUIRED,
+        "R-06" to PrecautionLevel.REQUIRED,
+        "R-07" to PrecautionLevel.REQUIRED,
+        "R-08" to PrecautionLevel.RECOMMENDED,
+        "R-09" to PrecautionLevel.CONSIDER,
+        "R-10" to PrecautionLevel.RECOMMENDED
+    )
+
+    private val ruleWording = mapOf(
+        "R-01" to ("Assign a buddy and require acceptance before start" to
+            "This engagement is at another person's home or office, alone."),
+        "R-02" to ("Shorten the check-in interval; confirm return transport before start" to
+            "The engagement finishes after dark."),
+        "R-03" to ("Share the venue area with your buddy in the envelope; save the venue contact number offline" to
+            "This is a first visit to this venue."),
+        "R-04" to ("Meet with a colleague present or choose a public or known venue" to
+            "The counterparty is a first contact."),
+        "R-05" to ("Require buddy acceptance plus a second contact; set the shortest interval" to
+            "The counterparty has previously been difficult."),
+        "R-06" to ("Arrange independent return transport; record it in the envelope" to
+            "Travel is arranged by the counterparty."),
+        "R-07" to ("Enable session location escrow; buddy acceptance mandatory" to
+            "A home visit, alone, finishing after dark."),
+        "R-08" to ("Pre-load the SMS ladder; shorten the interval; download venue contacts offline" to
+            "Connectivity at the venue is {connectivity}."),
+        "R-09" to ("Notify a contact of your expected end time" to
+            "A hearing at a known venue."),
+        "R-10" to ("Add a mid-engagement check-in regardless of interval" to
+            "The engagement lasts over 3 hours.")
+    )
 
     /** Runs every case against the shipped ruleset and returns per-case outcomes. */
     fun runAll(): List<ScenarioOutcome> {
@@ -360,6 +451,23 @@ object ScenarioSuite {
             if (precaution.triggerText.isBlank() || precaution.action.isBlank()) {
                 problems += "${precaution.ruleId} is missing its explanation"
             }
+            val expectedLevel = ruleLevel[precaution.ruleId]
+            if (expectedLevel != null && precaution.level != expectedLevel) {
+                problems += "${precaution.ruleId} level: expected $expectedLevel, got ${precaution.level}"
+            }
+            val expectedWording = ruleWording[precaution.ruleId]
+            if (expectedWording != null) {
+                val expectedTrigger = expectedWording.second.replace(
+                    "{connectivity}",
+                    case.input.connectivity.name.lowercase()
+                )
+                if (precaution.action != expectedWording.first) {
+                    problems += "${precaution.ruleId} action: expected \"${expectedWording.first}\", got \"${precaution.action}\""
+                }
+                if (precaution.triggerText != expectedTrigger) {
+                    problems += "${precaution.ruleId} trigger: expected \"$expectedTrigger\", got \"${precaution.triggerText}\""
+                }
+            }
         }
         return ScenarioOutcome(case.id, case.label, problems.isEmpty(), problems.joinToString("; "))
     }
@@ -386,6 +494,12 @@ object ScenarioSuite {
         }
         if (diff.isMaterial != case.expectedMaterial) {
             problems += "material: expected ${case.expectedMaterial}, got ${diff.isMaterial}"
+        }
+        if (diff.tierChanged != case.expectedTierChanged) {
+            problems += "tier changed: expected ${case.expectedTierChanged}, got ${diff.tierChanged}"
+        }
+        if (diff.intervalChanged != case.expectedIntervalChanged) {
+            problems += "interval changed: expected ${case.expectedIntervalChanged}, got ${diff.intervalChanged}"
         }
         return ScenarioOutcome(case.id, case.label, problems.isEmpty(), problems.joinToString("; "))
     }

@@ -34,6 +34,31 @@ fun HashChain.ChainEvent.toEntity(): TimelineEventEntity = TimelineEventEntity(
 class TimelineWriter(private val timelineDao: TimelineDao) {
 
     /**
+     * Appends one event to an envelope's chain, reading the latest stored
+     * event first so the chain can never fork. Callers inside a Room
+     * transaction (for example the atomic draft save) join that
+     * transaction; otherwise the insert is its own write.
+     */
+    suspend fun recordEvent(
+        envelopeId: String,
+        eventType: String,
+        canonicalPayload: String,
+        timestampEpochMillis: Long = System.currentTimeMillis()
+    ): TimelineEventEntity {
+        val previous = timelineDao.getLatest(envelopeId)?.toChainEvent()
+        val next = TimelineChain.nextEvent(
+            previous = previous,
+            envelopeId = envelopeId,
+            eventType = eventType,
+            timestampEpochMillis = timestampEpochMillis,
+            canonicalPayload = canonicalPayload
+        )
+        val entity = next.toEntity()
+        timelineDao.insert(entity)
+        return entity
+    }
+
+    /**
      * Records the creation of a draft envelope as the first timeline
      * event. The payload carries the compiled tier, the ruleset version
      * and the check-in interval, so the record shows what was agreed
@@ -45,17 +70,10 @@ class TimelineWriter(private val timelineDao: TimelineDao) {
         rulesetVersion: String,
         intervalMinutes: Int,
         timestampEpochMillis: Long = System.currentTimeMillis()
-    ): TimelineEventEntity {
-        val previous = timelineDao.getLatest(envelopeId)?.toChainEvent()
-        val next = TimelineChain.nextEvent(
-            previous = previous,
-            envelopeId = envelopeId,
-            eventType = TimelineChain.DRAFT_CREATED,
-            timestampEpochMillis = timestampEpochMillis,
-            canonicalPayload = TimelineChain.draftCreatedPayload(tier, rulesetVersion, intervalMinutes)
-        )
-        val entity = next.toEntity()
-        timelineDao.insert(entity)
-        return entity
-    }
+    ): TimelineEventEntity = recordEvent(
+        envelopeId = envelopeId,
+        eventType = TimelineChain.DRAFT_CREATED,
+        canonicalPayload = TimelineChain.draftCreatedPayload(tier, rulesetVersion, intervalMinutes),
+        timestampEpochMillis = timestampEpochMillis
+    )
 }

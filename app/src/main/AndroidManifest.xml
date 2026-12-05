@@ -4,10 +4,13 @@
     <!-- Phase 1 requests no permissions. Location, notifications, SMS and
          camera arrive with the phases that use them (see docs/architecture.md),
          each requested in context with a plain-language explanation. -->
+    <!-- Backup is off on purpose: drafts, envelopes, contacts and timelines
+         are safety records that stay on this phone. Nothing in the app is
+         backed up to a cloud account. -->
 
     <application
         android:name=".BarSentinelApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"

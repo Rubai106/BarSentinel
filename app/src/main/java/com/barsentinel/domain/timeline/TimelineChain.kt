@@ -29,6 +29,14 @@ object TimelineChain {
         """{"status":"DRAFT","tier":"$tier","ruleset":"$rulesetVersion","intervalMinutes":$intervalMinutes}"""
 
     /**
+     * Canonical payload for the other lifecycle events (PROPOSED, LIVE,
+     * CHECKED_IN, CLOSED). Same fixed-shape rule as [draftCreatedPayload]:
+     * the string is part of the hash, so its shape must never change.
+     */
+    fun statusPayload(status: String, detail: String): String =
+        """{"status":"$status","detail":"$detail"}"""
+
+    /**
      * Builds the next event in an envelope's chain, linked to [previous]
      * (null for the first event, which links to the genesis hash).
      */

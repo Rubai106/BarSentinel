@@ -4,23 +4,22 @@ package com.barsentinel.domain.compiler
  * The deterministic, versioned rules engine (spec §7, §16). Same inputs plus
  * the same ruleset version always give the same output — no model, no
  * network call. Every precaution cites the exact condition that triggered
- * it, and every rule is covered by the 30-case scenario suite
+ * it, and every rule is covered by the 33-case scenario suite
  * (app/src/test/.../ScenarioSuiteTest.kt, Gate G1).
  *
- * Ruleset 1.0.0 ships R-01 to R-10 as compile-time rules. R-11 and R-12 are
+ * Ruleset 1.0.1 ships R-01 to R-10 as compile-time rules. R-11 and R-12 are
  * invalidation rules: they fire only when an input changes after compilation
  * and live in [Invalidation].
  */
 object EngagementCompiler {
 
-    const val RULESET_VERSION = "1.0.0"
+    const val RULESET_VERSION = "1.0.1"
     const val DEFAULT_INTERVAL_MINUTES = 30
 
     fun compile(input: CompilerInput): CompileResult {
         val precautions = mutableListOf<Precaution>()
         // (ruleId, intervalMinutes) candidates; the strictest wins.
         val intervalCandidates = mutableListOf<Pair<String, Int>>()
-        var tierBump = false
         var highTier = false
 
         // R-01: other person's premises + alone → buddy acceptance required.
@@ -57,7 +56,10 @@ object EngagementCompiler {
         }
 
         // R-04: first contact → colleague present or a public/known venue.
-        // Alone at a private venue escalates the tier.
+        // The tier escalates only for a private venue (OTHER_PREMISES),
+        // and that case is already Elevated through R-01 (buddy acceptance
+        // Required), so there is no separate bump here: a first visit to
+        // an unfamiliar public place does not escalate on its own.
         if (input.counterparty == Counterparty.FIRST_CONTACT) {
             precautions += Precaution(
                 ruleId = "R-04",
@@ -65,14 +67,6 @@ object EngagementCompiler {
                 action = "Meet with a colleague present or choose a public or known venue",
                 triggerText = "The counterparty is a first contact."
             )
-            if (input.company == Company.ALONE &&
-                input.venueFamiliarity in setOf(
-                    VenueFamiliarity.FIRST_VISIT,
-                    VenueFamiliarity.OTHER_PREMISES
-                )
-            ) {
-                tierBump = true
-            }
         }
 
         // R-05: previously difficult → buddy + second contact, shortest interval.
@@ -167,7 +161,7 @@ object EngagementCompiler {
 
         val tier = when {
             highTier -> RiskTier.HIGH
-            tierBump || precautions.any { it.level == PrecautionLevel.REQUIRED } -> RiskTier.ELEVATED
+            precautions.any { it.level == PrecautionLevel.REQUIRED } -> RiskTier.ELEVATED
             else -> RiskTier.STANDARD
         }
 

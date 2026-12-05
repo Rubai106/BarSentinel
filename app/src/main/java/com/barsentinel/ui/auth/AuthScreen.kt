@@ -133,8 +133,9 @@ fun AuthScreen(viewModel: AuthViewModel) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     "We send a 6-digit code by SMS to prove the number is yours. " +
-                        "Your number is only used to sign you in — BarSentinel never " +
-                        "shares it. SMS delivery depends on your network.",
+                        "Sign-in is handled by Firebase (Google): your number is sent " +
+                        "to Google to verify it and prevent abuse. BarSentinel does " +
+                        "not share it with anyone else. SMS delivery depends on your network.",
                     color = TextFaint,
                     fontSize = 12.sp
                 )

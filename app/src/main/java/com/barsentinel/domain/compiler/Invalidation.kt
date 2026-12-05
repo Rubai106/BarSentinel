@@ -4,10 +4,16 @@ package com.barsentinel.domain.compiler
  * Context-change invalidation (spec §7). Editing venue, time, company, buddy
  * or connectivity re-runs the compiler against the stored original inputs.
  * The diff names the changed field for every affected precaution. A material
- * change — any Required precaution affected, or the buddy changed — returns
- * the envelope to PROPOSE, voids buddy acceptance, and requires
- * re-confirmation and re-acceptance. All versions are retained; nothing is
- * overwritten.
+ * change returns the envelope to PROPOSE, voids buddy acceptance, and
+ * requires re-confirmation and re-acceptance. All versions are retained;
+ * nothing is overwritten.
+ *
+ * Material means the accepted plan's terms actually moved: the buddy
+ * changed, the risk tier changed, the check-in interval changed, or a
+ * Required precaution was added or removed. Precaution levels are fixed
+ * per rule id by the compiler, so a level cannot change without the rule
+ * itself being added or removed — the diff therefore does not need a
+ * separate level-change check.
  */
 object Invalidation {
 
@@ -20,7 +26,11 @@ object Invalidation {
         val newlyRequired: List<Precaution>,
         /** Precautions present in both compiles. */
         val unchanged: List<Precaution>,
-        /** True when a Required precaution is affected or the buddy changed. */
+        /** True when the compiled risk tier differs. */
+        val tierChanged: Boolean,
+        /** True when the compiled check-in interval differs. */
+        val intervalChanged: Boolean,
+        /** True when a Required precaution is affected, the tier or the interval moved, or the buddy changed. */
         val isMaterial: Boolean,
         /** True when the envelope must return to PROPOSE for re-acceptance. */
         val reacceptanceRequired: Boolean
@@ -73,6 +83,8 @@ object Invalidation {
         }
 
         val material = buddyChanged ||
+            originalResult.tier != newResult.tier ||
+            originalResult.intervalMinutes != newResult.intervalMinutes ||
             invalidated.any { it.level == PrecautionLevel.REQUIRED } ||
             newlyRequired.any { it.level == PrecautionLevel.REQUIRED }
 
@@ -81,6 +93,8 @@ object Invalidation {
             invalidated = invalidated,
             newlyRequired = newlyRequired.sortedBy { it.ruleId },
             unchanged = unchanged,
+            tierChanged = originalResult.tier != newResult.tier,
+            intervalChanged = originalResult.intervalMinutes != newResult.intervalMinutes,
             isMaterial = material,
             reacceptanceRequired = material
         )

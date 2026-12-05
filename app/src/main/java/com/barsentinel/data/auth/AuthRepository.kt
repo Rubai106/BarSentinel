@@ -12,7 +12,13 @@ data class SignedInUser(
 
 /** Outcome of a sign-in attempt. Messages are plain-language, for the screen. */
 sealed interface AuthResult {
-    data class SignedIn(val user: SignedInUser) : AuthResult
+    /**
+     * [isNewUser] is true when this sign-in created the account — Firebase
+     * phone sign-in creates an account on first use, so the screens need
+     * this to enforce the Register / Log in distinction: logging in with
+     * a number that had no account must not silently register it.
+     */
+    data class SignedIn(val user: SignedInUser, val isNewUser: Boolean = false) : AuthResult
     data class Failed(val message: String) : AuthResult
 }
 
@@ -32,11 +38,14 @@ sealed interface SendCodeResult {
 
 /**
  * Registration and login, behind one interface (spec §14). The app's
- * screens talk only to this contract: registration and login are the same
- * phone-verification flow, and the only difference is whether a display
- * name is collected (registration) or an existing profile is loaded
- * (login). A future implementation (for example local accounts) can
- * replace the Firebase one without touching the screens.
+ * screens talk only to this contract. Registration and login share the
+ * same phone-verification flow, but they are not the same operation:
+ * Register must refuse a number that already has an account, and Log in
+ * must refuse a number that has none. Firebase phone sign-in creates an
+ * account on first use, so the repository reports [AuthResult.SignedIn.isNewUser]
+ * and the screens enforce the distinction — see [deleteCurrentUser].
+ * A future implementation (for example local accounts) can replace the
+ * Firebase one without touching the screens.
  */
 interface AuthRepository {
     /** The signed-in user, or null when nobody is signed in. */
@@ -57,6 +66,15 @@ interface AuthRepository {
 
     /** Signs in with a credential Firebase verified automatically. */
     suspend fun confirmCredential(credential: com.google.firebase.auth.PhoneAuthCredential): AuthResult
+
+    /**
+     * Deletes the currently signed-in account. Used only when a Log in
+     * attempt just created an account for a number that had none: the
+     * attempt is refused and the fresh, empty account is removed so the
+     * login leaves no trace. Returns false when there is no signed-in
+     * user or the delete fails.
+     */
+    suspend fun deleteCurrentUser(): Boolean
 
     fun signOut()
 }

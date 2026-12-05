@@ -1,6 +1,6 @@
 # Rules catalogue
 
-Spec §16. Ruleset version **1.0.0**. Each rule is a unit test and a
+Spec §16. Ruleset version **1.0.1**. Each rule is a unit test and a
 scenario-suite case. Wording shown to users is the plain-language trigger;
 the condition is the implementable form. Growth is by versioned change, never
 by silent edit. Removing or weakening a rule requires a major ruleset version
@@ -36,8 +36,7 @@ visible in the output.
 - **Intervals:** default 30 minutes. R-02 and R-08 propose 20; R-05 proposes
   15. The strictest wins; the override is named in the output (e.g. "Interval
   set to 15 minutes by R-05, overriding the 30-minute default").
-- **Tiers:** High if R-07 fires; Elevated if any Required precaution fires or
-  R-04 escalates the tier; otherwise Standard. The tier summarises the
+- **Tiers:** High if R-07 fires; Elevated if any Required precaution fires; otherwise Standard. The tier summarises the
   precautions — it is never a prediction that something will happen.
 - **R-11/R-12** fire only through the invalidation diff
   (`domain/compiler/Invalidation.kt`), never during a first compile.
@@ -47,3 +46,4 @@ visible in the output.
 | Version | Change |
 |---|---|
 | 1.0.0 | Initial catalogue: R-01 to R-12 as specified. 30-case suite green. |
+| 1.0.1 | R-04 tier escalation removed: a first visit to an unfamiliar venue no longer escalates on its own — the catalogue always said "alone at a private venue", and the code had treated any first visit as private. Private-venue-alone is still Elevated, through R-01. 33-case suite green (28 compile + 5 invalidation). |

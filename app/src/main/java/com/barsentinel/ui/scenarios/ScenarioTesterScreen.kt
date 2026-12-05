@@ -41,7 +41,7 @@ import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 
 /**
- * Scenario tester (spec §11, §17, Gate G1). Runs the same 30-case suite the
+ * Scenario tester (spec §11, §17, Gate G1). Runs the same 33-case suite the
  * unit tests run — same definitions, same ruleset — and shows pass/fail per
  * case. A failing case blocks release; this screen exists so the suite can
  * be demonstrated on the device, in front of a marker, without a laptop.
@@ -73,7 +73,7 @@ fun ScenarioTesterScreen(onBack: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "The 30-case suite, run inside the app against ruleset " +
+                "The 33-case suite, run inside the app against ruleset " +
                     "${EngagementCompiler.RULESET_VERSION}. The unit tests run these exact cases.",
                 color = TextSecondary,
                 fontSize = 14.sp
