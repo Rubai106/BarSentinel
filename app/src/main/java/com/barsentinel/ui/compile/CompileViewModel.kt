@@ -7,6 +7,7 @@ import androidx.room.withTransaction
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.draft.CompileDraftStore
 import com.barsentinel.data.draft.DraftAnswers
+import com.barsentinel.data.draft.RevisionStore
 import com.barsentinel.data.local.BarSentinelDatabase
 import com.barsentinel.data.local.ChainHeadAnchor
 import com.barsentinel.data.local.CompilerDao
@@ -18,11 +19,15 @@ import com.barsentinel.data.local.TimelineWriter
 import com.barsentinel.domain.compiler.CompileResult
 import com.barsentinel.domain.compiler.CompilerInput
 import com.barsentinel.domain.compiler.EngagementCompiler
+import com.barsentinel.domain.envelope.EnvelopeVersionData
+import com.barsentinel.domain.envelope.nextVersion
+import com.barsentinel.domain.timeline.TimelineChain
 import com.barsentinel.di.AppContainer
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -45,6 +50,12 @@ data class CompileUiState(
     val isSaving: Boolean = false,
     val savedEnvelopeId: String? = null,
     val saveFailed: Boolean = false,
+    /**
+     * The new version number when this run saved a revision, null for a
+     * fresh save. The review screen uses it for its confirmation line
+     * ("Revised plan saved as version N") instead of the draft wording.
+     */
+    val savedRevisionVersion: Int? = null,
     /** True when a restored draft supplied the starting answers. */
     val restoredDraft: Boolean = false
 )
@@ -56,11 +67,21 @@ class CompileViewModel(
     private val compilerDao: CompilerDao,
     private val timelineWriter: TimelineWriter,
     private val authRepository: AuthRepository,
-    private val chainHeadAnchor: ChainHeadAnchor? = null
+    private val chainHeadAnchor: ChainHeadAnchor? = null,
+    private val revisionStore: RevisionStore? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CompileUiState())
     val state: StateFlow<CompileUiState> = _state.asStateFlow()
+
+    /**
+     * The envelope this wizard run is revising, if any. Read once from
+     * the [RevisionStore] at construction: the diff screen records the
+     * envelope id there (with the edited answers in the draft store)
+     * before opening the wizard. Null means a fresh compile — the
+     * fresh-save path below is unchanged in that case.
+     */
+    private val revisingEnvelopeId: String? = revisionStore?.get()
 
     init {
         val draft = draftStore.load()
@@ -68,6 +89,15 @@ class CompileViewModel(
         if (hasAnything) {
             _state.update { it.copy(answers = draft, restoredDraft = true) }
         }
+    }
+
+    override fun onCleared() {
+        // A revise abandoned without saving must not linger: a later
+        // fresh compile would otherwise be mistaken for a revise.
+        if (revisingEnvelopeId != null && _state.value.savedEnvelopeId == null) {
+            revisionStore?.clear()
+        }
+        super.onCleared()
     }
 
     /** Whether the current step has everything it needs to continue. */
@@ -167,6 +197,11 @@ class CompileViewModel(
         val input = current.answers.toCompilerInput() ?: return
         val result = current.result ?: return
         if (current.isSaving || current.savedEnvelopeId != null) return
+        val revisingId = revisingEnvelopeId
+        if (revisingId != null) {
+            saveRevisedPlan(current, input, result, revisingId)
+            return
+        }
         _state.update { it.copy(isSaving = true, saveFailed = false) }
         viewModelScope.launch {
             runCatching {
@@ -247,11 +282,141 @@ class CompileViewModel(
             }
         }
     }
+    /**
+     * Saves the wizard's result as a new PROPOSED version of the envelope
+     * being revised — never a fresh envelope, and never an overwrite of
+     * the old version. The new envelope row, its compiler input and
+     * precautions, and the REVISED timeline event run in one Room
+     * transaction, mirroring the fresh-save atomicity: if any write
+     * fails, none of them is stored. The anchor is recorded only after
+     * the transaction commits, from the returned event. On success the
+     * revise target and the draft are cleared. If the envelope cannot
+     * be loaded, the save fails and nothing is stored.
+     *
+     * Re-acceptance is recorded as pending only: the buddy accepted the
+     * previous version, not this one. There is no server yet, so no
+     * buddy is notified.
+     */
+    private fun saveRevisedPlan(
+        current: CompileUiState,
+        input: CompilerInput,
+        result: CompileResult,
+        envelopeId: String
+    ) {
+        _state.update { it.copy(isSaving = true, saveFailed = false) }
+        viewModelScope.launch {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val versions = envelopeDao.getAllVersions(envelopeId).first()
+                val latest = versions.maxByOrNull { it.version }
+                    ?: throw IllegalStateException("No versions for $envelopeId")
+                val revised = nextVersion(latest.toVersionData(), input, result, now)
+                val revisedEvent = database.withTransaction {
+                    envelopeDao.insert(revised.toEnvelopeEntity())
+                    compilerDao.insertInput(
+                        CompilerInputEntity(
+                            envelopeId = envelopeId,
+                            envelopeVersion = revised.version,
+                            engagementType = input.engagementType.name,
+                            venueFamiliarity = input.venueFamiliarity.name,
+                            finishesAfterDark = input.finishesAfterDark,
+                            durationMinutes = input.durationMinutes,
+                            company = input.company.name,
+                            counterparty = input.counterparty?.name,
+                            travel = input.travel.name,
+                            connectivity = input.connectivity.name
+                        )
+                    )
+                    compilerDao.insertPrecautions(
+                        result.precautions.map { precaution ->
+                            val reason = current.dismissals[precaution.ruleId]
+                            PrecautionEntity(
+                                envelopeId = envelopeId,
+                                envelopeVersion = revised.version,
+                                ruleId = precaution.ruleId,
+                                level = precaution.level.name,
+                                action = precaution.action,
+                                triggerText = precaution.triggerText,
+                                state = if (reason == null) "ACTIVE" else "DISMISSED",
+                                stateReason = reason
+                            )
+                        }
+                    )
+                    timelineWriter.recordEvent(
+                        envelopeId = envelopeId,
+                        eventType = TimelineChain.REVISED,
+                        canonicalPayload = TimelineChain.statusPayload(
+                            "REVISED",
+                            "Version ${revised.version} — revised plan, re-acceptance pending"
+                        ),
+                        timestampEpochMillis = now
+                    )
+                }
+                // The anchor is recorded only after the transaction has
+                // committed: SharedPreferences is not part of the Room
+                // transaction, so recording it inside could leave it
+                // pointing at an event that was rolled back.
+                Triple(revisedEvent, envelopeId, revised.version)
+            }.onSuccess { (revisedEvent, savedId, savedVersion) ->
+                chainHeadAnchor?.put(revisedEvent.envelopeId, revisedEvent.sequence, revisedEvent.eventHash)
+                revisionStore?.clear()
+                draftStore.clear()
+                _state.update {
+                    it.copy(
+                        isSaving = false,
+                        savedEnvelopeId = savedId,
+                        savedRevisionVersion = savedVersion
+                    )
+                }
+            }.onFailure {
+                _state.update { it.copy(isSaving = false, saveFailed = true) }
+            }
+        }
+    }
 }
+
+private fun EnvelopeEntity.toVersionData(): EnvelopeVersionData = EnvelopeVersionData(
+    id = id,
+    ownerId = ownerId,
+    version = version,
+    status = status,
+    type = type,
+    venueCategory = venueCategory,
+    areaLabel = areaLabel,
+    startEpochMillis = startEpochMillis,
+    expectedEndEpochMillis = expectedEndEpochMillis,
+    intervalMinutes = intervalMinutes,
+    graceMinutes = graceMinutes,
+    tier = tier,
+    rulesetVersion = rulesetVersion,
+    buddyId = buddyId,
+    secondContactId = secondContactId,
+    createdAtEpochMillis = createdAtEpochMillis
+)
+
+private fun EnvelopeVersionData.toEnvelopeEntity(): EnvelopeEntity = EnvelopeEntity(
+    id = id,
+    ownerId = ownerId,
+    version = version,
+    status = status,
+    type = type,
+    venueCategory = venueCategory,
+    areaLabel = areaLabel,
+    startEpochMillis = startEpochMillis,
+    expectedEndEpochMillis = expectedEndEpochMillis,
+    intervalMinutes = intervalMinutes,
+    graceMinutes = graceMinutes,
+    tier = tier,
+    rulesetVersion = rulesetVersion,
+    buddyId = buddyId,
+    secondContactId = secondContactId,
+    createdAtEpochMillis = createdAtEpochMillis
+)
 
 class CompileViewModelFactory(
     private val draftStore: CompileDraftStore,
-    private val container: AppContainer
+    private val container: AppContainer,
+    private val revisionStore: RevisionStore? = null
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -265,7 +430,8 @@ class CompileViewModelFactory(
             container.compilerDao,
             TimelineWriter(container.timelineDao),
             container.authRepository,
-            container.chainHeadAnchor
+            container.chainHeadAnchor,
+            revisionStore
         ) as T
     }
 }

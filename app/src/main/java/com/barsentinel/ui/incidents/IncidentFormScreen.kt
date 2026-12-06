@@ -1,0 +1,546 @@
+package com.barsentinel.ui.incidents
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.barsentinel.BarSentinelApp
+import com.barsentinel.data.local.EnvelopeDao
+import com.barsentinel.data.local.EvidenceDao
+import com.barsentinel.data.local.EvidenceItemEntity
+import com.barsentinel.data.local.IncidentDao
+import com.barsentinel.data.local.IncidentRecordEntity
+import com.barsentinel.di.AppContainer
+import com.barsentinel.domain.incident.IncidentForm
+import com.barsentinel.domain.incident.buildNarrative
+import com.barsentinel.domain.incident.evidenceIdsFromCsv
+import com.barsentinel.domain.incident.evidenceIdsToCsv
+import com.barsentinel.domain.incident.validate
+import com.barsentinel.ui.components.GlassColumnCard
+import com.barsentinel.ui.components.GoldButton
+import com.barsentinel.ui.theme.Danger
+import com.barsentinel.ui.theme.GlassBorder
+import com.barsentinel.ui.theme.GlassSurface
+import com.barsentinel.ui.theme.Gold
+import com.barsentinel.ui.theme.GoldBorder
+import com.barsentinel.ui.theme.Navy700
+import com.barsentinel.ui.theme.Navy800
+import com.barsentinel.ui.theme.Navy900
+import com.barsentinel.ui.theme.Success
+import com.barsentinel.ui.theme.TextFaint
+import com.barsentinel.ui.theme.TextMuted
+import com.barsentinel.ui.theme.TextPrimary
+import com.barsentinel.ui.theme.TextSecondary
+import com.barsentinel.ui.theme.BarSentinelShapes
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+private val incidentTypes = listOf(
+    "Intimidation", "Threat", "Unsafe venue", "Verbal abuse", "Physical incident", "Other"
+)
+private val impactOptions = listOf(
+    "Felt unsafe", "Left early", "Missed the engagement", "Other"
+)
+
+data class IncidentFormUiState(
+    val envelopeLabel: String = "",
+    val type: String = "",
+    val typeOther: String = "",
+    val timeText: String = "",
+    val location: String = "",
+    val impact: String = "",
+    val impactOther: String = "",
+    val description: String = "",
+    val followUp: String = "",
+    val evidenceItems: List<EvidenceItemEntity> = emptyList(),
+    val selectedEvidenceIds: Set<String> = emptySet(),
+    val errors: List<String> = emptyList(),
+    val isLoading: Boolean = true,
+    val isSaving: Boolean = false,
+    val saved: Boolean = false
+)
+
+/**
+ * Guided incident form for one envelope (spec §13). The report is
+ * stored on this phone only — nothing is submitted anywhere. Saving
+ * replaces any earlier report for the same envelope (the envelope id
+ * is the record's primary key, inserted with REPLACE).
+ */
+class IncidentFormViewModel(
+    private val envelopeId: String,
+    private val incidentDao: IncidentDao,
+    private val evidenceDao: EvidenceDao,
+    private val envelopeDao: EnvelopeDao
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(IncidentFormUiState())
+    val state: StateFlow<IncidentFormUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            envelopeDao.getAllVersions(envelopeId).collect { versions ->
+                val latest = versions.firstOrNull() ?: return@collect
+                _state.update {
+                    it.copy(envelopeLabel = "${latest.type} · ${latest.areaLabel}")
+                }
+            }
+        }
+        viewModelScope.launch {
+            evidenceDao.getByEnvelope(envelopeId).collect { items ->
+                _state.update { it.copy(evidenceItems = items) }
+            }
+        }
+        viewModelScope.launch {
+            try {
+                val existing = incidentDao.getByEnvelope(envelopeId)
+                if (existing != null) {
+                    val fields = parseNarrative(existing.narrative)
+                    _state.update {
+                        it.copy(
+                            type = existing.category,
+                            timeText = fields["Time"] ?: "",
+                            location = fields["Broad location"] ?: "",
+                            impact = fields["Impact"] ?: "",
+                            description = fields["What happened"] ?: "",
+                            followUp = existing.outcome ?: fields["Follow-up needs"] ?: "",
+                            selectedEvidenceIds = evidenceIdsFromCsv(existing.evidenceIdsCsv).toSet()
+                        )
+                    }
+                }
+                // Wait for the vault list so the form never shows before it is ready.
+                evidenceDao.getByEnvelope(envelopeId).first()
+            } finally {
+                _state.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
+    fun update(transform: (IncidentFormUiState) -> IncidentFormUiState) {
+        _state.update { transform(it).copy(errors = emptyList()) }
+    }
+
+    fun toggleEvidence(id: String) {
+        _state.update {
+            val selected = it.selectedEvidenceIds.toMutableSet()
+            if (!selected.add(id)) selected.remove(id)
+            it.copy(selectedEvidenceIds = selected)
+        }
+    }
+
+    /** The type as stored: "Other" means the free-text value. */
+    private fun IncidentFormUiState.effectiveType(): String =
+        if (type == "Other") typeOther else type
+
+    /** The impact as stored: "Other" means the free-text value. */
+    private fun IncidentFormUiState.effectiveImpact(): String =
+        if (impact == "Other") impactOther else impact
+
+    fun save() {
+        if (_state.value.isSaving || _state.value.saved) return
+        val current = _state.value
+        val form = IncidentForm(
+            type = current.effectiveType(),
+            timeText = current.timeText,
+            location = current.location,
+            impact = current.effectiveImpact(),
+            description = current.description,
+            followUp = current.followUp,
+            evidenceIds = current.selectedEvidenceIds.toList()
+        )
+        val errors = validate(form)
+        if (errors.isNotEmpty()) {
+            _state.update { it.copy(errors = errors) }
+            return
+        }
+        _state.update { it.copy(isSaving = true) }
+        viewModelScope.launch {
+            incidentDao.insert(
+                IncidentRecordEntity(
+                    envelopeId = envelopeId,
+                    category = form.type,
+                    narrative = buildNarrative(form),
+                    outcome = form.followUp.ifBlank { null },
+                    evidenceIdsCsv = evidenceIdsToCsv(form.evidenceIds)
+                )
+            )
+            _state.update { it.copy(isSaving = false, saved = true) }
+        }
+    }
+}
+
+class IncidentFormViewModelFactory(
+    private val container: AppContainer,
+    private val envelopeId: String
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        require(modelClass.isAssignableFrom(IncidentFormViewModel::class.java)) {
+            "Unknown ViewModel class: ${modelClass.name}"
+        }
+        return IncidentFormViewModel(
+            envelopeId,
+            container.incidentDao,
+            container.evidenceDao,
+            container.envelopeDao
+        ) as T
+    }
+}
+
+/** Reads back the labelled lines written by buildNarrative; tolerant of missing lines. */
+private fun parseNarrative(narrative: String): Map<String, String> {
+    val labels = listOf("Time", "Broad location", "Impact", "What happened", "Follow-up needs")
+    val fields = mutableMapOf<String, String>()
+    narrative.lines().forEach { line ->
+        labels.forEach { label ->
+            val prefix = "$label: "
+            if (line.startsWith(prefix)) fields[label] = line.removePrefix(prefix)
+        }
+    }
+    return fields
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.applicationContext as BarSentinelApp
+    val viewModel: IncidentFormViewModel = viewModel(
+        factory = IncidentFormViewModelFactory(app.container, envelopeId)
+    )
+    val state by viewModel.state.collectAsState()
+
+    // The confirmation stays visible briefly so the user sees the save
+    // land before leaving the screen.
+    LaunchedEffect(state.saved) {
+        if (state.saved) {
+            delay(1200)
+            onSaved()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Text(
+                "Report an incident",
+                color = TextPrimary,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            if (state.envelopeLabel.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(state.envelopeLabel, color = TextSecondary, fontSize = 14.sp)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "One report per envelope — saving again replaces the earlier " +
+                    "report for this envelope.",
+                color = TextMuted,
+                fontSize = 13.sp
+            )
+
+            if (state.isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = Gold)
+                }
+            } else {
+
+            Spacer(modifier = Modifier.height(20.dp))
+            SectionTitle("Type")
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                incidentTypes.forEach { option ->
+                    ChoiceChip(
+                        label = option,
+                        selected = state.type == option,
+                        onClick = { viewModel.update { it.copy(type = option) } }
+                    )
+                }
+            }
+            if (state.type == "Other") {
+                Spacer(modifier = Modifier.height(10.dp))
+                IncidentTextField(
+                    value = state.typeOther,
+                    onValueChange = { viewModel.update { it.copy(typeOther = it) } },
+                    label = "What kind of incident?",
+                    placeholder = "Describe it in your own words",
+                    singleLine = true
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+            SectionTitle("When")
+            Spacer(modifier = Modifier.height(8.dp))
+            IncidentTextField(
+                value = state.timeText,
+                onValueChange = { viewModel.update { it.copy(timeText = it) } },
+                label = "When did it happen?",
+                placeholder = "e.g. Yesterday evening, around 9pm",
+                singleLine = true
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+            SectionTitle("Where")
+            Spacer(modifier = Modifier.height(8.dp))
+            IncidentTextField(
+                value = state.location,
+                onValueChange = { viewModel.update { it.copy(location = it) } },
+                label = "Broad location",
+                placeholder = "e.g. Bar area, Dhaka",
+                singleLine = true
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "Area only — never a precise address.",
+                color = TextMuted,
+                fontSize = 13.sp
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+            SectionTitle("Impact")
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                impactOptions.forEach { option ->
+                    ChoiceChip(
+                        label = option,
+                        selected = state.impact == option,
+                        onClick = { viewModel.update { it.copy(impact = option) } }
+                    )
+                }
+            }
+            if (state.impact == "Other") {
+                Spacer(modifier = Modifier.height(10.dp))
+                IncidentTextField(
+                    value = state.impactOther,
+                    onValueChange = { viewModel.update { it.copy(impactOther = it) } },
+                    label = "Impact",
+                    placeholder = "Describe it in your own words",
+                    singleLine = true
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+            SectionTitle("What happened?")
+            Spacer(modifier = Modifier.height(8.dp))
+            IncidentTextField(
+                value = state.description,
+                onValueChange = { viewModel.update { it.copy(description = it) } },
+                label = "What happened?",
+                placeholder = "Write what happened, in your own words",
+                singleLine = false
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+            SectionTitle("Supporting material")
+            Spacer(modifier = Modifier.height(8.dp))
+            if (state.evidenceItems.isEmpty()) {
+                Text(
+                    "No vault items for this envelope yet.",
+                    color = TextSecondary,
+                    fontSize = 14.sp
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.evidenceItems.forEach { item ->
+                        GlassColumnCard {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = state.selectedEvidenceIds.contains(item.id),
+                                    onCheckedChange = { viewModel.toggleEvidence(item.id) },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = Gold,
+                                        uncheckedColor = TextMuted,
+                                        checkmarkColor = Navy900
+                                    )
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        item.type,
+                                        color = TextPrimary,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        item.fileReference,
+                                        color = TextSecondary,
+                                        fontSize = 13.sp
+                                    )
+                                    Text(
+                                        formatLocalTime(item.capturedAtEpochMillis),
+                                        color = TextMuted,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+            SectionTitle("Follow-up")
+            Spacer(modifier = Modifier.height(8.dp))
+            IncidentTextField(
+                value = state.followUp,
+                onValueChange = { viewModel.update { it.copy(followUp = it) } },
+                label = "Follow-up needs",
+                placeholder = "e.g. Talk it through with my buddy, keep a copy for later",
+                singleLine = false
+            )
+
+            if (state.errors.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(16.dp))
+                GlassColumnCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        state.errors.forEach { error ->
+                            Text(error, color = Danger, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+            GoldButton(
+                text = "Save report",
+                onClick = { viewModel.save() },
+                enabled = !state.isSaving && !state.saved
+            )
+            if (state.saved) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "Report saved on this phone",
+                    color = Success,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "Recorded on this phone — not submitted anywhere.",
+                color = TextMuted,
+                fontSize = 13.sp
+            )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (selected) Gold else GlassSurface,
+        border = BorderStroke(1.dp, if (selected) Gold else GoldBorder)
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            color = if (selected) Navy900 else TextPrimary,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+        )
+    }
+}
+
+@Composable
+private fun IncidentTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
+    singleLine: Boolean
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label, color = TextMuted, fontSize = 14.sp) },
+        placeholder = { Text(placeholder, color = TextFaint, fontSize = 14.sp) },
+        singleLine = singleLine,
+        minLines = if (singleLine) 1 else 4,
+        colors = TextFieldDefaults.colors(
+            focusedTextColor = TextPrimary,
+            unfocusedTextColor = TextPrimary,
+            focusedContainerColor = GlassSurface,
+            unfocusedContainerColor = GlassSurface,
+            focusedIndicatorColor = Gold,
+            unfocusedIndicatorColor = GlassBorder,
+            cursorColor = Gold
+        ),
+        shape = BarSentinelShapes.medium,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+private val timeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
+
+private fun formatLocalTime(epochMillis: Long): String =
+    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(timeFormatter)

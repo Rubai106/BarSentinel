@@ -13,12 +13,20 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.barsentinel.ui.components.BarSentinelBottomBar
 import com.barsentinel.ui.compile.CompileFlowScreen
+import com.barsentinel.ui.envelopes.EnvelopeDetailScreen
+import com.barsentinel.ui.envelopes.EnvelopesScreen
 import com.barsentinel.ui.home.HomeScreen
+import com.barsentinel.ui.incidents.IncidentDetailScreen
+import com.barsentinel.ui.incidents.IncidentFormScreen
+import com.barsentinel.ui.incidents.IncidentsScreen
+import com.barsentinel.ui.invalidation.InvalidationDiffScreen
+import com.barsentinel.ui.more.MoreScreen
 import com.barsentinel.ui.placeholder.PhasePlaceholderScreen
 import com.barsentinel.ui.privacy.PrivacyCentreScreen
 import com.barsentinel.ui.scenarios.ScenarioTesterScreen
-import com.barsentinel.ui.simulation.SimulatedBuddyScreen
 import com.barsentinel.ui.timeline.TimelineVerifyScreen
+import com.barsentinel.ui.vault.EvidenceDetailScreen
+import com.barsentinel.ui.vault.VaultScreen
 
 /**
  * Single-activity navigation (spec §11). Bottom navigation serves the
@@ -65,32 +73,66 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                     HomeScreen(
                         onStartEnvelope = { navController.navigate(Routes.COMPILE) },
                         onOpenPrivacy = { navController.navigate(Routes.PRIVACY_CENTRE) },
-                        onOpenScenarios = { navController.navigate(Routes.SCENARIO_TESTER) },
                         onOpenVault = { navController.navigate(Routes.VAULT) },
-                        onOpenTimeline = { id -> navController.navigate(Routes.timeline(id)) },
-                        onOpenSimulation = { navController.navigate(Routes.SIMULATED_BUDDY) },
+                        onOpenEnvelopes = { navController.navigate(Routes.ENVELOPES) },
+                        onOpenEnvelope = { id -> navController.navigate(Routes.envelopeDetail(id)) },
                         onSignOut = onSignOut
                     )
                 }
                 composable(Routes.ENVELOPES) {
-                    PhasePlaceholderScreen(
-                        title = "Envelopes",
-                        phase = "Phase 3",
-                        description = "Your envelopes live here: proposed, live, escalating and closed — each with its version, buddy state and timeline."
+                    EnvelopesScreen(
+                        onOpenEnvelope = { id -> navController.navigate(Routes.envelopeDetail(id)) },
+                        onStartEnvelope = { navController.navigate(Routes.COMPILE) }
                     )
                 }
                 composable(Routes.VAULT) {
-                    PhasePlaceholderScreen(
-                        title = "Evidence vault",
-                        phase = "Phase 6",
-                        description = "Photos and notes captured inside an envelope, each hashed at capture and kept behind your device credential."
+                    VaultScreen(
+                        onOpenEvidence = { id -> navController.navigate(Routes.evidenceDetail(id)) },
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+                composable(Routes.EVIDENCE_DETAIL) { backStackEntry ->
+                    val evidenceId = backStackEntry.arguments?.getString("evidenceId").orEmpty()
+                    EvidenceDetailScreen(
+                        evidenceId = evidenceId,
+                        onBack = { navController.popBackStack() }
                     )
                 }
                 composable(Routes.MORE) {
-                    PhasePlaceholderScreen(
-                        title = "More",
-                        phase = "Phase 7",
-                        description = "Settings, language, privacy centre and the simulated-buddy mode live here."
+                    MoreScreen(
+                        onOpenEnvelopes = { navController.navigate(Routes.ENVELOPES) },
+                        onOpenVault = { navController.navigate(Routes.VAULT) },
+                        onOpenIncidents = { navController.navigate(Routes.INCIDENTS) },
+                        onOpenScenarios = { navController.navigate(Routes.SCENARIO_TESTER) },
+                        onOpenPrivacy = { navController.navigate(Routes.PRIVACY_CENTRE) },
+                        onOpenSettings = { navController.navigate(Routes.SETTINGS) }
+                    )
+                }
+                composable(Routes.INCIDENTS) {
+                    IncidentsScreen(
+                        onOpenIncident = { id -> navController.navigate(Routes.incidentDetail(id)) },
+                        // The envelope picker lives inside the list screen;
+                        // nothing to navigate to when it opens.
+                        onNewReport = {},
+                        onNewReportFor = { id -> navController.navigate(Routes.incidentForm(id)) },
+                        onOpenEvidence = { id -> navController.navigate(Routes.evidenceDetail(id)) },
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+                composable(Routes.INCIDENT_FORM) { backStackEntry ->
+                    val envelopeId = backStackEntry.arguments?.getString("envelopeId").orEmpty()
+                    IncidentFormScreen(
+                        envelopeId = envelopeId,
+                        onBack = { navController.popBackStack() },
+                        onSaved = { navController.popBackStack() }
+                    )
+                }
+                composable(Routes.INCIDENT_DETAIL) { backStackEntry ->
+                    val envelopeId = backStackEntry.arguments?.getString("envelopeId").orEmpty()
+                    IncidentDetailScreen(
+                        envelopeId = envelopeId,
+                        onBack = { navController.popBackStack() },
+                        onOpenEvidence = { id -> navController.navigate(Routes.evidenceDetail(id)) }
                     )
                 }
                 composable(Routes.COMPILE) {
@@ -102,27 +144,28 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                 composable(Routes.PRECAUTIONS) {
                     CompileFlowScreen(onExit = { navController.popBackStack() })
                 }
-                composable(Routes.ENVELOPE_DETAIL) {
-                    PhasePlaceholderScreen(
-                        title = "Envelope detail",
+                composable(Routes.ENVELOPE_DETAIL) { backStackEntry ->
+                    val envelopeId = backStackEntry.arguments?.getString("envelopeId").orEmpty()
+                    EnvelopeDetailScreen(
+                        envelopeId = envelopeId,
                         onBack = { navController.popBackStack() },
-                        phase = "Phase 3",
-                        description = "The live agreement: schedule, buddy state, check-in, extend, close and the timeline."
+                        onOpenTimeline = { id -> navController.navigate(Routes.timeline(id)) },
+                        onReportChange = { id -> navController.navigate(Routes.invalidationDiff(id)) },
+                        onReportIncident = { id -> navController.navigate(Routes.incidentForm(id)) }
                     )
                 }
-                composable(Routes.INVALIDATION_DIFF) {
-                    PhasePlaceholderScreen(
-                        title = "What changed",
+                composable(Routes.INVALIDATION_DIFF) { backStackEntry ->
+                    val envelopeId = backStackEntry.arguments?.getString("envelopeId").orEmpty()
+                    InvalidationDiffScreen(
+                        envelopeId = envelopeId,
                         onBack = { navController.popBackStack() },
-                        phase = "Phase 7",
-                        description = "When the context changes, this screen shows which precautions fell, which are newly required, and what needs re-acceptance."
+                        onOpenCompile = { navController.navigate(Routes.COMPILE) }
                     )
                 }
                 composable(Routes.BUDDY_INCOMING) {
                     PhasePlaceholderScreen(
                         title = "Buddy — incoming",
                         onBack = { navController.popBackStack() },
-                        phase = "Phase 3",
                         description = "Accept or decline a specific envelope version, with the full duty summary."
                     )
                 }
@@ -130,7 +173,6 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                     PhasePlaceholderScreen(
                         title = "Buddy — watching",
                         onBack = { navController.popBackStack() },
-                        phase = "Phase 5",
                         description = "Status only while all is well. A map appears only after a missed check-in or SOS."
                     )
                 }
@@ -138,8 +180,7 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                     PhasePlaceholderScreen(
                         title = "SOS",
                         onBack = { navController.popBackStack() },
-                        phase = "Phase 4",
-                        description = "Hold to fire, a cancel window, a category, and the 999 dialler. The hold control itself is already built — try it on Home."
+                        description = "Hold to fire, a cancel window, a category, and the 999 dialler. SOS returns with real escalation in a later phase."
                     )
                 }
                 composable(Routes.TIMELINE) { backStackEntry ->
@@ -155,15 +196,11 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                 composable(Routes.PRIVACY_CENTRE) {
                     PrivacyCentreScreen(onBack = { navController.popBackStack() })
                 }
-                composable(Routes.SIMULATED_BUDDY) {
-                    SimulatedBuddyScreen(onBack = { navController.popBackStack() })
-                }
                 composable(Routes.SETTINGS) {
                     PhasePlaceholderScreen(
                         title = "Settings",
                         onBack = { navController.popBackStack() },
-                        phase = "Phase 7",
-                        description = "Language (Bangla / English), check-in defaults, SOS window, contacts, and export or delete my data."
+                        description = "Language, check-in defaults, SOS window, contacts, and export or delete my data."
                     )
                 }
             }

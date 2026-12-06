@@ -156,18 +156,33 @@ fun PrecautionsReviewScreen(
         when {
             state.savedEnvelopeId != null -> {
                 GlassColumnCard {
-                    Text(
-                        "Plan saved as a draft.",
-                        color = Success,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        "It is stored on this device only. Proposing it to a buddy lands in Phase 3.",
-                        color = TextSecondary,
-                        fontSize = 14.sp
-                    )
+                    if (state.savedRevisionVersion != null) {
+                        Text(
+                            "Revised plan saved as version ${state.savedRevisionVersion}.",
+                            color = Success,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            "Re-acceptance pending — the buddy must accept the revised plan. No buddy is notified; recorded as pending only.",
+                            color = TextSecondary,
+                            fontSize = 14.sp
+                        )
+                    } else {
+                        Text(
+                            "Plan saved as a draft.",
+                            color = Success,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            "It is stored on this device only. Find it in Envelopes to propose it to a buddy.",
+                            color = TextSecondary,
+                            fontSize = 14.sp
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 GoldButton(text = "Back to Home", onClick = onExit)

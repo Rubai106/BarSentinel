@@ -54,6 +54,9 @@ interface ContactDao {
     @Query("SELECT * FROM contacts ORDER BY name ASC")
     fun getAll(): Flow<List<ContactEntity>>
 
+    @Query("SELECT * FROM contacts WHERE id = :id")
+    suspend fun getById(id: String): ContactEntity?
+
     @Query("DELETE FROM contacts WHERE id = :id")
     suspend fun delete(id: String)
 }
@@ -65,6 +68,16 @@ interface EvidenceDao {
 
     @Query("SELECT * FROM evidence_items WHERE envelopeId = :envelopeId ORDER BY capturedAtEpochMillis ASC")
     fun getByEnvelope(envelopeId: String): Flow<List<EvidenceItemEntity>>
+
+    @Query("SELECT * FROM evidence_items ORDER BY capturedAtEpochMillis DESC")
+    fun getAll(): Flow<List<EvidenceItemEntity>>
+
+    @Query("SELECT * FROM evidence_items WHERE id = :id")
+    suspend fun getById(id: String): EvidenceItemEntity?
+
+    /** Appends to the item's local access log (e.g. a "Viewed …" line). */
+    @Query("UPDATE evidence_items SET accessLogReference = :accessLog WHERE id = :id")
+    suspend fun updateAccessLog(id: String, accessLog: String)
 }
 
 @Dao

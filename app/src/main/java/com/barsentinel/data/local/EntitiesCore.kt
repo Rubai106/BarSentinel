@@ -18,6 +18,9 @@ import androidx.room.Index
 data class UserEntity(
     @androidx.room.PrimaryKey val id: String,
     val displayName: String,
+    /** Sign-in email. The password lives in Firebase only, never here. */
+    val email: String,
+    /** Kept for compatibility with the earlier phone sign-in; empty for email accounts. */
     val phone: String,
     val language: String,
     val createdAtEpochMillis: Long

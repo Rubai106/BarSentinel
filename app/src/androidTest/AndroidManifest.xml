@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Test-only manifest: declares the stub activity the auth tests
-         hand to sendCode. It is never part of the shipped app. -->
+         hand to the sign-in flow. It is never part of the shipped app. -->
     <application>
         <activity
             android:name=".ui.auth.AuthTestActivity"

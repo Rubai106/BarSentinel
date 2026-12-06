@@ -19,12 +19,18 @@ object Routes {
     const val TIMELINE = "timeline/{envelopeId}"
     const val SCENARIO_TESTER = "scenarios"
     const val PRIVACY_CENTRE = "privacy"
-    const val SIMULATED_BUDDY = "simulated-buddy"
     const val SETTINGS = "settings"
+    const val INCIDENTS = "incidents"
+    const val INCIDENT_FORM = "incident/form/{envelopeId}"
+    const val INCIDENT_DETAIL = "incident/{envelopeId}"
+    const val EVIDENCE_DETAIL = "vault/evidence/{evidenceId}"
 
     fun envelopeDetail(envelopeId: String) = "envelope/$envelopeId"
     fun invalidationDiff(envelopeId: String) = "invalidation/$envelopeId"
     fun timeline(envelopeId: String) = "timeline/$envelopeId"
+    fun incidentForm(envelopeId: String) = "incident/form/$envelopeId"
+    fun incidentDetail(envelopeId: String) = "incident/$envelopeId"
+    fun evidenceDetail(evidenceId: String) = "vault/evidence/$evidenceId"
 
     /** Destinations that show the bottom navigation bar. */
     val bottomNavRoutes = setOf(HOME, ENVELOPES, VAULT, MORE)

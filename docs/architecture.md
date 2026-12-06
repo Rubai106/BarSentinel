@@ -7,7 +7,7 @@ says what exists in this repository today.
 
 | Layer | Choice | Built |
 |---|---|---|
-| Language / UI | Kotlin, Jetpack Compose, Material 3, Navigation Compose, single activity | Yes — Home, privacy centre, simulated-buddy shell, placeholders |
+| Language / UI | Kotlin, Jetpack Compose, Material 3, Navigation Compose, single activity | Yes — Home, envelopes, vault, incidents, invalidation diff, privacy centre, placeholders |
 | Architecture | MVVM, unidirectional data flow; domain use-cases for Compile, Propose, CheckIn, Escalate, VerifyChain | Partial — compiler + chain are pure domain code; use-cases land with their phases |
 | Local store | Room (envelopes, timeline, vault metadata, outbox), DataStore (preferences) | Room schema (13 entities) yes; DataStore Phase 7 |
 | Background | Foreground service (session location only); WorkManager (outbox drain, sync, retries); exact alarms only for local pre-due reminders | No — Phases 4–5 |
@@ -44,8 +44,9 @@ fails Gate G3.
 
 ## Backend — deliberately minimal (Phase 3)
 
-- **Auth:** phone-based Firebase Authentication. No professional verification
-  is performed or implied.
+- **Auth:** email + password Firebase Authentication. The password is
+  stored by Firebase only. No professional verification is performed
+  or implied.
 - **Mirror store:** Firestore holds envelope metadata, acceptance, deadlines
   and escrowed fixes — the minimum for buddy-side escalation — under security
   rules that give the buddy status-only access until a release event.
@@ -82,18 +83,18 @@ cannot guarantee delivery when neither data nor cellular service is available
 — that sentence appears on the envelope screen whenever the device has no
 connection.
 
-## Simulated-buddy mode
+## No simulated buddy
 
-A clearly labelled simulation replaces the buddy and scheduler on one device:
-short intervals, playing the buddy, simulating a dead advocate phone. Every
-simulated screen carries a SIMULATION banner, simulated events are marked in
-the timeline, and simulation data never mixes with real envelopes. This is
-what makes Gates G3, G6 and G10 testable by a marker alone.
+An earlier design had a clearly labelled simulation replacing the buddy
+and scheduler on one device. It was removed in Dec 2026: the app works
+only with the user's real data, and a marker tests the buddy path with
+two real devices. Gates G3, G6 and G10 are therefore tested on real
+devices, not simulated.
 
 ## Permissions discipline
 
 Location is requested in context at first envelope activation; background
 location is never requested (foreground service instead). SMS permission is
-requested only when the ladder reaches SMS. Denied permissions degrade
+requested only when the ladder reaches SMS. Camera permission is requested
+only when taking a photo for the vault. Denied permissions degrade
 gracefully with a clear statement of reduced protection — never a dead end.
-Phase 1 requests no permissions.

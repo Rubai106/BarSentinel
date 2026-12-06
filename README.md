@@ -16,10 +16,10 @@ Course: CSE489 — Android Application Development, BRAC University.
 
 Read these before any claim about what the app does:
 
-- BarSentinel **cannot guarantee an emergency-service response**. SOS is a
-  demo in this build: the button opens a dialog and notifies nobody.
-  Buddy notification and the 999 dialler are planned (Phases 3–4); the
-  response would be theirs, not the app's.
+- BarSentinel **cannot guarantee an emergency-service response**. SOS is
+  not built yet: nothing in this build sends an alert. SOS returns with
+  real escalation in Phase 4. Buddy notification and the 999 dialler are
+  planned (Phases 3–4); the response would be theirs, not the app's.
 - With **no data signal and no cellular service** anywhere in the chain,
   delivery cannot be guaranteed. The app says so on screen.
 - The hash chain proves the record **has not changed since it was written**.
@@ -40,13 +40,13 @@ follow spec §18; the current phase is marked below.
 
 | Phase | Deliverable | Status |
 |---|---|---|
-| 1. Foundations | Skeleton, Room schema, navigation, design system, privacy centre, simulated-buddy harness | **Done — this build** |
+| 1. Foundations | Skeleton, Room schema, navigation, design system, privacy centre | **Done — this build** |
 | 2. Compiler | Rules engine, catalogue v1.0.1, wizard, precautions review, scenario suite | **Done — wizard, precautions review, scenario tester, draft save** |
-| 3. Envelope + buddy | Lifecycle, versioned acceptance, backend mirror, scheduler skeleton | Registration + login done (Firebase phone auth, Milestone 2); envelope lifecycle + buddy acceptance still to build |
+| 3. Envelope + buddy | Lifecycle, versioned acceptance, backend mirror, scheduler skeleton | Registration + login done (Firebase email + password); envelope lifecycle done; buddy acceptance still to build |
 | 4. Escalation | Check-ins, grace, steps 0–4, transport ladder, stand-down | Not started |
 | 5. Location escrow | Foreground service, adaptive sampling, status-only buddy view, release + deletion | Not started |
-| 6. Timeline + vault | Hash chain UI, export + offline verify, evidence capture, access log | Chain engine + tests done; verify UI + DRAFT_CREATED writer built 24 Nov 2026 as the auth-independent half of the Milestone 2 plan (5 new tests pass; UI not compile-verified in the sandbox — first full build in Android Studio) |
-| 7. Invalidation + polish | Diff UI, offline states, Bangla pass, accessibility pass | Not started (the what-would-change preview shipped early, inside the review screen) |
+| 6. Timeline + vault | Hash chain UI, export + offline verify, evidence capture, access log | Chain engine + tests done; verify UI + DRAFT_CREATED writer built 24 Nov 2026 as the auth-independent half of the Milestone 2 plan (5 new tests pass; UI not compile-verified in the sandbox — first full build in Android Studio); evidence capture + vault UI built Dec 2026 |
+| 7. Invalidation + polish | Diff UI, offline states, Bangla pass, accessibility pass | Diff UI built Dec 2026; offline states, Bangla and accessibility still to do |
 | 8. Showcase freeze | Demo build, script rehearsal, case study, measurements published | Not started |
 
 ### Evidence gates (spec §2)
@@ -56,7 +56,7 @@ A gate stays **AT RISK** until its evidence exists. Nothing here is assumed.
 | Gate | Status |
 |---|---|
 | G1 Compiler correctness — 33/33 scenario suite | Suite passes locally (28 compile + 5 invalidation cases); the in-app tester ships the same cases; CI runs the unit tests on every push to main |
-| G2 Invalidation works | Engine + tests done; UI pending |
+| G2 Invalidation works | Engine + UI built Dec 2026; device check pending |
 | G3 Dead-phone escalation | Not yet measured |
 | G4 Location escrow honoured | Not yet measured |
 | G5 Hash chain verifies | Unit tests pass (clean, tampered, deleted, reordered, tail deletion via the chain-head anchor; anchor recorded only after the Room commit, reconciled after a verified chain, and adopted from the verified head when none was recorded); live tamper demo pending |
@@ -74,7 +74,7 @@ actually been run, it reads "Not yet measured."
 Requirements: Android Studio (Ladybug or newer) or JDK 17 + Android SDK
 (API 35). The project uses the Gradle wrapper.
 
-Firebase phone auth needs `google-services.json` from your Firebase
+Firebase email + password auth needs `google-services.json` from your Firebase
 project in the `app/` folder (setup steps in `docs/auth.md`). The file
 is ignored by git — never commit it. Without it the app still opens,
 but the sign-in screen says Firebase isn't set up instead of working.
@@ -98,8 +98,8 @@ backend/        Scheduler design (Phase 3) — no function yet
 ```
 
 Package map inside `app/`: `ui/` (theme, navigation, screens, components),
-`domain/` (compiler, chain — pure Kotlin, tested), `data/` (Room entities,
-DAOs, demo data), `di/` (explicit construction root).
+`domain/` (compiler, chain, envelope, evidence, incident — pure Kotlin, tested),
+`data/` (Room entities, DAOs, auth, drafts), `di/` (explicit construction root).
 
 ## Traceability
 
@@ -122,8 +122,9 @@ timeline that can be re-verified offline."
 
 Material 3 Expressive base, deep-navy data screens, glass cards, warm gold
 accent — approved from a 21-reference design study (see the design boards in
-the project history). The Home screen ships in both states: no live envelope,
-and envelope live with the countdown ring. All demo content is synthetic.
+the project history). The Home screen shows the real state from Room: no live
+envelope, or envelope live with the countdown ring. There is no demo content
+anywhere in the app.
 
 ## Honest claims
 

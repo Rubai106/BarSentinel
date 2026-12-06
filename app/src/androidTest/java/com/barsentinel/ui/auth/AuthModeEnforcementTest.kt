@@ -1,18 +1,15 @@
 package com.barsentinel.ui.auth
 
-import android.app.Activity
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.auth.AuthResult
 import com.barsentinel.data.auth.AuthState
-import com.barsentinel.data.auth.SendCodeResult
+import com.barsentinel.data.auth.PasswordResetResult
 import com.barsentinel.data.auth.SignedInUser
 import com.barsentinel.data.local.UserDao
 import com.barsentinel.data.local.UserEntity
-import com.google.firebase.auth.PhoneAuthCredential
-import com.google.firebase.auth.PhoneAuthProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,21 +23,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Minimal activity to hand to sendCode — the fake repository ignores it. */
+/** Minimal activity so the ViewModel's Main-dispatcher scope has a Looper. */
 class AuthTestActivity : ComponentActivity()
 
 /**
- * Fake repository: sign-in always auto-verifies and returns the scripted
- * result, so the tests exercise the ViewModel's Register / Log in
- * enforcement without Firebase, SMS or the network. The auth-state flow
+ * Fake repository: register / log in / password reset return the scripted
+ * results, so the tests exercise the ViewModel's Register / Log in
+ * enforcement without Firebase or the network. The auth-state flow
  * starts at the scripted state and can be driven by the test, so the
  * restoration tests can script Loading → SignedIn → SignedOut.
  */
 private class FakeAuthRepository(
-    var signInResult: AuthResult,
-    var deleteResult: Boolean = true,
+    var registerResult: AuthResult = AuthResult.Failed("unused"),
+    var logInResult: AuthResult = AuthResult.Failed("unused"),
+    var resetResult: PasswordResetResult = PasswordResetResult.Failed("unused"),
     initialAuthState: AuthState = AuthState.SignedOut
 ) : AuthRepository {
+    var registerCalled = false
+    var logInCalled = false
+    var resetCalled = false
     var deleteCalled = false
     var signedOut = false
 
@@ -55,22 +56,24 @@ private class FakeAuthRepository(
     override fun currentUser(): SignedInUser? = null
     override val isConfigured: Boolean = true
 
-    override suspend fun sendCode(
-        activity: Activity,
-        phoneNumber: String,
-        resendToken: PhoneAuthProvider.ForceResendingToken?
-    ): SendCodeResult =
-        SendCodeResult.AutoVerified(
-            PhoneAuthProvider.getCredential("test-verification-id", "123456")
-        )
+    override suspend fun register(displayName: String, email: String, password: String): AuthResult {
+        registerCalled = true
+        return registerResult
+    }
 
-    override suspend fun confirmCode(verificationId: String, code: String): AuthResult = signInResult
+    override suspend fun logIn(email: String, password: String): AuthResult {
+        logInCalled = true
+        return logInResult
+    }
 
-    override suspend fun confirmCredential(credential: PhoneAuthCredential): AuthResult = signInResult
+    override suspend fun sendPasswordReset(email: String): PasswordResetResult {
+        resetCalled = true
+        return resetResult
+    }
 
     override suspend fun deleteCurrentUser(): Boolean {
         deleteCalled = true
-        return deleteResult
+        return true
     }
 
     override fun signOut() {
@@ -92,104 +95,146 @@ private class FakeUserDao : UserDao {
 }
 
 /**
- * Register / Log in enforcement (audit fix, third round). These tests run
- * on a device or emulator (`connectedDebugAndroidTest`); they cannot run
- * on the JVM, because the ViewModel needs the Android lifecycle and the
- * fake credential needs the Firebase classes.
+ * Register / Log in enforcement (email + password). These tests run on a
+ * device or emulator (`connectedDebugAndroidTest`); they cannot run on
+ * the JVM, because the ViewModel needs the Android lifecycle.
  */
 @RunWith(AndroidJUnit4::class)
 class AuthModeEnforcementTest {
 
-    private fun user(isNewUser: Boolean?) = SignedInUser(
+    private fun user() = SignedInUser(
         uid = "test-uid",
-        phoneNumber = "+8801757007084",
+        email = "test@example.com",
         displayName = null
     )
 
     /**
-     * Runs the sign-in flow once and returns the terminal state — signed
-     * in, or refused with an error — plus the fake, so the test can check
-     * whether the account was deleted or the session signed out.
+     * Runs one submit and returns the terminal state — signed in, or
+     * refused with an error — plus the fake and the profile store, so
+     * the test can check what was called and what was stored.
      */
-    private fun runFlow(
+    private fun runSubmit(
         mode: AuthMode,
-        signInResult: AuthResult,
-        deleteResult: Boolean = true
-    ): Pair<AuthUiState, FakeAuthRepository> {
-        val repo = FakeAuthRepository(signInResult, deleteResult)
-        val viewModel = AuthViewModel(repo, FakeUserDao())
+        registerResult: AuthResult = AuthResult.Failed("unused"),
+        logInResult: AuthResult = AuthResult.Failed("unused"),
+        displayName: String = "Test Advocate",
+        email: String = "test@example.com",
+        password: String = "password123",
+        confirmPassword: String = "password123"
+    ): Triple<AuthUiState, FakeAuthRepository, FakeUserDao> {
+        val repo = FakeAuthRepository(registerResult, logInResult)
+        val userDao = FakeUserDao()
+        val viewModel = AuthViewModel(repo, userDao)
         val scenario = ActivityScenario.launch(AuthTestActivity::class.java)
         try {
-            scenario.onActivity { activity ->
-                viewModel.setMode(mode)
-                if (mode == AuthMode.REGISTER) viewModel.setDisplayName("Test")
-                viewModel.setPhone("01757007084")
-                viewModel.sendCode(activity)
-            }
+            viewModel.setMode(mode)
+            if (mode == AuthMode.REGISTER) viewModel.setDisplayName(displayName)
+            viewModel.setEmail(email)
+            viewModel.setPassword(password)
+            viewModel.setConfirmPassword(confirmPassword)
+            viewModel.submit()
             val final = runBlocking {
                 withTimeout(10_000) {
                     viewModel.state.first { it.signedInUser != null || it.error != null }
                 }
             }
-            return final to repo
+            return Triple(final, repo, userDao)
         } finally {
             scenario.close()
         }
     }
 
     @Test
-    fun loginWithUnknownNumberDeletesAccountAndSaysRegisterFirst() {
-        val (state, repo) = runFlow(
+    fun loginWithUnknownEmailSaysRegisterFirst() {
+        val (state, repo, _) = runSubmit(
             AuthMode.LOGIN,
-            AuthResult.SignedIn(user(true), isNewUser = true)
+            logInResult = AuthResult.Failed("No account with this email. Register first.")
         )
-        assertTrue(repo.deleteCalled)
+        assertTrue(repo.logInCalled)
+        assertFalse(repo.registerCalled)
         assertNull(state.signedInUser)
-        assertEquals("No account with this number. Register first.", state.error)
+        assertEquals("No account with this email. Register first.", state.error)
     }
 
     @Test
-    fun loginDeleteFailureSaysAccountExistsAndStaysOnLogin() {
-        val (state, repo) = runFlow(
-            AuthMode.LOGIN,
-            AuthResult.SignedIn(user(true), isNewUser = true),
-            deleteResult = false
-        )
-        assertTrue(repo.deleteCalled)
-        assertTrue(repo.signedOut)
-        assertNull(state.signedInUser)
-        assertEquals(AuthMode.LOGIN, state.mode)
-        assertEquals(AuthStep.ENTER_PHONE, state.step)
-        assertEquals(
-            "Couldn't remove the new account, so this number now has one. Log in with it instead.",
-            state.error
-        )
-    }
-
-    @Test
-    fun registerWithExistingNumberSignsOutAndSaysLogIn() {
-        val (state, repo) = runFlow(
+    fun registerWithExistingEmailSaysLogInInstead() {
+        val (state, repo, _) = runSubmit(
             AuthMode.REGISTER,
-            AuthResult.SignedIn(user(false), isNewUser = false)
+            registerResult = AuthResult.Failed("This account already exists. Log in instead.")
         )
-        assertTrue(repo.signedOut)
+        assertTrue(repo.registerCalled)
+        assertFalse(repo.logInCalled)
         assertNull(state.signedInUser)
-        assertEquals("This number already has an account. Log in instead.", state.error)
+        assertEquals("This account already exists. Log in instead.", state.error)
     }
 
     @Test
-    fun unknownIsNewUserFailsClosed() {
-        val (state, repo) = runFlow(
+    fun registerSuccessSignsInWithTypedNameAndStoresProfile() {
+        val (state, repo, userDao) = runSubmit(
+            AuthMode.REGISTER,
+            registerResult = AuthResult.SignedIn(user())
+        )
+        assertTrue(repo.registerCalled)
+        assertEquals("Test Advocate", state.signedInUser?.displayName)
+        val stored = runBlocking { userDao.getById("test-uid") }
+        assertEquals("Test Advocate", stored?.displayName)
+        assertEquals("test@example.com", stored?.email)
+    }
+
+    @Test
+    fun wrongPasswordShowsPlainError() {
+        val (state, repo, _) = runSubmit(
             AuthMode.LOGIN,
-            AuthResult.SignedIn(user(null), isNewUser = null)
+            logInResult = AuthResult.Failed("Wrong email or password. Try again.")
         )
-        assertTrue(repo.signedOut)
-        assertFalse(repo.deleteCalled)
+        assertTrue(repo.logInCalled)
         assertNull(state.signedInUser)
-        assertEquals(
-            "Couldn't confirm whether this number has an account. Try again.",
-            state.error
-        )
+        assertEquals("Wrong email or password. Try again.", state.error)
+    }
+
+    @Test
+    fun shortPasswordIsBlockedBeforeFirebase() {
+        val repo = FakeAuthRepository()
+        val viewModel = AuthViewModel(repo, FakeUserDao())
+        val scenario = ActivityScenario.launch(AuthTestActivity::class.java)
+        try {
+            viewModel.setMode(AuthMode.REGISTER)
+            viewModel.setDisplayName("Test Advocate")
+            viewModel.setEmail("test@example.com")
+            viewModel.setPassword("short")
+            viewModel.setConfirmPassword("short")
+            viewModel.submit()
+            assertEquals("Your password must be at least 8 characters.", viewModel.state.value.error)
+            assertFalse(repo.registerCalled)
+            assertFalse(repo.logInCalled)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test
+    fun forgotPasswordSendsResetEmail() {
+        val repo = FakeAuthRepository(resetResult = PasswordResetResult.Sent)
+        val viewModel = AuthViewModel(repo, FakeUserDao())
+        val scenario = ActivityScenario.launch(AuthTestActivity::class.java)
+        try {
+            viewModel.setMode(AuthMode.LOGIN)
+            viewModel.setEmail("test@example.com")
+            viewModel.forgotPassword()
+            val final = runBlocking {
+                withTimeout(10_000) {
+                    viewModel.state.first { it.notice != null || it.error != null }
+                }
+            }
+            assertTrue(repo.resetCalled)
+            assertEquals(
+                "Reset email sent to test@example.com. Check your inbox for the link.",
+                final.notice
+            )
+            assertNull(final.error)
+        } finally {
+            scenario.close()
+        }
     }
 }
 
@@ -220,7 +265,7 @@ class AuthStateRestorationTest {
         // Firebase finishes restoring the session.
         val user = SignedInUser(
             uid = "test-uid",
-            phoneNumber = "+8801757007084",
+            email = "test@example.com",
             displayName = null
         )
         repo.emitAuthState(AuthState.SignedIn(user))

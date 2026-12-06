@@ -1,0 +1,451 @@
+package com.barsentinel.ui.incidents
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.barsentinel.BarSentinelApp
+import com.barsentinel.data.local.EnvelopeDao
+import com.barsentinel.data.local.EnvelopeEntity
+import com.barsentinel.data.local.EvidenceDao
+import com.barsentinel.data.local.EvidenceItemEntity
+import com.barsentinel.data.local.IncidentDao
+import com.barsentinel.data.local.IncidentRecordEntity
+import com.barsentinel.di.AppContainer
+import com.barsentinel.domain.incident.evidenceIdsFromCsv
+import com.barsentinel.ui.components.GlassCard
+import com.barsentinel.ui.components.GlassColumnCard
+import com.barsentinel.ui.components.GoldButton
+import com.barsentinel.ui.theme.Gold
+import com.barsentinel.ui.theme.Navy700
+import com.barsentinel.ui.theme.Navy800
+import com.barsentinel.ui.theme.Navy900
+import com.barsentinel.ui.theme.TextFaint
+import com.barsentinel.ui.theme.TextMuted
+import com.barsentinel.ui.theme.TextPrimary
+import com.barsentinel.ui.theme.TextSecondary
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class IncidentsUiState(
+    val records: List<IncidentRecordEntity> = emptyList(),
+    /** envelopeId -> "type · area" for the list rows. */
+    val envelopeLabels: Map<String, String> = emptyMap(),
+    val envelopes: List<EnvelopeEntity> = emptyList(),
+    val isLoading: Boolean = true
+)
+
+/**
+ * Incident reports, from Room only. An empty list shows the empty state.
+ */
+class IncidentsViewModel(
+    incidentDao: IncidentDao,
+    envelopeDao: EnvelopeDao
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(IncidentsUiState())
+    val state: StateFlow<IncidentsUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            incidentDao.getAll().collect { records ->
+                _state.update { it.copy(records = records, isLoading = false) }
+            }
+        }
+        viewModelScope.launch {
+            envelopeDao.getLatestVersions().collect { envelopes ->
+                _state.update {
+                    it.copy(
+                        envelopes = envelopes,
+                        envelopeLabels = envelopes.associate { env ->
+                            env.id to "${env.type} · ${env.areaLabel}"
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+class IncidentsViewModelFactory(
+    private val container: AppContainer
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        require(modelClass.isAssignableFrom(IncidentsViewModel::class.java)) {
+            "Unknown ViewModel class: ${modelClass.name}"
+        }
+        return IncidentsViewModel(container.incidentDao, container.envelopeDao) as T
+    }
+}
+
+data class IncidentDetailUiState(
+    val record: IncidentRecordEntity? = null,
+    val envelopeLabel: String = "",
+    val evidenceItems: List<EvidenceItemEntity> = emptyList(),
+    val isLoading: Boolean = true
+)
+
+/** One report, keyed by envelopeId (the record's primary key). */
+class IncidentDetailViewModel(
+    private val envelopeId: String,
+    incidentDao: IncidentDao,
+    envelopeDao: EnvelopeDao,
+    evidenceDao: EvidenceDao
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(IncidentDetailUiState())
+    val state: StateFlow<IncidentDetailUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            incidentDao.getAll().collect { records ->
+                _state.update {
+                    it.copy(
+                        record = records.firstOrNull { r -> r.envelopeId == envelopeId },
+                        isLoading = false
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            envelopeDao.getAllVersions(envelopeId).collect { versions ->
+                val latest = versions.firstOrNull() ?: return@collect
+                _state.update { it.copy(envelopeLabel = "${latest.type} · ${latest.areaLabel}") }
+            }
+        }
+        viewModelScope.launch {
+            evidenceDao.getByEnvelope(envelopeId).collect { items ->
+                _state.update { it.copy(evidenceItems = items) }
+            }
+        }
+    }
+}
+
+class IncidentDetailViewModelFactory(
+    private val container: AppContainer,
+    private val envelopeId: String
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        require(modelClass.isAssignableFrom(IncidentDetailViewModel::class.java)) {
+            "Unknown ViewModel class: ${modelClass.name}"
+        }
+        return IncidentDetailViewModel(
+            envelopeId,
+            container.incidentDao,
+            container.envelopeDao,
+            container.evidenceDao
+        ) as T
+    }
+}
+
+/**
+ * Incidents list with the envelope picker kept inside the screen.
+ * [onNewReport] fires when the picker opens; [onNewReportFor] fires
+ * with the envelope the user picks. [onOpenIncident] opens the detail
+ * for a record, keyed by envelopeId.
+ */
+@Composable
+fun IncidentsScreen(
+    onOpenIncident: (String) -> Unit,
+    onNewReport: () -> Unit,
+    onNewReportFor: (String) -> Unit,
+    onOpenEvidence: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val app = context.applicationContext as BarSentinelApp
+    val viewModel: IncidentsViewModel = viewModel(
+        factory = IncidentsViewModelFactory(app.container)
+    )
+    val state by viewModel.state.collectAsState()
+    var showPicker by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Text(
+                "Incidents",
+                color = TextPrimary,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (showPicker) {
+                Text(
+                    "Choose an envelope",
+                    color = TextPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                if (state.envelopes.isEmpty()) {
+                    Text(
+                        "No envelopes yet. Start an envelope first.",
+                        color = TextSecondary,
+                        fontSize = 14.sp
+                    )
+                } else {
+                    Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                        state.envelopes.forEach { envelope ->
+                            GlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { onNewReportFor(envelope.id) }
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        envelope.type,
+                                        color = TextPrimary,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        "${envelope.areaLabel} · ${envelope.status}",
+                                        color = TextMuted,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                                Icon(
+                                    Icons.Filled.ChevronRight,
+                                    contentDescription = null,
+                                    tint = TextFaint
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                TextButton(onClick = { showPicker = false }) {
+                    Text("Cancel", color = TextMuted, fontSize = 14.sp)
+                }
+                return@Column
+            }
+
+            GoldButton(
+                text = "New report",
+                onClick = {
+                    showPicker = true
+                    onNewReport()
+                }
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (state.isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = Gold)
+                }
+            } else if (state.records.isEmpty()) {
+                Text(
+                    "No reports yet. If something happened, write your first report.",
+                    color = TextSecondary,
+                    fontSize = 14.sp
+                )
+            } else {
+                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    state.records.forEach { record ->
+                        GlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { onOpenIncident(record.envelopeId) }
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    record.category,
+                                    color = TextPrimary,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    state.envelopeLabels[record.envelopeId] ?: record.envelopeId,
+                                    color = TextMuted,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            Icon(
+                                Icons.Filled.ChevronRight,
+                                contentDescription = null,
+                                tint = TextFaint
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Detail for one report. Route: "incident/{envelopeId}". */
+@Composable
+fun IncidentDetailScreen(
+    envelopeId: String,
+    onBack: () -> Unit,
+    onOpenEvidence: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val app = context.applicationContext as BarSentinelApp
+    val viewModel: IncidentDetailViewModel = viewModel(
+        factory = IncidentDetailViewModelFactory(app.container, envelopeId)
+    )
+    val state by viewModel.state.collectAsState()
+    val record = state.record
+    val attachedIds = record?.let { evidenceIdsFromCsv(it.evidenceIdsCsv) } ?: emptyList()
+    val attachedItems = state.evidenceItems.filter { it.id in attachedIds }
+    val unknownIds = attachedIds.filter { id -> attachedItems.none { it.id == id } }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            if (state.isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = Gold)
+                }
+                return@Column
+            }
+            if (record == null) {
+                Text("No report for this envelope yet.", color = TextSecondary, fontSize = 14.sp)
+                return@Column
+            }
+            Text(
+                record.category,
+                color = TextPrimary,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            if (state.envelopeLabel.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(state.envelopeLabel, color = TextSecondary, fontSize = 14.sp)
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            GlassColumnCard {
+                Text(record.narrative, color = TextPrimary, fontSize = 15.sp)
+            }
+            if (!record.outcome.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text("Follow-up", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(record.outcome, color = TextSecondary, fontSize = 14.sp)
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text("Attached evidence", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(8.dp))
+            if (attachedIds.isEmpty()) {
+                Text("None attached.", color = TextSecondary, fontSize = 14.sp)
+            } else {
+                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    attachedItems.forEach { item ->
+                        GlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { onOpenEvidence(item.id) }
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    item.type,
+                                    color = TextPrimary,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(item.fileReference, color = TextMuted, fontSize = 13.sp)
+                            }
+                            Icon(
+                                Icons.Filled.ChevronRight,
+                                contentDescription = null,
+                                tint = TextFaint
+                            )
+                        }
+                    }
+                    unknownIds.forEach { id ->
+                        GlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { onOpenEvidence(id) }
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(id, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Icon(
+                                Icons.Filled.ChevronRight,
+                                contentDescription = null,
+                                tint = TextFaint
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+            Text(
+                "Recorded on this phone — not submitted anywhere.",
+                color = TextMuted,
+                fontSize = 13.sp
+            )
+        }
+    }
+}

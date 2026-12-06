@@ -1,0 +1,559 @@
+package com.barsentinel.ui.invalidation
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.barsentinel.data.draft.CompileDraftStore
+import com.barsentinel.data.draft.DraftAnswers
+import com.barsentinel.data.draft.RevisionStore
+import com.barsentinel.data.local.CompilerDao
+import com.barsentinel.data.local.EnvelopeDao
+import com.barsentinel.di.AppContainer
+import com.barsentinel.domain.compiler.Company
+import com.barsentinel.domain.compiler.CompileResult
+import com.barsentinel.domain.compiler.CompilerInput
+import com.barsentinel.domain.compiler.Connectivity
+import com.barsentinel.domain.compiler.Counterparty
+import com.barsentinel.domain.compiler.EngagementCompiler
+import com.barsentinel.domain.compiler.EngagementType
+import com.barsentinel.domain.compiler.Invalidation
+import com.barsentinel.domain.compiler.Precaution
+import com.barsentinel.domain.compiler.Travel
+import com.barsentinel.domain.compiler.VenueFamiliarity
+import com.barsentinel.ui.components.GlassColumnCard
+import com.barsentinel.ui.components.GoldButton
+import com.barsentinel.ui.theme.BarSentinelShapes
+import com.barsentinel.ui.theme.DangerBorder
+import com.barsentinel.ui.theme.DangerGlass
+import com.barsentinel.ui.theme.DangerText
+import com.barsentinel.ui.theme.GlassBorder
+import com.barsentinel.ui.theme.GlassSurface
+import com.barsentinel.ui.theme.Gold
+import com.barsentinel.ui.theme.GoldBorder
+import com.barsentinel.ui.theme.GoldGlass
+import com.barsentinel.ui.theme.TextFaint
+import com.barsentinel.ui.theme.TextMuted
+import com.barsentinel.ui.theme.TextPrimary
+import com.barsentinel.ui.theme.TextSecondary
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * Context-change impact analysis (spec §7, Feature 2). Loads the latest
+ * version of one envelope, shows its eight stored context answers
+ * editable in place, and live-diffs every edit against the original
+ * compile: which fields changed, which precautions fell, which are
+ * newly required, and whether the tier or interval moved. A material
+ * change needs re-acceptance — recorded as pending only. There is no
+ * server yet, so no buddy is notified.
+ *
+ * "Revise plan" writes the edited answers into the wizard's draft
+ * store, records this envelope as the revise target, and opens the
+ * compile wizard, which saves the result as a new PROPOSED version.
+ */
+data class InvalidationDiffUiState(
+    val envelopeId: String,
+    val version: Int? = null,
+    val original: CompilerInput? = null,
+    val edited: CompilerInput? = null,
+    val originalResult: CompileResult? = null,
+    val editedResult: CompileResult? = null,
+    val diff: Invalidation.Diff? = null,
+    val isLoading: Boolean = true,
+    val loadFailed: Boolean = false
+)
+
+class InvalidationDiffViewModel(
+    envelopeId: String,
+    private val envelopeDao: EnvelopeDao,
+    private val compilerDao: CompilerDao
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(InvalidationDiffUiState(envelopeId = envelopeId))
+    val state: StateFlow<InvalidationDiffUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            runCatching {
+                val versions = envelopeDao.getAllVersions(envelopeId).first()
+                val latest = versions.maxByOrNull { it.version }
+                    ?: throw IllegalStateException("No versions for $envelopeId")
+                val stored = compilerDao.getInput(envelopeId, latest.version)
+                    ?: throw IllegalStateException("No stored input for $envelopeId v${latest.version}")
+                stored.toCompilerInput() to latest.version
+            }.onSuccess { (original, version) ->
+                val result = EngagementCompiler.compile(original)
+                _state.update {
+                    it.copy(
+                        version = version,
+                        original = original,
+                        edited = original,
+                        originalResult = result,
+                        editedResult = result,
+                        diff = Invalidation.diff(original, original, result, buddyChanged = false),
+                        isLoading = false
+                    )
+                }
+            }.onFailure {
+                _state.update { it.copy(isLoading = false, loadFailed = true) }
+            }
+        }
+    }
+
+    /** Replaces the edited input and recomputes the diff against the original. */
+    fun updateEdited(transform: (CompilerInput) -> CompilerInput) {
+        _state.update { current ->
+            val original = current.original ?: return@update current
+            val originalResult = current.originalResult ?: return@update current
+            val edited = transform(current.edited ?: original)
+            current.copy(
+                edited = edited,
+                editedResult = EngagementCompiler.compile(edited),
+                diff = Invalidation.diff(original, edited, originalResult, buddyChanged = false)
+            )
+        }
+    }
+
+    private fun com.barsentinel.data.local.CompilerInputEntity.toCompilerInput(): CompilerInput =
+        CompilerInput(
+            engagementType = enumValueOf<EngagementType>(engagementType),
+            venueFamiliarity = enumValueOf<VenueFamiliarity>(venueFamiliarity),
+            finishesAfterDark = finishesAfterDark,
+            durationMinutes = durationMinutes,
+            company = enumValueOf<Company>(company),
+            counterparty = counterparty?.let { enumValueOf<Counterparty>(it) },
+            travel = enumValueOf<Travel>(travel),
+            connectivity = enumValueOf<Connectivity>(connectivity)
+        )
+}
+
+class InvalidationDiffViewModelFactory(
+    private val container: AppContainer,
+    private val envelopeId: String
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        require(modelClass.isAssignableFrom(InvalidationDiffViewModel::class.java)) {
+            "Unknown ViewModel class: ${modelClass.name}"
+        }
+        return InvalidationDiffViewModel(envelopeId, container.envelopeDao, container.compilerDao) as T
+    }
+}
+
+@Composable
+fun InvalidationDiffScreen(
+    envelopeId: String,
+    onBack: () -> Unit,
+    onOpenCompile: () -> Unit
+) {
+    val context = LocalContext.current
+    val app = context.applicationContext as com.barsentinel.BarSentinelApp
+    val viewModel: InvalidationDiffViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+        factory = InvalidationDiffViewModelFactory(app.container, envelopeId)
+    )
+    val state by viewModel.state.collectAsState()
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+            }
+            Text(
+                text = "What changed?",
+                color = TextPrimary,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            state.version?.let { version ->
+                Text("Version $version", color = TextMuted, fontSize = 13.sp)
+            }
+        }
+
+        when {
+            state.isLoading -> {
+                Text(
+                    "Loading the saved plan…",
+                    color = TextMuted,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
+                )
+            }
+            state.loadFailed || state.original == null || state.edited == null -> {
+                Text(
+                    "Could not load this plan. Go back and try again.",
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                TextButton(onClick = onBack) {
+                    Text("Go back", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            else -> {
+                val edited = state.edited
+                val diff = state.diff
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 22.dp)
+                ) {
+                    Text(
+                        "Edit an answer to see the impact. Nothing is saved yet.",
+                        color = TextSecondary,
+                        fontSize = 14.sp
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    DiffFieldSection(
+                        title = "Engagement",
+                        options = listOf(
+                            EngagementType.COURT_HEARING to "Court hearing",
+                            EngagementType.CLIENT_MEETING to "Client meeting",
+                            EngagementType.HOME_VISIT to "Home visit",
+                            EngagementType.CHAMBER_MEETING to "Chamber meeting",
+                            EngagementType.SITE_VISIT to "Site visit",
+                            EngagementType.OTHER to "Something else"
+                        ),
+                        selected = edited.engagementType,
+                        onSelect = { selected -> viewModel.updateEdited { input -> input.copy(engagementType = selected) } }
+                    )
+                    DiffFieldSection(
+                        title = "Venue",
+                        options = listOf(
+                            VenueFamiliarity.OWN_CHAMBER to "My own chamber",
+                            VenueFamiliarity.KNOWN_VENUE to "A place I know well",
+                            VenueFamiliarity.FIRST_VISIT to "First time here",
+                            VenueFamiliarity.OTHER_PREMISES to "Someone else's premises"
+                        ),
+                        selected = edited.venueFamiliarity,
+                        onSelect = { selected -> viewModel.updateEdited { input -> input.copy(venueFamiliarity = selected) } }
+                    )
+                    DiffFieldSection(
+                        title = "Finish time",
+                        options = listOf(
+                            false to "Finishes before dark",
+                            true to "Finishes after dark"
+                        ),
+                        selected = edited.finishesAfterDark,
+                        onSelect = { selected -> viewModel.updateEdited { input -> input.copy(finishesAfterDark = selected) } }
+                    )
+                    Text("How long will it take?", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val durations = listOf(30, 60, 90, 120, 180, 240)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        durations.chunked(3).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { minutes ->
+                                    val label = if (minutes >= 60) {
+                                        val hours = minutes / 60
+                                        val remainder = minutes % 60
+                                        if (remainder == 0) "$hours h" else "$hours h $remainder min"
+                                    } else {
+                                        "$minutes min"
+                                    }
+                                    Surface(
+                                        shape = BarSentinelShapes.medium,
+                                        color = if (edited.durationMinutes == minutes) GoldGlass else GlassSurface,
+                                        border = BorderStroke(1.dp, if (edited.durationMinutes == minutes) GoldBorder else GlassBorder),
+                                        onClick = { viewModel.updateEdited { it.copy(durationMinutes = minutes) } },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            label,
+                                            color = TextPrimary,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(vertical = 14.dp),
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(20.dp))
+                    DiffFieldSection(
+                        title = "Who will be with you?",
+                        options = listOf(
+                            Company.ALONE to "Alone",
+                            Company.WITH_COLLEAGUE to "With a colleague",
+                            Company.WITH_CLIENT_ONLY to "With the client only",
+                            Company.GROUP to "With a group"
+                        ),
+                        selected = edited.company,
+                        onSelect = { selected -> viewModel.updateEdited { input -> input.copy(company = selected) } }
+                    )
+                    DiffFieldSection(
+                        title = "Who is the other side?",
+                        options = listOf(
+                            Counterparty.KNOWN to "Someone I know",
+                            Counterparty.REFERRED to "Referred to me",
+                            Counterparty.FIRST_CONTACT to "First contact",
+                            Counterparty.PREVIOUSLY_DIFFICULT to "Previously difficult"
+                        ),
+                        selected = edited.counterparty,
+                        onSelect = { selected -> viewModel.updateEdited { input -> input.copy(counterparty = selected) } }
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    DiffSelectableOption(
+                        label = "Prefer not to say",
+                        description = "The plan is compiled without this answer.",
+                        selected = edited.counterparty == null,
+                        onClick = { viewModel.updateEdited { it.copy(counterparty = null) } }
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+                    DiffFieldSection(
+                        title = "Travel",
+                        options = listOf(
+                            Travel.OWN_TRANSPORT to "My own transport",
+                            Travel.RIDE_HAILING to "Ride-hailing",
+                            Travel.PUBLIC_TRANSPORT to "Public transport",
+                            Travel.ON_FOOT to "On foot",
+                            Travel.ARRANGED_BY_COUNTERPARTY to "Arranged by the other side"
+                        ),
+                        selected = edited.travel,
+                        onSelect = { selected -> viewModel.updateEdited { input -> input.copy(travel = selected) } }
+                    )
+                    DiffFieldSection(
+                        title = "Phone signal at the venue",
+                        options = listOf(
+                            Connectivity.GOOD to "Good signal",
+                            Connectivity.POOR to "Poor signal",
+                            Connectivity.UNKNOWN to "Not sure"
+                        ),
+                        selected = edited.connectivity,
+                        onSelect = { selected -> viewModel.updateEdited { input -> input.copy(connectivity = selected) } }
+                    )
+
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Text("Impact", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    if (diff == null || diff.changedFields.isEmpty()) {
+                        Text(
+                            "Nothing changed yet — edit a field to see the impact.",
+                            color = TextMuted,
+                            fontSize = 14.sp
+                        )
+                    } else {
+                        GlassColumnCard {
+                            Text(
+                                "Changed: ${diff.changedFields.joinToString(", ")}",
+                                color = TextPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (diff.tierChanged && state.originalResult != null && state.editedResult != null) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    "Risk tier: ${state.originalResult.tier} → ${state.editedResult.tier}",
+                                    color = TextSecondary,
+                                    fontSize = 14.sp
+                                )
+                            }
+                            if (diff.intervalChanged && state.originalResult != null && state.editedResult != null) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    "Check-in interval: ${state.originalResult.intervalMinutes} min → ${state.editedResult.intervalMinutes} min",
+                                    color = TextSecondary,
+                                    fontSize = 14.sp
+                                )
+                            }
+                            if (diff.unchanged.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    "${diff.unchanged.size} precaution${if (diff.unchanged.size == 1) "" else "s"} unchanged.",
+                                    color = TextMuted,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        if (diff.invalidated.isNotEmpty()) {
+                            Text("No longer applies", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            diff.invalidated.forEach { precaution ->
+                                PrecautionRow(precaution)
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
+                        }
+                        if (diff.newlyRequired.isNotEmpty()) {
+                            Text("Newly required", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            diff.newlyRequired.forEach { precaution ->
+                                PrecautionRow(precaution)
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
+                        }
+                        if (diff.isMaterial) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Surface(
+                                shape = BarSentinelShapes.medium,
+                                color = DangerGlass,
+                                border = BorderStroke(1.dp, DangerBorder)
+                            ) {
+                                Text(
+                                    "Re-acceptance pending — the buddy must accept the revised plan. " +
+                                        "No buddy is notified; recorded as pending only.",
+                                    color = DangerText,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                }
+
+                Column(modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp)) {
+                    GoldButton(
+                        text = "Revise plan",
+                        enabled = diff?.changedFields?.isNotEmpty() == true,
+                        onClick = {
+                            val editedInput = state.edited ?: return@GoldButton
+                            CompileDraftStore(context).save(DraftAnswers.from(editedInput))
+                            RevisionStore(context).put(envelopeId)
+                            onOpenCompile()
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        "Revising saves a new version.",
+                        color = TextFaint,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> DiffFieldSection(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T?,
+    onSelect: (T) -> Unit
+) {
+    Text(title, color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Spacer(modifier = Modifier.height(8.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        options.forEach { (value, label) ->
+            DiffSelectableOption(
+                label = label,
+                description = null,
+                selected = value == selected,
+                onClick = { onSelect(value) }
+            )
+        }
+    }
+    Spacer(modifier = Modifier.height(20.dp))
+}
+
+@Composable
+private fun DiffSelectableOption(
+    label: String,
+    description: String?,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = BarSentinelShapes.medium,
+        color = if (selected) GoldGlass else GlassSurface,
+        border = BorderStroke(1.dp, if (selected) GoldBorder else GlassBorder),
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(label, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                if (description != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(description, color = TextMuted, fontSize = 13.sp)
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (selected) Gold else GlassSurface,
+                    border = BorderStroke(1.dp, if (selected) Gold else GlassBorder),
+                    modifier = Modifier.size(22.dp)
+                ) {}
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                    ) {
+                        Surface(shape = CircleShape, color = TextPrimary, modifier = Modifier.fillMaxSize()) {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrecautionRow(precaution: Precaution) {
+    GlassColumnCard {
+        Text(
+            "${precaution.ruleId} · ${precaution.level}",
+            color = Gold,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(precaution.action, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(precaution.triggerText, color = TextMuted, fontSize = 13.sp)
+    }
+}

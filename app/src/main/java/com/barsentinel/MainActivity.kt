@@ -28,8 +28,8 @@ import com.barsentinel.ui.theme.BarSentinelTheme
 /**
  * Single activity (spec §11). All screens are Compose destinations.
  * The auth gate runs first: nobody reaches Home without signing in
- * (spec §14, Milestone 2). Registration and login are Firebase phone
- * verification; the session persists until the advocate signs out.
+ * (spec §14, Milestone 2). Registration and login are Firebase email
+ * and password; the session persists until the advocate signs out.
  * While Firebase is still restoring a saved session the gate shows a
  * loading screen — a returning user must never briefly see the login
  * screen for a session that is about to be restored.

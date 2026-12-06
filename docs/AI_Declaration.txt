@@ -56,7 +56,7 @@ File: docs/barsentinel-wireframes.pdf Section: all 14 screen wireframes
 File: docs/barsentinel-schema-diagram.pdf Section: database schema diagram (13 entities)
 File: app/ (Phase 1) Section: scaffold, design system, compiler rules engine, hash chain
 File: app/ (Phase 2) Section: compile wizard, precautions review, scenario tester
-File: app/ (Phase 3) Section: timeline writer and verify screen, Firebase phone auth
+File: app/ (Phase 3) Section: timeline writer and verify screen, Firebase email + password auth
 File: docs/ Section: architecture, rules catalogue, threat model, measurements, demo script, auth
 File: .github/workflows/android.yml Section: CI workflow (unit tests)
 

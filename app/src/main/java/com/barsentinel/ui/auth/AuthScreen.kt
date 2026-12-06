@@ -1,6 +1,5 @@
 package com.barsentinel.ui.auth
 
-import android.app.Activity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,9 +22,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,22 +40,20 @@ import com.barsentinel.ui.theme.GlassBorder
 import com.barsentinel.ui.theme.Gold
 import com.barsentinel.ui.theme.GoldBorder
 import com.barsentinel.ui.theme.GoldGlass
+import com.barsentinel.ui.theme.Success
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 
 /**
- * Registration and login (spec §14, Milestone 2). Phone verification only:
- * the advocate types a mobile number, Firebase sends a 6-digit SMS code,
- * the code signs them in. Registration collects a display name first;
- * login does not. No password exists anywhere in the app.
+ * Registration and login (spec §14). Email + password: registration
+ * collects a display name first; login does not. The password is
+ * stored by Firebase only — the app never sees or stores it.
  */
 @Composable
 fun AuthScreen(viewModel: AuthViewModel) {
     val state by viewModel.state.collectAsState()
-    val context = LocalContext.current
-    val activity = context as Activity
 
     Column(
         modifier = Modifier
@@ -72,7 +70,7 @@ fun AuthScreen(viewModel: AuthViewModel) {
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            "Sign in with your mobile number. BarSentinel is for advocates " +
+            "Sign in with your email and password. BarSentinel is for advocates " +
                 "— your account is how your envelopes know who they belong to.",
             color = TextSecondary,
             fontSize = 14.sp
@@ -105,89 +103,66 @@ fun AuthScreen(viewModel: AuthViewModel) {
         )
         Spacer(modifier = Modifier.height(20.dp))
 
-        when (state.step) {
-            AuthStep.ENTER_PHONE -> {
-                if (state.mode == AuthMode.REGISTER) {
-                    AuthTextField(
-                        value = state.displayName,
-                        onValueChange = viewModel::setDisplayName,
-                        label = "Your name",
-                        placeholder = "e.g. Rahim Uddin",
-                        keyboardType = KeyboardType.Text
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-                AuthTextField(
-                    value = state.phone,
-                    onValueChange = viewModel::setPhone,
-                    label = "Mobile number",
-                    placeholder = "01XXXXXXXXX",
-                    keyboardType = KeyboardType.Phone
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                GoldButton(
-                    text = if (state.isBusy) "Sending…" else "Send code by SMS",
-                    enabled = !state.isBusy,
-                    onClick = { viewModel.sendCode(activity) }
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    "We send a 6-digit code by SMS to prove the number is yours. " +
-                        "Sign-in is handled by Firebase (Google): your number is sent " +
-                        "to Google to verify it and prevent abuse, along with the " +
-                        "connection and device details Firebase collects for sign-in " +
-                        "(IP address, user-agent, app ID, and a Play Integrity or " +
-                        "reCAPTCHA check when used). BarSentinel does not share it " +
-                        "with anyone else. SMS delivery depends on your network.",
-                    color = TextFaint,
-                    fontSize = 12.sp
-                )
-            }
-            AuthStep.ENTER_CODE -> {
-                Text(
-                    "Code sent to ${state.codeSentTo ?: "your number"}.",
-                    color = TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    "It can take a minute to arrive. If Firebase verified your " +
-                        "number automatically, you will be signed in without typing it.",
-                    color = TextSecondary,
-                    fontSize = 14.sp
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                AuthTextField(
-                    value = state.code,
-                    onValueChange = viewModel::setCode,
-                    label = "6-digit code",
-                    placeholder = "••••••",
-                    keyboardType = KeyboardType.Number
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                GoldButton(
-                    text = if (state.isBusy) {
-                        "Verifying…"
-                    } else if (state.mode == AuthMode.REGISTER) {
-                        "Verify & create account"
-                    } else {
-                        "Verify & sign in"
-                    },
-                    enabled = !state.isBusy,
-                    onClick = { viewModel.confirmCode() }
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+        if (state.mode == AuthMode.REGISTER) {
+            AuthTextField(
+                value = state.displayName,
+                onValueChange = viewModel::setDisplayName,
+                label = "Your name",
+                placeholder = "e.g. Rahim Uddin",
+                keyboardType = KeyboardType.Text
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+        AuthTextField(
+            value = state.email,
+            onValueChange = viewModel::setEmail,
+            label = "Email",
+            placeholder = "you@example.com",
+            keyboardType = KeyboardType.Email
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        AuthTextField(
+            value = state.password,
+            onValueChange = viewModel::setPassword,
+            label = "Password",
+            placeholder = "At least 8 characters",
+            keyboardType = KeyboardType.Password,
+            visualTransformation = PasswordVisualTransformation()
+        )
+        if (state.mode == AuthMode.REGISTER) {
+            Spacer(modifier = Modifier.height(12.dp))
+            AuthTextField(
+                value = state.confirmPassword,
+                onValueChange = viewModel::setConfirmPassword,
+                label = "Confirm password",
+                placeholder = "Type it again",
+                keyboardType = KeyboardType.Password,
+                visualTransformation = PasswordVisualTransformation()
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        GoldButton(
+            text = when {
+                state.isBusy && state.mode == AuthMode.REGISTER -> "Creating account…"
+                state.isBusy -> "Signing in…"
+                state.mode == AuthMode.REGISTER -> "Create account"
+                else -> "Sign in"
+            },
+            enabled = !state.isBusy,
+            onClick = { viewModel.submit() }
+        )
+
+        if (state.mode == AuthMode.LOGIN) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                TextButton(
+                    onClick = { viewModel.forgotPassword() },
+                    enabled = !state.isBusy
                 ) {
-                    TextButton(onClick = { viewModel.resendCode(activity) }) {
-                        Text("Resend code", color = Gold, fontSize = 14.sp)
-                    }
-                    TextButton(onClick = { viewModel.useDifferentNumber() }) {
-                        Text("Use a different number", color = TextMuted, fontSize = 14.sp)
-                    }
+                    Text("Forgot password?", color = Gold, fontSize = 14.sp)
                 }
             }
         }
@@ -208,9 +183,38 @@ fun AuthScreen(viewModel: AuthViewModel) {
             }
         }
 
+        state.notice?.let { notice ->
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                shape = BarSentinelShapes.medium,
+                color = GoldGlass,
+                border = BorderStroke(1.dp, GoldBorder)
+            ) {
+                Text(
+                    notice,
+                    color = Success,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            "Sign-in is handled by Firebase (Google): your email and password " +
+                "are sent to Google to verify them, along with the connection " +
+                "and device details Firebase collects for sign-in (IP address, " +
+                "user-agent, app ID, and a Play Integrity or reCAPTCHA check " +
+                "when used). Firebase stores your password as a hash — the app " +
+                "never sees or stores it. BarSentinel does not share it with " +
+                "anyone else.",
+            color = TextFaint,
+            fontSize = 12.sp
+        )
+
         Spacer(modifier = Modifier.height(24.dp))
         Text(
-            "No password to forget. Signing out is on the Home screen, at the bottom.",
+            "Signing out is on the Home screen, at the bottom.",
             color = TextFaint,
             fontSize = 12.sp,
             textAlign = TextAlign.Center,
@@ -250,7 +254,8 @@ private fun AuthTextField(
     onValueChange: (String) -> Unit,
     label: String,
     placeholder: String,
-    keyboardType: KeyboardType
+    keyboardType: KeyboardType,
+    visualTransformation: VisualTransformation = VisualTransformation.None
 ) {
     OutlinedTextField(
         value = value,
@@ -259,6 +264,7 @@ private fun AuthTextField(
         placeholder = { Text(placeholder, color = TextFaint, fontSize = 14.sp) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        visualTransformation = visualTransformation,
         colors = TextFieldDefaults.colors(
             focusedTextColor = TextPrimary,
             unfocusedTextColor = TextPrimary,

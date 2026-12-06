@@ -8,8 +8,8 @@ import androidx.room.Query
 /**
  * Advocate profiles. The profile row is keyed by the Firebase uid, so the
  * same advocate keeps the same profile across devices and reinstalls.
- * Nothing here is a credential: sign-in is proven by Firebase phone
- * verification, and this table only holds what the app displays.
+ * Nothing here is a credential: sign-in is proven by Firebase email +
+ * password, and this table only holds what the app displays.
  */
 @Dao
 interface UserDao {

@@ -19,28 +19,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -49,19 +41,15 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.barsentinel.data.demo.DemoData
-import com.barsentinel.data.demo.DemoEnvelope
+import com.barsentinel.BarSentinelApp
+import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.ui.components.CountdownRing
 import com.barsentinel.ui.components.GlassCard
 import com.barsentinel.ui.components.GlassColumnCard
 import com.barsentinel.ui.components.GoldButton
 import com.barsentinel.ui.components.ShieldHero
-import com.barsentinel.ui.components.SosHoldButton
-import com.barsentinel.ui.theme.AvatarViolet
 import com.barsentinel.ui.theme.Gold
-import com.barsentinel.ui.theme.GoldBorder
 import com.barsentinel.ui.theme.GoldGlass
-import com.barsentinel.ui.theme.InfoBlue
 import com.barsentinel.ui.theme.Navy700
 import com.barsentinel.ui.theme.Navy800
 import com.barsentinel.ui.theme.Navy900
@@ -70,32 +58,29 @@ import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
-import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * Home screen (spec §11), built from the approved mockup: one giant status,
- * one clear action, SOS always reachable. Copy follows the spec §12 rules —
- * states facts, never promises protection.
+ * Home screen (spec §11), from real Room data only: one status, one clear
+ * action. No demo data, no preview switcher. SOS is not on Home in this
+ * build — it returns with real escalation in Phase 4.
  */
 @Composable
 fun HomeScreen(
     onStartEnvelope: () -> Unit,
     onOpenPrivacy: () -> Unit,
-    onOpenScenarios: () -> Unit,
     onOpenVault: () -> Unit,
-    onOpenTimeline: (String) -> Unit,
-    onOpenSimulation: () -> Unit,
-    onSignOut: () -> Unit,
-    viewModel: HomeViewModel = viewModel()
+    onOpenEnvelopes: () -> Unit,
+    onOpenEnvelope: (String) -> Unit,
+    onSignOut: () -> Unit
 ) {
+    val app = LocalContext.current.applicationContext as BarSentinelApp
+    val viewModel: HomeViewModel = viewModel(factory = HomeViewModelFactory(app.container))
     val state by viewModel.state.collectAsState()
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    var showSosDemoDialog by remember { mutableStateOf(false) }
-
-    fun demoNote(message: String) {
-        scope.launch { snackbarHostState.showSnackbar("$message (demo — nothing was sent)") }
-    }
+    val vaultCount by viewModel.vaultCount.collectAsState()
+    val envelopeCount by viewModel.envelopeCount.collectAsState()
 
     Box(
         modifier = Modifier
@@ -109,108 +94,91 @@ fun HomeScreen(
                 .padding(horizontal = 22.dp)
                 .padding(top = 14.dp, bottom = 24.dp)
         ) {
-            Header(isLive = state is HomeUiState.Live)
+            Header()
 
             when (val current = state) {
-                HomeUiState.NoEnvelope -> NoEnvelopeContent(
+                HomeUiState.Loading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 64.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = Gold)
+                    }
+                }
+                is HomeUiState.NoEnvelope -> NoEnvelopeContent(
+                    draftCount = current.draftCount,
                     onStartEnvelope = onStartEnvelope,
-                    onOpenScenarios = onOpenScenarios,
-                    onOpenVault = onOpenVault,
-                    onOpenTimeline = { onOpenTimeline(DemoData.liveEnvelope.id) }
+                    onOpenEnvelopes = onOpenEnvelopes
+                )
+                is HomeUiState.Proposed -> ProposedContent(
+                    envelope = current.envelope,
+                    buddyLabel = current.buddyLabel,
+                    onOpenEnvelope = { onOpenEnvelope(current.envelope.id) }
                 )
                 is HomeUiState.Live -> LiveContent(
                     envelope = current.envelope,
-                    onCheckIn = { demoNote("Checked in") },
-                    onExtend = { demoNote("Extended by 30 minutes") },
-                    onClose = { demoNote("Envelope closed safely") },
-                    onOpenTimeline = { onOpenTimeline(current.envelope.id) }
+                    minutesLeft = current.minutesLeft,
+                    fractionLeft = current.fractionLeft,
+                    checkInCurrent = current.checkInCurrent,
+                    checkInTotal = current.checkInTotal,
+                    buddyLabel = current.buddyLabel,
+                    onOpenEnvelope = { onOpenEnvelope(current.envelope.id) }
                 )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-            SosHoldButton(onFired = { showSosDemoDialog = true })
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                InfoCard(
+                    icon = Icons.Filled.Lock,
+                    title = "Evidence vault",
+                    subtitle = "$vaultCount items",
+                    onClick = onOpenVault,
+                    modifier = Modifier.weight(1f)
+                )
+                InfoCard(
+                    icon = Icons.Filled.History,
+                    title = "Envelopes",
+                    subtitle = "$envelopeCount saved",
+                    onClick = onOpenEnvelopes,
+                    modifier = Modifier.weight(1f)
+                )
+            }
             Spacer(modifier = Modifier.height(16.dp))
-            DemoPreviewSwitcher(
-                isLive = state is HomeUiState.Live,
-                onPreviewEmpty = { viewModel.previewEmpty() },
-                onPreviewLive = { viewModel.previewLive() },
-                onOpenSimulation = onOpenSimulation,
-                onOpenPrivacy = onOpenPrivacy
-            )
-            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center
             ) {
+                TextButton(onClick = onOpenPrivacy) {
+                    Text("Privacy centre", color = TextMuted, fontSize = 14.sp)
+                }
                 TextButton(onClick = onSignOut) {
                     Text("Sign out", color = TextMuted, fontSize = 14.sp)
                 }
             }
         }
-
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
-    }
-
-    if (showSosDemoDialog) {
-        AlertDialog(
-            onDismissRequest = { showSosDemoDialog = false },
-            title = { Text("SOS fired (demo)") },
-            text = {
-                Text(
-                    "The hold control works, but this Phase 1 build sent " +
-                        "nothing to anyone. The full SOS flow — cancel window, " +
-                        "category, buddy notification and the 999 dialler — " +
-                        "lands in Phase 4."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showSosDemoDialog = false }) { Text("OK") }
-            }
-        )
     }
 }
 
 @Composable
-private fun Header(isLive: Boolean) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = buildAnnotatedString {
-                append("Bar")
-                withStyle(SpanStyle(color = Gold)) { append("Sentinel") }
-            },
-            fontSize = 20.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = TextPrimary
-        )
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = Gold
-        ) {
-            Text(
-                text = if (isLive) "● DEMO · LIVE PREVIEW" else "DEMO",
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.4.sp,
-                color = Navy900
-            )
-        }
-    }
+private fun Header() {
+    Text(
+        text = buildAnnotatedString {
+            append("Bar")
+            withStyle(SpanStyle(color = Gold)) { append("Sentinel") }
+        },
+        fontSize = 20.sp,
+        fontWeight = FontWeight.ExtraBold,
+        color = TextPrimary
+    )
 }
 
 @Composable
 private fun NoEnvelopeContent(
+    draftCount: Int,
     onStartEnvelope: () -> Unit,
-    onOpenScenarios: () -> Unit,
-    onOpenVault: () -> Unit,
-    onOpenTimeline: () -> Unit
+    onOpenEnvelopes: () -> Unit
 ) {
     Spacer(modifier = Modifier.height(16.dp))
     Text("Good evening", color = TextMuted, fontSize = 14.sp)
@@ -246,50 +214,79 @@ private fun NoEnvelopeContent(
     }
     Spacer(modifier = Modifier.height(14.dp))
     GoldButton(text = "Start an envelope →", onClick = onStartEnvelope)
-    Spacer(modifier = Modifier.height(10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MiniCard(
-            title = "Templates",
-            subtitle = "Client meeting · Site visit",
-            onClick = onStartEnvelope,
-            modifier = Modifier.weight(1f)
+    if (draftCount > 0) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            TextButton(onClick = onOpenEnvelopes) {
+                Text(
+                    if (draftCount == 1) "1 draft plan saved" else "$draftCount draft plans saved",
+                    color = TextMuted,
+                    fontSize = 14.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProposedContent(
+    envelope: EnvelopeEntity,
+    buddyLabel: String,
+    onOpenEnvelope: () -> Unit
+) {
+    Spacer(modifier = Modifier.height(16.dp))
+    GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            "Proposed",
+            color = TextPrimary,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.ExtraBold
         )
-        MiniCard(
-            title = "Scenario tester",
-            subtitle = "33 cases · all passing",
-            onClick = onOpenScenarios,
-            modifier = Modifier.weight(1f)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            "${prettyType(envelope.type)} · ${envelope.areaLabel}",
+            color = TextSecondary,
+            fontSize = 13.sp
+        )
+        Text(
+            formatSchedule(envelope.startEpochMillis, envelope.expectedEndEpochMillis),
+            color = TextSecondary,
+            fontSize = 13.sp
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            "Buddy: $buddyLabel",
+            color = TextMuted,
+            fontSize = 13.sp
+        )
+        Text(
+            "No acceptance recorded yet.",
+            color = TextMuted,
+            fontSize = 13.sp
         )
     }
-    Spacer(modifier = Modifier.height(10.dp))
-    InfoCard(
-        icon = Icons.Filled.Lock,
-        title = "Evidence vault",
-        subtitle = "${DemoData.VAULT_ITEM_COUNT} items · hash chain valid",
-        onClick = onOpenVault
-    )
-    Spacer(modifier = Modifier.height(10.dp))
-    InfoCard(
-        icon = Icons.Filled.History,
-        title = "Last envelope",
-        subtitle = DemoData.LAST_ENVELOPE_LABEL,
-        onClick = onOpenTimeline
-    )
+    Spacer(modifier = Modifier.height(14.dp))
+    GoldButton(text = "Open envelope →", onClick = onOpenEnvelope)
 }
 
 @Composable
 private fun LiveContent(
-    envelope: DemoEnvelope,
-    onCheckIn: () -> Unit,
-    onExtend: () -> Unit,
-    onClose: () -> Unit,
-    onOpenTimeline: () -> Unit
+    envelope: EnvelopeEntity,
+    minutesLeft: Int,
+    fractionLeft: Float,
+    checkInCurrent: Int,
+    checkInTotal: Int,
+    buddyLabel: String,
+    onOpenEnvelope: () -> Unit
 ) {
     Spacer(modifier = Modifier.height(16.dp))
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         CountdownRing(
-            minutesLeft = envelope.minutesLeft,
-            fractionLeft = envelope.fractionLeft
+            minutesLeft = minutesLeft,
+            fractionLeft = fractionLeft
         )
         Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -301,82 +298,30 @@ private fun LiveContent(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "${envelope.type} · ${envelope.area}",
+                "${prettyType(envelope.type)} · ${envelope.areaLabel}",
                 color = TextSecondary,
                 fontSize = 12.5.sp
             )
             Text(
-                "Check-in ${envelope.checkInCurrent} of ${envelope.checkInTotal} · ${envelope.intervalMinutes} min",
+                "Check-in $checkInCurrent of $checkInTotal · every ${envelope.intervalMinutes} min",
                 color = TextSecondary,
                 fontSize = 12.5.sp
             )
             Spacer(modifier = Modifier.height(10.dp))
             CheckInDots(
-                total = envelope.checkInTotal,
-                current = envelope.checkInCurrent
+                total = checkInTotal,
+                current = checkInCurrent
             )
-        }
-    }
-    Spacer(modifier = Modifier.height(12.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(modifier = Modifier.weight(1.35f)) {
-            GoldButton(text = "Check in", onClick = onCheckIn)
-        }
-        GhostButton(text = "Extend", onClick = onExtend, modifier = Modifier.weight(1f))
-        GhostButton(text = "Close", onClick = onClose, modifier = Modifier.weight(1f))
-    }
-    Spacer(modifier = Modifier.height(10.dp))
-    GlassCard(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .background(
-                    Brush.linearGradient(listOf(InfoBlue, AvatarViolet)),
-                    CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                envelope.buddyInitial,
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-        }
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                "${envelope.buddyName} is watching",
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                buildAnnotatedString {
-                    append("Accepted plan v${envelope.acceptedVersion} · ${envelope.acceptedAt} · ")
-                    withStyle(SpanStyle(color = Success, fontWeight = FontWeight.Bold)) {
-                        append("Sees status only — no map")
-                    }
-                },
+                "Buddy: $buddyLabel",
                 color = TextMuted,
                 fontSize = 12.5.sp
             )
         }
     }
-    Spacer(modifier = Modifier.height(10.dp))
-    InfoCard(
-        icon = Icons.Filled.LocationOn,
-        title = "Location escrow",
-        subtitle = "Planned — location is not collected in this build.",
-        onClick = null
-    )
-    Spacer(modifier = Modifier.height(10.dp))
-    InfoCard(
-        icon = Icons.Filled.Shield,
-        title = "Timeline · ${envelope.timelineEvents} events",
-        subtitle = "Hash chain valid · last verified just now",
-        onClick = onOpenTimeline
-    )
+    Spacer(modifier = Modifier.height(14.dp))
+    GoldButton(text = "Open envelope →", onClick = onOpenEnvelope)
 }
 
 @Composable
@@ -398,30 +343,14 @@ private fun CheckInDots(total: Int, current: Int) {
 }
 
 @Composable
-private fun MiniCard(
+private fun InfoCard(
+    icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    GlassColumnCard(modifier = modifier) {
-        TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(subtitle, color = TextMuted, fontSize = 11.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun InfoCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: (() -> Unit)?
-) {
-    GlassCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+    GlassCard(modifier = modifier, onClick = onClick) {
         Box(
             modifier = Modifier
                 .size(44.dp)
@@ -435,67 +364,23 @@ private fun InfoCard(
             Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text(subtitle, color = TextMuted, fontSize = 12.5.sp)
         }
-        if (onClick != null) {
-            Icon(
-                Icons.Filled.ChevronRight,
-                contentDescription = null,
-                tint = TextFaint
-            )
-        }
-    }
-}
-
-@Composable
-private fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    TextButton(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(50)
-    ) {
-        Text(text, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun DemoPreviewSwitcher(
-    isLive: Boolean,
-    onPreviewEmpty: () -> Unit,
-    onPreviewLive: () -> Unit,
-    onOpenSimulation: () -> Unit,
-    onOpenPrivacy: () -> Unit
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            "DEMO PREVIEW — SWITCH HOME STATE",
-            color = TextFaint,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 1.4.sp
+        Icon(
+            Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = TextFaint
         )
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onPreviewEmpty) {
-                Text(
-                    "No envelope",
-                    color = if (!isLive) Gold else TextMuted,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            TextButton(onClick = onPreviewLive) {
-                Text(
-                    "Envelope live",
-                    color = if (isLive) Gold else TextMuted,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onOpenSimulation) {
-                Text("Simulated buddy", color = TextMuted, fontSize = 12.sp)
-            }
-            TextButton(onClick = onOpenPrivacy) {
-                Text("Privacy centre", color = TextMuted, fontSize = 12.sp)
-            }
-        }
     }
+}
+
+/** "CLIENT_MEETING" -> "Client meeting". */
+private fun prettyType(raw: String): String {
+    val words = raw.lowercase(Locale.getDefault()).split('_')
+    return words.joinToString(" ") { word ->
+        word.replaceFirstChar { it.uppercaseChar() }
+    }
+}
+
+private fun formatSchedule(startEpochMillis: Long, endEpochMillis: Long): String {
+    val format = SimpleDateFormat("d MMM, h:mm a", Locale.getDefault())
+    return "${format.format(Date(startEpochMillis))} – ${format.format(Date(endEpochMillis))}"
 }

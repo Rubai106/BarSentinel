@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.data.draft.CompileDraftStore
+import com.barsentinel.data.draft.RevisionStore
 import com.barsentinel.domain.compiler.Company
 import com.barsentinel.domain.compiler.Connectivity
 import com.barsentinel.domain.compiler.Counterparty
@@ -70,7 +71,7 @@ fun CompileFlowScreen(onExit: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
     val viewModel: CompileViewModel = viewModel(
-        factory = CompileViewModelFactory(CompileDraftStore(context), app.container)
+        factory = CompileViewModelFactory(CompileDraftStore(context), app.container, RevisionStore(context))
     )
     val state by viewModel.state.collectAsState()
     var templateNotice by remember { mutableStateOf<String?>(null) }

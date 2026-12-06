@@ -8,6 +8,10 @@
          are safety records that stay on this phone. Nothing in the app is
          backed up to a cloud account. -->
 
+    <!-- Camera arrives with the evidence vault (Feature 3): photos are
+         captured in context, requested only when the user taps "Take photo". -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
     <application
         android:name=".BarSentinelApp"
         android:allowBackup="false"
@@ -25,6 +29,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Evidence vault (Feature 3): lets the camera hand a photo to the
+             app as a content Uri for a file in internal storage. The files
+             stay private to the app; the provider only grants temporary
+             read access to the camera for the single capture. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.barsentinel.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

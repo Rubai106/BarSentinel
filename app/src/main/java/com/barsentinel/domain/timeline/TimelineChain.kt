@@ -19,6 +19,10 @@ object TimelineChain {
     const val LIVE = "LIVE"
     const val CHECKED_IN = "CHECKED_IN"
     const val CLOSED = "CLOSED"
+    /** End time extended by 30 minutes on a live envelope. */
+    const val EXTENDED = "EXTENDED"
+    /** A revised plan saved as a new envelope version, re-acceptance pending. */
+    const val REVISED = "REVISED"
 
     /**
      * Canonical payload for a DRAFT_CREATED event. Fixed key order, no

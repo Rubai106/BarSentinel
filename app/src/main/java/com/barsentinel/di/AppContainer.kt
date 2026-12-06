@@ -18,7 +18,7 @@ class AppContainer(context: Context) {
         context.applicationContext,
         BarSentinelDatabase::class.java,
         BarSentinelDatabase.NAME
-    ).build()
+    ).addMigrations(BarSentinelDatabase.MIGRATION_1_2).build()
 
     val envelopeDao get() = database.envelopeDao()
     val compilerDao get() = database.compilerDao()
@@ -27,6 +27,9 @@ class AppContainer(context: Context) {
     val contactDao get() = database.contactDao()
     val evidenceDao get() = database.evidenceDao()
     val outboxDao get() = database.outboxDao()
+    val checkInDao get() = database.checkInDao()
+    val acceptanceDao get() = database.acceptanceDao()
+    val incidentDao get() = database.incidentDao()
 
     /**
      * Chain-head anchor: the (sequence, hash) of the last timeline event
@@ -36,10 +39,11 @@ class AppContainer(context: Context) {
     val chainHeadAnchor = ChainHeadAnchor(context)
 
     /**
-     * Firebase phone auth (spec §14). Constructing it touches nothing
-     * Firebase-related: if google-services.json is missing from the build,
-     * the repository reports not-configured and every call fails with a
-     * plain message instead of crashing.
+     * Firebase email + password auth (spec §14). Constructing it touches
+     * nothing Firebase-related: if google-services.json is missing from
+     * the build, the repository reports not-configured and every call
+     * fails with a plain message instead of crashing. The password is
+     * stored by Firebase only — the app never sees or stores it.
      */
     val authRepository: AuthRepository = FirebaseAuthRepository(context)
 }
