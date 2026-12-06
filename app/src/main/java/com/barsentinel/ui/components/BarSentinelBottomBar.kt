@@ -1,4 +1,7 @@
 package com.barsentinel.ui.components
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
+import androidx.annotation.StringRes
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -28,13 +31,13 @@ import com.barsentinel.ui.theme.GlassSurfaceStrong
 import com.barsentinel.ui.theme.Gold
 import com.barsentinel.ui.theme.TextMuted
 
-private data class BottomItem(val route: String, val label: String, val icon: ImageVector)
+private data class BottomItem(val route: String, @StringRes val labelRes: Int, val icon: ImageVector)
 
 private val ITEMS = listOf(
-    BottomItem(Routes.HOME, "Home", Icons.Filled.Home),
-    BottomItem(Routes.ENVELOPES, "Envelopes", Icons.Filled.Email),
-    BottomItem(Routes.VAULT, "Vault", Icons.Filled.Lock),
-    BottomItem(Routes.MORE, "More", Icons.Filled.MoreHoriz)
+    BottomItem(Routes.HOME, R.string.nav_home, Icons.Filled.Home),
+    BottomItem(Routes.ENVELOPES, R.string.nav_envelopes, Icons.Filled.Email),
+    BottomItem(Routes.VAULT, R.string.nav_vault, Icons.Filled.Lock),
+    BottomItem(Routes.MORE, R.string.nav_more, Icons.Filled.MoreHoriz)
 )
 
 /**
@@ -65,8 +68,8 @@ fun BarSentinelBottomBar(
                 NavigationBarItem(
                     selected = selected,
                     onClick = { onNavigate(item.route) },
-                    icon = { Icon(item.icon, contentDescription = item.label) },
-                    label = { Text(item.label, fontSize = 10.5.sp) },
+                    icon = { Icon(item.icon, contentDescription = stringResource(item.labelRes)) },
+                    label = { Text(stringResource(item.labelRes), fontSize = 10.5.sp) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = Gold,
                         selectedTextColor = Gold,

@@ -1,4 +1,8 @@
 package com.barsentinel.ui.incidents
+import com.barsentinel.ui.evidenceTypeLabel
+import com.barsentinel.ui.engagementLabel
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -81,15 +85,25 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Incident type keys (stored as-is) with their display labels. */
 private val incidentTypes = listOf(
-    "Intimidation", "Threat", "Unsafe venue", "Verbal abuse", "Physical incident", "Other"
+    "Intimidation" to R.string.incident_intimidation,
+    "Threat" to R.string.incident_threat,
+    "Unsafe venue" to R.string.incident_unsafe_venue,
+    "Verbal abuse" to R.string.incident_verbal_abuse,
+    "Physical incident" to R.string.incident_physical,
+    "Other" to R.string.incident_other
 )
 private val impactOptions = listOf(
-    "Felt unsafe", "Left early", "Missed the engagement", "Other"
+    "Felt unsafe" to R.string.impact_felt_unsafe,
+    "Left early" to R.string.impact_left_early,
+    "Missed the engagement" to R.string.impact_missed,
+    "Other" to R.string.impact_other
 )
 
 data class IncidentFormUiState(
-    val envelopeLabel: String = "",
+    val envelopeType: String = "",
+    val envelopeArea: String = "",
     val type: String = "",
     val typeOther: String = "",
     val timeText: String = "",
@@ -127,7 +141,7 @@ class IncidentFormViewModel(
             envelopeDao.getAllVersions(envelopeId).collect { versions ->
                 val latest = versions.firstOrNull() ?: return@collect
                 _state.update {
-                    it.copy(envelopeLabel = "${latest.type} · ${latest.areaLabel}")
+                    it.copy(envelopeType = latest.type, envelopeArea = latest.areaLabel)
                 }
             }
         }
@@ -270,7 +284,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
             .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+            Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }
         Column(
             modifier = Modifier
@@ -280,19 +294,22 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 .padding(bottom = 32.dp)
         ) {
             Text(
-                "Report an incident",
+                stringResource(R.string.incident_form_title),
                 color = TextPrimary,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold
             )
-            if (state.envelopeLabel.isNotEmpty()) {
+            if (state.envelopeType.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(state.envelopeLabel, color = TextSecondary, fontSize = 14.sp)
+                Text(
+                    "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}",
+                    color = TextSecondary,
+                    fontSize = 14.sp
+                )
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "One report per envelope — saving again replaces the earlier " +
-                    "report for this envelope.",
+                stringResource(R.string.incident_form_replace),
                 color = TextMuted,
                 fontSize = 13.sp
             )
@@ -309,12 +326,12 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
             } else {
 
             Spacer(modifier = Modifier.height(20.dp))
-            SectionTitle("Type")
+            SectionTitle(stringResource(R.string.incident_form_type))
             Spacer(modifier = Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                incidentTypes.forEach { option ->
+                incidentTypes.forEach { (option, optionRes) ->
                     ChoiceChip(
-                        label = option,
+                        label = stringResource(optionRes),
                         selected = state.type == option,
                         onClick = { viewModel.update { it.copy(type = option) } }
                     )
@@ -325,47 +342,47 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 IncidentTextField(
                     value = state.typeOther,
                     onValueChange = { value -> viewModel.update { it.copy(typeOther = value) } },
-                    label = "What kind of incident?",
-                    placeholder = "Describe it in your own words",
+                    label = stringResource(R.string.incident_form_type_other_label),
+                    placeholder = stringResource(R.string.incident_form_type_other_placeholder),
                     singleLine = true
                 )
             }
 
             Spacer(modifier = Modifier.height(20.dp))
-            SectionTitle("When")
+            SectionTitle(stringResource(R.string.incident_form_when))
             Spacer(modifier = Modifier.height(8.dp))
             IncidentTextField(
                 value = state.timeText,
                 onValueChange = { value -> viewModel.update { it.copy(timeText = value) } },
-                label = "When did it happen?",
-                placeholder = "e.g. Yesterday evening, around 9pm",
+                label = stringResource(R.string.incident_form_when_label),
+                placeholder = stringResource(R.string.incident_form_when_placeholder),
                 singleLine = true
             )
 
             Spacer(modifier = Modifier.height(20.dp))
-            SectionTitle("Where")
+            SectionTitle(stringResource(R.string.incident_form_where))
             Spacer(modifier = Modifier.height(8.dp))
             IncidentTextField(
                 value = state.location,
                 onValueChange = { value -> viewModel.update { it.copy(location = value) } },
-                label = "Broad location",
-                placeholder = "e.g. Bar area, Dhaka",
+                label = stringResource(R.string.incident_form_where_label),
+                placeholder = stringResource(R.string.incident_form_where_placeholder),
                 singleLine = true
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "Area only — never a precise address.",
+                stringResource(R.string.incident_form_area_only),
                 color = TextMuted,
                 fontSize = 13.sp
             )
 
             Spacer(modifier = Modifier.height(20.dp))
-            SectionTitle("Impact")
+            SectionTitle(stringResource(R.string.incident_form_impact))
             Spacer(modifier = Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                impactOptions.forEach { option ->
+                impactOptions.forEach { (option, optionRes) ->
                     ChoiceChip(
-                        label = option,
+                        label = stringResource(optionRes),
                         selected = state.impact == option,
                         onClick = { viewModel.update { it.copy(impact = option) } }
                     )
@@ -376,29 +393,29 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 IncidentTextField(
                     value = state.impactOther,
                     onValueChange = { value -> viewModel.update { it.copy(impactOther = value) } },
-                    label = "Impact",
-                    placeholder = "Describe it in your own words",
+                    label = stringResource(R.string.incident_form_impact_other_label),
+                    placeholder = stringResource(R.string.incident_form_type_other_placeholder),
                     singleLine = true
                 )
             }
 
             Spacer(modifier = Modifier.height(20.dp))
-            SectionTitle("What happened?")
+            SectionTitle(stringResource(R.string.incident_form_what_happened))
             Spacer(modifier = Modifier.height(8.dp))
             IncidentTextField(
                 value = state.description,
                 onValueChange = { value -> viewModel.update { it.copy(description = value) } },
-                label = "What happened?",
-                placeholder = "Write what happened, in your own words",
+                label = stringResource(R.string.incident_form_what_happened),
+                placeholder = stringResource(R.string.incident_form_what_happened_placeholder),
                 singleLine = false
             )
 
             Spacer(modifier = Modifier.height(20.dp))
-            SectionTitle("Supporting material")
+            SectionTitle(stringResource(R.string.incident_form_supporting))
             Spacer(modifier = Modifier.height(8.dp))
             if (state.evidenceItems.isEmpty()) {
                 Text(
-                    "No vault items for this envelope yet.",
+                    stringResource(R.string.incident_form_no_vault),
                     color = TextSecondary,
                     fontSize = 14.sp
                 )
@@ -418,7 +435,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        item.type,
+                                        evidenceTypeLabel(item.type),
                                         color = TextPrimary,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold
@@ -441,13 +458,13 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
             }
 
             Spacer(modifier = Modifier.height(20.dp))
-            SectionTitle("Follow-up")
+            SectionTitle(stringResource(R.string.incidents_follow_up))
             Spacer(modifier = Modifier.height(8.dp))
             IncidentTextField(
                 value = state.followUp,
                 onValueChange = { value -> viewModel.update { it.copy(followUp = value) } },
-                label = "Follow-up needs",
-                placeholder = "e.g. Talk it through with my buddy, keep a copy for later",
+                label = stringResource(R.string.incident_form_follow_up_label),
+                placeholder = stringResource(R.string.incident_form_follow_up_placeholder),
                 singleLine = false
             )
 
@@ -464,14 +481,14 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
 
             Spacer(modifier = Modifier.height(20.dp))
             GoldButton(
-                text = "Save report",
+                text = stringResource(R.string.incident_form_save),
                 onClick = { viewModel.save() },
                 enabled = !state.isSaving && !state.saved
             )
             if (state.saved) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    "Report saved on this phone",
+                    stringResource(R.string.incident_form_saved),
                     color = Success,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
@@ -479,7 +496,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "Recorded on this phone — not submitted anywhere.",
+                stringResource(R.string.incidents_recorded_local),
                 color = TextMuted,
                 fontSize = 13.sp
             )

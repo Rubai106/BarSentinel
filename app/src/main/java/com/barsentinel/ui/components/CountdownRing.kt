@@ -1,4 +1,6 @@
 package com.barsentinel.ui.components
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -64,7 +66,7 @@ fun CountdownRing(
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
-                text = "MIN LEFT",
+                text = stringResource(R.string.countdown_min_left),
                 color = TextMuted,
                 fontSize = 11.sp,
                 letterSpacing = 1.sp

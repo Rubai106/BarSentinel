@@ -1,4 +1,10 @@
 package com.barsentinel.ui.incidents
+import com.barsentinel.ui.statusLabel
+import com.barsentinel.ui.incidentCategoryLabel
+import com.barsentinel.ui.evidenceTypeLabel
+import com.barsentinel.ui.engagementLabel
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -64,8 +70,6 @@ import kotlinx.coroutines.launch
 
 data class IncidentsUiState(
     val records: List<IncidentRecordEntity> = emptyList(),
-    /** envelopeId -> "type · area" for the list rows. */
-    val envelopeLabels: Map<String, String> = emptyMap(),
     val envelopes: List<EnvelopeEntity> = emptyList(),
     val isLoading: Boolean = true
 )
@@ -89,14 +93,7 @@ class IncidentsViewModel(
         }
         viewModelScope.launch {
             envelopeDao.getLatestVersions().collect { envelopes ->
-                _state.update {
-                    it.copy(
-                        envelopes = envelopes,
-                        envelopeLabels = envelopes.associate { env ->
-                            env.id to "${env.type} · ${env.areaLabel}"
-                        }
-                    )
-                }
+                _state.update { it.copy(envelopes = envelopes) }
             }
         }
     }
@@ -116,7 +113,8 @@ class IncidentsViewModelFactory(
 
 data class IncidentDetailUiState(
     val record: IncidentRecordEntity? = null,
-    val envelopeLabel: String = "",
+    val envelopeType: String = "",
+    val envelopeArea: String = "",
     val evidenceItems: List<EvidenceItemEntity> = emptyList(),
     val isLoading: Boolean = true
 )
@@ -146,7 +144,7 @@ class IncidentDetailViewModel(
         viewModelScope.launch {
             envelopeDao.getAllVersions(envelopeId).collect { versions ->
                 val latest = versions.firstOrNull() ?: return@collect
-                _state.update { it.copy(envelopeLabel = "${latest.type} · ${latest.areaLabel}") }
+                _state.update { it.copy(envelopeType = latest.type, envelopeArea = latest.areaLabel) }
             }
         }
         viewModelScope.launch {
@@ -203,7 +201,7 @@ fun IncidentsScreen(
             .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+            Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }
         Column(
             modifier = Modifier
@@ -213,7 +211,7 @@ fun IncidentsScreen(
                 .padding(bottom = 32.dp)
         ) {
             Text(
-                "Incidents",
+                stringResource(R.string.incidents_title),
                 color = TextPrimary,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold
@@ -222,7 +220,7 @@ fun IncidentsScreen(
 
             if (showPicker) {
                 Text(
-                    "Choose an envelope",
+                    stringResource(R.string.incidents_choose),
                     color = TextPrimary,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
@@ -230,7 +228,7 @@ fun IncidentsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 if (state.envelopes.isEmpty()) {
                     Text(
-                        "No envelopes yet. Start an envelope first.",
+                        stringResource(R.string.incidents_no_envelopes),
                         color = TextSecondary,
                         fontSize = 14.sp
                     )
@@ -243,13 +241,13 @@ fun IncidentsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        envelope.type,
+                                        engagementLabel(envelope.type),
                                         color = TextPrimary,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        "${envelope.areaLabel} · ${envelope.status}",
+                                        "${envelope.areaLabel} · ${statusLabel(envelope.status)}",
                                         color = TextMuted,
                                         fontSize = 13.sp
                                     )
@@ -265,13 +263,13 @@ fun IncidentsScreen(
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 TextButton(onClick = { showPicker = false }) {
-                    Text("Cancel", color = TextMuted, fontSize = 14.sp)
+                    Text(stringResource(R.string.common_cancel), color = TextMuted, fontSize = 14.sp)
                 }
                 return@Column
             }
 
             GoldButton(
-                text = "New report",
+                text = stringResource(R.string.incidents_new_report),
                 onClick = {
                     showPicker = true
                     onNewReport()
@@ -290,26 +288,31 @@ fun IncidentsScreen(
                 }
             } else if (state.records.isEmpty()) {
                 Text(
-                    "No reports yet. If something happened, write your first report.",
+                    stringResource(R.string.incidents_none),
                     color = TextSecondary,
                     fontSize = 14.sp
                 )
             } else {
                 Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                     state.records.forEach { record ->
+                        val recordEnvelope = state.envelopes.firstOrNull { it.id == record.envelopeId }
                         GlassCard(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { onOpenIncident(record.envelopeId) }
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    record.category,
+                                    incidentCategoryLabel(record.category),
                                     color = TextPrimary,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    state.envelopeLabels[record.envelopeId] ?: record.envelopeId,
+                                    if (recordEnvelope != null) {
+                                        "${engagementLabel(recordEnvelope.type)} · ${recordEnvelope.areaLabel}"
+                                    } else {
+                                        record.envelopeId
+                                    },
                                     color = TextMuted,
                                     fontSize = 13.sp
                                 )
@@ -351,7 +354,7 @@ fun IncidentDetailScreen(
             .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+            Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }
         Column(
             modifier = Modifier
@@ -372,18 +375,22 @@ fun IncidentDetailScreen(
                 return@Column
             }
             if (record == null) {
-                Text("No report for this envelope yet.", color = TextSecondary, fontSize = 14.sp)
+                Text(stringResource(R.string.incidents_no_report), color = TextSecondary, fontSize = 14.sp)
                 return@Column
             }
             Text(
-                record.category,
+                incidentCategoryLabel(record.category),
                 color = TextPrimary,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold
             )
-            if (state.envelopeLabel.isNotEmpty()) {
+            if (state.envelopeType.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(state.envelopeLabel, color = TextSecondary, fontSize = 14.sp)
+                Text(
+                    "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}",
+                    color = TextSecondary,
+                    fontSize = 14.sp
+                )
             }
             Spacer(modifier = Modifier.height(16.dp))
             GlassColumnCard {
@@ -391,15 +398,15 @@ fun IncidentDetailScreen(
             }
             if (!record.outcome.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(16.dp))
-                Text("Follow-up", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.incidents_follow_up), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(record.outcome, color = TextSecondary, fontSize = 14.sp)
             }
             Spacer(modifier = Modifier.height(16.dp))
-            Text("Attached evidence", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.incidents_attached), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             if (attachedIds.isEmpty()) {
-                Text("None attached.", color = TextSecondary, fontSize = 14.sp)
+                Text(stringResource(R.string.incidents_none_attached), color = TextSecondary, fontSize = 14.sp)
             } else {
                 Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                     attachedItems.forEach { item ->
@@ -409,7 +416,7 @@ fun IncidentDetailScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    item.type,
+                                    evidenceTypeLabel(item.type),
                                     color = TextPrimary,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold
@@ -442,7 +449,7 @@ fun IncidentDetailScreen(
             }
             Spacer(modifier = Modifier.height(20.dp))
             Text(
-                "Recorded on this phone — not submitted anywhere.",
+                stringResource(R.string.incidents_recorded_local),
                 color = TextMuted,
                 fontSize = 13.sp
             )

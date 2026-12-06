@@ -1,0 +1,590 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BarSentinel</string>
+
+    <!-- Common -->
+    <string name="common_back">পেছনে</string>
+    <string name="common_cancel">বাতিল</string>
+    <string name="common_loading">লোড হচ্ছে…</string>
+    <string name="common_saving">সংরক্ষণ হচ্ছে…</string>
+    <string name="common_dismiss">বন্ধ করুন</string>
+    <string name="common_minutes">%1$d মিনিট</string>
+    <string name="common_seconds">%1$d সেকেন্ড</string>
+    <string name="common_hours">%1$d ঘণ্টা</string>
+    <string name="common_hours_minutes">%1$d ঘণ্টা %2$d মিনিট</string>
+    <string name="common_version">v%1$d</string>
+    <string name="common_event_number">#%1$d</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">হোম</string>
+    <string name="nav_envelopes">খাম</string>
+    <string name="nav_vault">ভল্ট</string>
+    <string name="nav_more">আরও</string>
+
+    <!-- Countdown ring -->
+    <string name="countdown_min_left">মিনিট বাকি</string>
+
+    <!-- Auth -->
+    <string name="auth_intro">আপনার ইমেইল ও পাসওয়ার্ড দিয়ে সাইন ইন করুন। BarSentinel আইনজীবীদের জন্য — আপনার অ্যাকাউন্ট দিয়েই আপনার খামগুলো জানে সেগুলো কার।</string>
+    <string name="auth_firebase_not_setup_title">এই বিল্ডে Firebase এখনো সেট করা হয়নি।</string>
+    <string name="auth_firebase_not_setup_body">আপনার Firebase প্রজেক্ট থেকে google-services.json ফাইলটি app ফোল্ডারে যোগ করে আবার বিল্ড করুন। তার আগে রেজিস্ট্রেশন ও লগইন কাজ করবে না।</string>
+    <string name="auth_name_label">আপনার নাম</string>
+    <string name="auth_name_placeholder">যেমন: রহিম উদ্দিন</string>
+    <string name="auth_email_label">ইমেইল</string>
+    <string name="auth_email_placeholder">you@example.com</string>
+    <string name="auth_password_label">পাসওয়ার্ড</string>
+    <string name="auth_password_placeholder">কমপক্ষে ৮ অক্ষর</string>
+    <string name="auth_confirm_password_label">পাসওয়ার্ড নিশ্চিত করুন</string>
+    <string name="auth_confirm_password_placeholder">আবার লিখুন</string>
+    <string name="auth_creating_account">অ্যাকাউন্ট তৈরি হচ্ছে…</string>
+    <string name="auth_signing_in">সাইন ইন হচ্ছে…</string>
+    <string name="auth_create_account">অ্যাকাউন্ট তৈরি করুন</string>
+    <string name="auth_sign_in">সাইন ইন</string>
+    <string name="auth_forgot_password">পাসওয়ার্ড ভুলে গেছেন?</string>
+    <string name="auth_firebase_note">সাইন-ইন Firebase (Google) দিয়ে হয়: আপনার ইমেইল ও পাসওয়ার্ড যাচাইয়ের জন্য Google-এ পাঠানো হয়, সঙ্গে সাইন-ইনের জন্য Firebase যে সংযোগ ও ডিভাইসের তথ্য সংগ্রহ করে (IP ঠিকানা, ইউজার-এজেন্ট, অ্যাপ আইডি, এবং ব্যবহার হলে Play Integrity বা reCAPTCHA যাচাই)। Firebase আপনার পাসওয়ার্ড হ্যাশ হিসেবে সংরক্ষণ করে — অ্যাপটি তা কখনো দেখে না বা সংরক্ষণ করে না। BarSentinel তা আর কারো সঙ্গে শেয়ার করে না।</string>
+    <string name="auth_sign_out_note">সাইন আউট হোম স্ক্রিনের নিচে আছে।</string>
+    <string name="auth_register">রেজিস্টার</string>
+    <string name="auth_login">লগ ইন</string>
+    <string name="auth_error_name">আপনার নাম লিখুন (কমপক্ষে ২টি অক্ষর)।</string>
+    <string name="auth_error_email">ইমেইলটি ঠিক মনে হচ্ছে না। দেখে আবার চেষ্টা করুন।</string>
+    <string name="auth_error_password_mismatch">পাসওয়ার্ড দুটি মিলছে না। আবার লিখুন।</string>
+    <string name="auth_error_email_first">আগে আপনার ইমেইল লিখুন।</string>
+    <string name="auth_notice_reset_sent">%1$s ঠিকানায় রিসেট ইমেইল পাঠানো হয়েছে। লিংকের জন্য আপনার ইনবক্স দেখুন।</string>
+    <string name="auth_error_password_empty">আপনার পাসওয়ার্ড লিখুন।</string>
+    <string name="auth_error_password_short">আপনার পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।</string>
+
+    <!-- Home -->
+    <string name="home_vault_title">প্রমাণ ভল্ট</string>
+    <string name="home_vault_items">%1$dটি আইটেম</string>
+    <string name="home_envelopes_title">খাম</string>
+    <string name="home_envelopes_saved">%1$dটি সংরক্ষিত</string>
+    <string name="home_privacy">গোপনীয়তা কেন্দ্র</string>
+    <string name="home_sign_out">সাইন আউট</string>
+    <string name="home_greeting">শুভ সন্ধ্যা</string>
+    <string name="home_advocate">আইনজীবী</string>
+    <string name="home_no_live">কোনো লাইভ খাম নেই</string>
+    <string name="home_no_live_hint">পরের কাজের আগে একটি শুরু করুন।</string>
+    <string name="home_start_envelope">খাম শুরু করুন →</string>
+    <string name="home_draft_one">১টি খসড়া পরিকল্পনা সংরক্ষিত</string>
+    <string name="home_drafts_many">%1$dটি খসড়া পরিকল্পনা সংরক্ষিত</string>
+    <string name="home_proposed">প্রস্তাবিত</string>
+    <string name="home_buddy">বাডি: %1$s</string>
+    <string name="home_no_buddy">এখনো কোনো বাডি দেওয়া হয়নি</string>
+    <string name="home_no_acceptance">এখনো কোনো গ্রহণযোগ্যতা রেকর্ড হয়নি।</string>
+    <string name="home_open_envelope">খাম খুলুন →</string>
+    <string name="home_envelope_live">খাম লাইভ</string>
+    <string name="home_checkin_progress">চেক-ইন %1$d / %2$d · প্রতি %3$d মিনিটে</string>
+
+    <!-- Engagement types -->
+    <string name="engagement_court_hearing">আদালতের শুনানি</string>
+    <string name="engagement_client_meeting">ক্লায়েন্ট মিটিং</string>
+    <string name="engagement_home_visit">বাসায় ভিজিট</string>
+    <string name="engagement_chamber_meeting">চেম্বার মিটিং</string>
+    <string name="engagement_site_visit">স্থান পরিদর্শন</string>
+    <string name="engagement_other">অন্য কিছু</string>
+
+    <!-- Venue familiarity -->
+    <string name="venue_own_chamber">আমার নিজের চেম্বার</string>
+    <string name="venue_known">ভালো করে চেনা জায়গা</string>
+    <string name="venue_first_visit">এখানে প্রথমবার</string>
+    <string name="venue_other_premises">অন্য কারো জায়গা</string>
+
+    <!-- Company / counterparty / travel / connectivity -->
+    <string name="company_alone">একা</string>
+    <string name="company_with_colleague">সহকর্মীর সঙ্গে</string>
+    <string name="company_with_client">শুধু ক্লায়েন্টের সঙ্গে</string>
+    <string name="company_group">দলের সঙ্গে</string>
+    <string name="counterparty_known">চেনা কেউ</string>
+    <string name="counterparty_referred">কেউ পরিচয় করিয়ে দিয়েছে</string>
+    <string name="counterparty_first_contact">প্রথম যোগাযোগ</string>
+    <string name="counterparty_difficult">আগে ঝামেলা হয়েছে</string>
+    <string name="travel_own">নিজের গাড়ি</string>
+    <string name="travel_ride">রাইড-হেইলিং</string>
+    <string name="travel_public">গণপরিবহন</string>
+    <string name="travel_on_foot">হেঁটে</string>
+    <string name="travel_arranged">অন্য পক্ষের ব্যবস্থা করা</string>
+    <string name="connectivity_good">ভালো সিগন্যাল</string>
+    <string name="connectivity_poor">দুর্বল সিগন্যাল</string>
+    <string name="connectivity_unknown">নিশ্চিত নই</string>
+
+    <!-- Status labels -->
+    <string name="status_live">লাইভ</string>
+    <string name="status_proposed">প্রস্তাবিত</string>
+    <string name="status_escalating">এসকেলেট হচ্ছে</string>
+    <string name="status_expired">মেয়াদ শেষ</string>
+    <string name="status_closed_safe">নিরাপদে বন্ধ</string>
+    <string name="status_closed_sos">বন্ধ · SOS</string>
+    <string name="status_draft">খসড়া</string>
+
+    <!-- Risk tiers -->
+    <string name="tier_standard">স্ট্যান্ডার্ড</string>
+    <string name="tier_elevated">এলিভেটেড</string>
+    <string name="tier_high">হাই</string>
+    <string name="tier_standard_desc">এ ধরনের কাজের জন্য সাধারণ সতর্কতা।</string>
+    <string name="tier_elevated_desc">কিছু উত্তরে পরিকল্পনা সাধারণ স্তরের উপরে উঠেছে।</string>
+    <string name="tier_high_desc">উত্তরগুলো সবচেয়ে শক্ত পরিকল্পনা চায়: বাডির গ্রহণযোগ্যতা আবশ্যক এবং এস্ক্রো চালু।</string>
+
+    <!-- Compile wizard -->
+    <string name="compile_new_envelope">নতুন খাম</string>
+    <string name="compile_your_precautions">আপনার সতর্কতা</string>
+    <string name="compile_clear_answers">উত্তর মুছে ফেলুন</string>
+    <string name="compile_step">ধাপ %1$d / ৫</string>
+    <string name="compile_draft_loaded">আপনার সংরক্ষিত খসড়া লোড হয়েছে। যেকোনো উত্তর বদলান, অথবা মুছে নতুন করে শুরু করুন।</string>
+    <string name="compile_template_applied">টেমপ্লেট প্রয়োগ হয়েছে: %1$s। যেকোনো উত্তর ঠিক করে নিন।</string>
+    <string name="compile_see_precautions">সতর্কতা দেখুন</string>
+    <string name="compile_continue">চালিয়ে যান</string>
+    <string name="compile_draft_autosaved">খসড়া স্বয়ংক্রিয়ভাবে সংরক্ষিত হয়। উত্তর দেওয়ার সময় কিছুই পাঠানো বা শেয়ার করা হয় না।</string>
+    <string name="compile_type_title">এটি কী ধরনের কাজ?</string>
+    <string name="compile_type_help">মানানসই হলে টেমপ্লেট দিয়ে শুরু করুন — পরে প্রতিটি উত্তর বদলাতে পারবেন।</string>
+    <string name="compile_start_template">টেমপ্লেট দিয়ে শুরু করুন</string>
+    <string name="compile_use">ব্যবহার করুন</string>
+    <string name="compile_from_scratch">অথবা শুরু থেকে উত্তর দিন</string>
+    <string name="compile_venue_title">জায়গাটি কতটা চেনেন?</string>
+    <string name="compile_venue_help">প্রথমবার যাওয়া এবং অন্যের জায়গা পরিকল্পনা বদলে দেয়।</string>
+    <string name="compile_time_title">কখন শেষ হবে, আর কতক্ষণ লাগবে?</string>
+    <string name="compile_time_help">শেষের সময় অনুযায়ী চেক-ইন সাজানো হয়। অন্ধকারের পর শেষ হলে চেক-ইনের ব্যবধান কমে।</string>
+    <string name="compile_finish_time">শেষের সময়</string>
+    <string name="compile_before_dark">অন্ধকারের আগে শেষ হবে</string>
+    <string name="compile_after_dark">অন্ধকারের পরে শেষ হবে</string>
+    <string name="compile_duration">কতক্ষণ লাগবে?</string>
+    <string name="compile_people_title">সঙ্গে কে থাকবে, আর অন্য পক্ষে কে?</string>
+    <string name="compile_people_help">একা থাকলে পরিকল্পনা বদলে যায়। দ্বিতীয় প্রশ্নটি ঐচ্ছিক — “বলতে চাই না” একটি বৈধ উত্তর।</string>
+    <string name="compile_with_whom">সঙ্গে কে থাকবে?</string>
+    <string name="compile_other_side">অন্য পক্ষে কে?</string>
+    <string name="compile_prefer_not_say">বলতে চাই না</string>
+    <string name="compile_plan_without_answer">এই উত্তর ছাড়াই পরিকল্পনা তৈরি হবে।</string>
+    <string name="compile_travel_title">কীভাবে যাচ্ছেন, আর সেখানে সিগন্যাল কেমন?</string>
+    <string name="compile_travel_help">অন্য পক্ষের ব্যবস্থা করা যাতায়াত এবং দুর্বল সিগন্যাল — দুটোই পরিকল্পনা বদলে দেয়।</string>
+    <string name="compile_travel">যাতায়াত</string>
+    <string name="compile_signal">জায়গায় ফোনের সিগন্যাল</string>
+
+    <!-- Compile templates -->
+    <string name="template_home_visit_desc">প্রথম ভিজিট, একা, অন্ধকারের পরে শেষ</string>
+    <string name="template_client_meeting_desc">প্রথম ভিজিট, ক্লায়েন্টের সঙ্গে, পরিচয়ের মাধ্যমে</string>
+    <string name="template_hearing_desc">আদালতের শুনানি, চেনা জায়গা, লম্বা দিন</string>
+
+    <!-- Precautions review -->
+    <string name="precautions_dismiss_already">ইতিমধ্যে সামলানো হয়েছে</string>
+    <string name="precautions_dismiss_not_relevant">এখানে প্রযোজ্য নয়</string>
+    <string name="precautions_dismiss_differently">আমি অন্যভাবে সামলাবো</string>
+    <string name="precautions_no_plan">এখনো কোনো পরিকল্পনা তৈরি হয়নি। আগে প্রশ্নগুলোর উত্তর দিন — পরিকল্পনা এখানে দেখা যাবে।</string>
+    <string name="precautions_back_to_questions">প্রশ্নে ফিরে যান</string>
+    <string name="precautions_none">এই পরিকল্পনার জন্য কোনো সতর্কতা নেই।</string>
+    <string name="precautions_none_hint">আপনার উত্তরে কোনো নিয়ম চালু হয়নি। সাধারণ চেক-ইন সময়সূচি প্রযোজ্য থাকবে।</string>
+    <string name="precautions_required">আবশ্যক</string>
+    <string name="precautions_required_note">এগুলো ছাড়া খাম লাইভ করা যাবে না।</string>
+    <string name="precautions_recommended">সুপারিশকৃত</string>
+    <string name="precautions_recommended_note">জোরালোভাবে সুপারিশ করা হচ্ছে। কারণ দিয়ে একটি বাদ দিতে পারেন — বাদ দেওয়াটা রেকর্ড থাকে।</string>
+    <string name="precautions_consider">বিবেচনা করুন</string>
+    <string name="precautions_consider_note">এ ধরনের কাজের জন্য ভেবে দেখার মতো।</string>
+    <string name="precautions_ruleset">নিয়ম সেট %1$s। প্রতিটি সতর্কতায় কারণ ও নিয়মের আইডি দেওয়া থাকে, যাতে পরিকল্পনা যাচাই করা যায়।</string>
+    <string name="precautions_revised_saved">সংশোধিত পরিকল্পনা সংস্করণ %1$d হিসেবে সংরক্ষিত হয়েছে।</string>
+    <string name="precautions_reacceptance_pending">পুনরায় গ্রহণযোগ্যতা অপেক্ষমাণ — বাডিকে সংশোধিত পরিকল্পনা গ্রহণ করতে হবে। বাডিকে কিছু জানানো হয় না; শুধু অপেক্ষমাণ হিসেবে রেকর্ড থাকে।</string>
+    <string name="precautions_draft_saved">পরিকল্পনা খসড়া হিসেবে সংরক্ষিত হয়েছে।</string>
+    <string name="precautions_draft_saved_hint">এটি শুধু এই ডিভাইসে সংরক্ষিত। বাডির কাছে প্রস্তাব করতে খামগুলোতে খুঁজুন।</string>
+    <string name="precautions_back_home">হোমে ফিরে যান</string>
+    <string name="precautions_save_plan">পরিকল্পনা সংরক্ষণ করুন</string>
+    <string name="precautions_save_failed">সংরক্ষণ ব্যর্থ হয়েছে। কিছুই সংরক্ষিত হয়নি — আবার চেষ্টা করুন।</string>
+    <string name="precautions_change_answers">আমার উত্তর বদলান</string>
+    <string name="precautions_risk_tier">ঝুঁকির স্তর: %1$s</string>
+    <string name="precautions_checkin_every">প্রতি %1$d মিনিটে চেক-ইন। এই স্তর আপনার সতর্কতাগুলোর সারাংশ — এটি কোনো পূর্বাভাস নয়, এবং এটি কখনো কিছুকে নিরাপদ বলে না।</string>
+    <string name="precautions_because">কারণ: %1$s</string>
+    <string name="precautions_dismissed">বাদ দেওয়া হয়েছে: %1$s</string>
+    <string name="precautions_undo_dismissal">বাদ দেওয়া বাতিল করুন</string>
+    <string name="precautions_why_dismiss">এটি কেন বাদ দিচ্ছেন?</string>
+    <string name="precautions_keep_it">রাখুন</string>
+    <string name="precautions_dismiss_with_reason">কারণ দিয়ে বাদ দিন</string>
+    <string name="precautions_what_would_change">এই পরিকল্পনা কী বদলাবে?</string>
+    <string name="precautions_what_would_change_hint">সবচেয়ে সাধারণ দুটি পরিবর্তন চেষ্টা করে দেখুন। এটি শুধু একটি প্রিভিউ — আপনার উত্তর যেমন আছে তেমনই থাকবে।</string>
+    <string name="precautions_preview_alone">একা যাওয়া</string>
+    <string name="precautions_preview_no_change">কোনো সতর্কতা বদলাবে না, তবে স্তর বা চেক-ইনের ব্যবধান বদলাতে পারে: স্তর %1$s, প্রতি %2$d মিনিটে।</string>
+    <string name="precautions_would_add">যোগ হবে:</string>
+    <string name="precautions_would_add_item">+ %1$s — %2$s</string>
+    <string name="precautions_would_remove">আর প্রযোজ্য হবে না:</string>
+    <string name="precautions_would_remove_item">− %1$s</string>
+    <string name="precautions_tier_would_be">স্তর হবে %1$s, চেক-ইন প্রতি %2$d মিনিটে।</string>
+    <string name="precautions_matches">আপনার বর্তমান উত্তরের সঙ্গে মিলে যাচ্ছে।</string>
+
+    <!-- Envelopes list -->
+    <string name="envelopes_title">খাম</string>
+    <string name="envelopes_subtitle">আপনার সংরক্ষিত প্রতিটি পরিকল্পনা, শুধু সর্বশেষ সংস্করণ।</string>
+    <string name="envelopes_none">এখনো কোনো খাম নেই</string>
+    <string name="envelopes_start">খাম শুরু করুন</string>
+    <string name="envelopes_row_times">%1$s – %2$s · প্রতি %3$d মিনিটে চেক-ইন</string>
+
+    <!-- Envelope detail -->
+    <string name="envelope_detail_not_found">এই খামটি পাওয়া যায়নি।</string>
+    <string name="envelope_detail_deleted">এটি হয়তো মুছে ফেলা হয়েছে।</string>
+    <string name="envelope_detail_go_live_title">গ্রহণযোগ্যতা ছাড়াই লাইভ করবেন?</string>
+    <string name="envelope_detail_go_live_body">এই সংস্করণের জন্য বাডির কোনো গ্রহণযোগ্যতা রেকর্ড নেই — এভাবেই লাইভ করা হচ্ছে।</string>
+    <string name="envelope_detail_go_live_anyway">তবুও লাইভ করুন</string>
+    <string name="envelope_detail_starts">শুরু</string>
+    <string name="envelope_detail_expected_end">প্রত্যাশিত শেষ</string>
+    <string name="envelope_detail_checkin_every">চেক-ইন প্রতি</string>
+    <string name="envelope_detail_grace">গ্রেস</string>
+    <string name="envelope_detail_tier">স্তর</string>
+    <string name="envelope_detail_buddy">বাডি</string>
+    <string name="envelope_detail_checkins_done">চেক-ইন সম্পন্ন</string>
+    <string name="envelope_detail_next_checkin">পরের চেক-ইন</string>
+    <string name="envelope_detail_timeline">টাইমলাইন</string>
+    <string name="envelope_detail_view_timeline">পুরো টাইমলাইন দেখুন →</string>
+    <string name="envelope_detail_propose">বাডির কাছে প্রস্তাব করুন</string>
+    <string name="envelope_detail_mark_live">লাইভ হিসেবে চিহ্নিত করুন</string>
+    <string name="envelope_detail_close">বন্ধ করুন</string>
+    <string name="envelope_detail_waiting">%1$s-এর গ্রহণের অপেক্ষায়</string>
+    <string name="envelope_detail_waiting_hint">তারা পরিকল্পনাটি দেখে গ্রহণ বা প্রত্যাখ্যান করতে পারবেন।</string>
+    <string name="envelope_detail_resend">অনুরোধ আবার পাঠান</string>
+    <string name="envelope_detail_declined">বাডি প্রত্যাখ্যান করেছে</string>
+    <string name="envelope_detail_declined_hint">অনুরোধটি অন্য কাউকে পাঠাতে পারেন।</string>
+    <string name="envelope_detail_send_again">আবার পাঠান</string>
+    <string name="envelope_detail_accepted">বাডি গ্রহণ করেছে — %1$s এই খামটি দেখছে।</string>
+    <string name="envelope_detail_send_to_buddy">বাডির কাছে পাঠান</string>
+    <string name="envelope_detail_check_in">এখনই চেক-ইন করুন</string>
+    <string name="envelope_detail_extend">৩০ মিনিট বাড়ান</string>
+    <string name="envelope_detail_sos">SOS — আমার সাহায্য দরকার</string>
+    <string name="envelope_detail_report_change">পরিবর্তন জানান</string>
+    <string name="envelope_detail_report_incident">ঘটনা জানান</string>
+    <string name="envelope_detail_no_contacts">এখনো কোনো বিশ্বস্ত যোগাযোগ নেই। প্রথমে Contacts-এ বাডি যোগ করুন।</string>
+    <string name="envelope_detail_your_buddy">আপনার বাডি</string>
+    <string name="envelope_detail_error_sign_in">বাডি অনুরোধ পাঠাতে আবার সাইন ইন করুন।</string>
+    <string name="envelope_detail_request_sent">%1$s-এর কাছে অনুরোধ পাঠানো হয়েছে</string>
+    <string name="envelope_detail_plan_proposed">পরিকল্পনা প্রস্তাব করা হয়েছে</string>
+    <string name="envelope_detail_live">খাম লাইভ হয়েছে</string>
+    <string name="envelope_detail_checked_in">চেক-ইন হয়েছে</string>
+    <string name="envelope_detail_extended">৩০ মিনিট বাড়ানো হয়েছে</string>
+    <string name="envelope_detail_closed">খাম বন্ধ হয়েছে</string>
+    <string name="envelope_detail_save_failed">সংরক্ষণ হয়নি। কিছুই বদলায়নি — আবার চেষ্টা করুন।</string>
+
+    <!-- Buddy incoming -->
+    <string name="buddy_incoming_sign_in">এই অনুরোধের উত্তর দিতে আবার সাইন ইন করুন।</string>
+    <string name="buddy_incoming_watching">আপনি এখন এই খামটি দেখছেন</string>
+    <string name="buddy_incoming_declined">প্রত্যাখ্যান করা হয়েছে</string>
+    <string name="buddy_incoming_title">বাডি অনুরোধ</string>
+    <string name="buddy_incoming_subtitle">যারা তাদের পরিকল্পনা দেখার জন্য আপনাকে বলেছে।</string>
+    <string name="buddy_incoming_save_phone">আগে Settings-এ আপনার ফোন নম্বর সংরক্ষণ করুন</string>
+    <string name="buddy_incoming_save_phone_hint">বাডি অনুরোধ আপনার প্রোফাইলের ফোন নম্বর দিয়ে আপনাকে খুঁজে পায়।</string>
+    <string name="buddy_incoming_open_settings">Settings খুলুন</string>
+    <string name="buddy_incoming_none">এখন কোনো বাডি অনুরোধ নেই।</string>
+    <string name="buddy_incoming_privacy">সব ঠিক থাকলে আপনি শুধু স্ট্যাটাস দেখবেন — কোনো ম্যাপ নয়। চেক-ইন মিস হলে আপনি অ্যালার্ট ও SMS পাবেন।</string>
+    <string name="buddy_incoming_working">কাজ চলছে…</string>
+    <string name="buddy_incoming_accept">গ্রহণ করুন</string>
+    <string name="buddy_incoming_decline">প্রত্যাখ্যান করুন</string>
+    <string name="buddy_incoming_watching_link">যে খামগুলো আমি দেখছি</string>
+
+    <!-- Buddy watching -->
+    <string name="buddy_watching_sign_in">যে খামগুলো দেখেন সেগুলো দেখতে আবার সাইন ইন করুন।</string>
+    <string name="buddy_watching_title">দেখছি</string>
+    <string name="buddy_watching_subtitle">যে খামগুলো দেখতে আপনি রাজি হয়েছেন।</string>
+    <string name="buddy_watching_notify">চেক-ইন মিস হলে অ্যালার্ট পেতে নোটিফিকেশন চালু করুন।</string>
+    <string name="buddy_watching_allow_notify">নোটিফিকেশন চালু করুন</string>
+    <string name="buddy_watching_none">আপনি এখনো কোনো খাম দেখছেন না।</string>
+    <string name="buddy_watching_none_hint">একটি বাডি অনুরোধ গ্রহণ করুন, এটি এখানে দেখা যাবে।</string>
+    <string name="buddy_watching_last_checkin">শেষ চেক-ইন</string>
+    <string name="buddy_watching_next_due">পরের চেক-ইন</string>
+    <string name="buddy_watching_not_yet">এখনো হয়নি</string>
+    <string name="buddy_watching_sos">SOS — %1$s-এর সাহায্য দরকার।</string>
+    <string name="buddy_watching_missed">চেক-ইন মিস হয়েছে — পরের চেক-ইন নির্ধারিত সময় পেরিয়ে গেছে।</string>
+    <string name="buddy_watching_no_map">ম্যাপ নেই — সব ঠিক থাকলে অবস্থান লুকানো থাকে</string>
+    <string name="buddy_watching_last_location">শেষ জানা অবস্থান: %1$s, %2$s</string>
+    <string name="buddy_watching_open_maps">ম্যাপে খুলুন</string>
+    <string name="buddy_watching_location_unavailable">শেষ জানা অবস্থান পাওয়া যায়নি</string>
+    <string name="buddy_watching_call">আইনজীবীকে কল করুন</string>
+    <string name="buddy_watching_message">আইনজীবীকে মেসেজ করুন</string>
+    <string name="buddy_watching_no_number">আইনজীবীর কোনো নম্বর সংরক্ষিত নেই</string>
+    <string name="buddy_watching_status_sos">SOS</string>
+    <string name="buddy_watching_status_missed">চেক-ইন মিস হয়েছে</string>
+    <string name="buddy_watching_status_waiting">অপেক্ষমাণ</string>
+    <string name="buddy_watching_maps_error">কোনো ম্যাপ অ্যাপ সেই অবস্থান খুলতে পারেনি।</string>
+
+    <!-- SOS -->
+    <string name="sos_category_unsafe">অনিরাপদ</string>
+    <string name="sos_category_medical">চিকিৎসা</string>
+    <string name="sos_category_other">অন্যান্য</string>
+    <string name="sos_auth_failed">প্রমাণীকরণ হয়নি। SOS পাঠানো হয়নি।</string>
+    <string name="sos_cancelled">SOS বাতিল হয়েছে। কিছুই পাঠানো হয়নি।</string>
+    <string name="sos_no_permission">অনুমতি ছাড়া SOS টেক্সট পাঠাতে পারবে না। এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
+    <string name="sos_send_failed_reason">SOS পাঠানো যায়নি (%1$s)। এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
+    <string name="sos_no_contacts">টেক্সট করার মতো কোনো যোগাযোগ নেই — এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
+    <string name="sos_buddy">বাডি: %1$s</string>
+    <string name="sos_start_envelope">একটি খাম শুরু করুন</string>
+    <string name="sos_alert_sent_one">১ জন যোগাযোগের কাছে অ্যালার্ট পাঠানো হয়েছে।</string>
+    <string name="sos_alert_sent_many">%1$d জন যোগাযোগের কাছে অ্যালার্ট পাঠানো হয়েছে।</string>
+    <string name="sos_alert_failed">টেক্সট পাঠানো যায়নি — ৯৯৯-এ কল করুন।</string>
+    <string name="sos_alert_partial">%2$d জনের মধ্যে %1$d জনের কাছে অ্যালার্ট পাঠানো হয়েছে — %3$dটি যায়নি। এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
+    <string name="sos_record_failed">টেক্সট পাঠানো হয়েছে, কিন্তু রেকর্ড সংরক্ষণ করা যায়নি। আপনার বাডিকে সরাসরি জানান।</string>
+    <string name="sos_confirm_title">নিশ্চিত করুন এটি আপনি</string>
+    <string name="sos_confirm_subtitle">SOS আপনার বাডি ও বিশ্বস্ত যোগাযোগদের টেক্সট পাঠায়।</string>
+    <string name="sos_title">SOS</string>
+    <string name="sos_intro">টেক্সট করে আপনার বাডি ও বিশ্বস্ত যোগাযোগদের সতর্ক করতে চেপে ধরুন। SMS পৌঁছানোর নিশ্চয়তা নেই।</string>
+    <string name="sos_no_live">কোনো লাইভ খাম নেই। আগে একটি শুরু করুন।</string>
+    <string name="sos_no_live_hint">SOS শুধু খাম লাইভ থাকলেই কাজ করে, যাতে আপনার বাডি জানে কী দেখতে হবে।</string>
+    <string name="sos_live_envelope">লাইভ খাম: %1$s · %2$s</string>
+    <string name="sos_lock_title">আগে স্ক্রিন লক সেট করুন</string>
+    <string name="sos_lock_body">SOS-এর জন্য স্ক্রিন লক (PIN, প্যাটার্ন বা ফিঙ্গারপ্রিন্ট) দরকার, যাতে শুধু আপনিই এটি চালু করতে পারেন। না থাকলে SOS প্রস্তুত হবে না।</string>
+    <string name="sos_open_security">নিরাপত্তা সেটিংস খুলুন</string>
+    <string name="sos_auth_unavailable_title">ডিভাইস প্রমাণীকরণ উপলব্ধ নয়</string>
+    <string name="sos_auth_unavailable_body">পাঠানোর আগে SOS-এর ডিভাইস প্রমাণীকরণ দরকার, এবং এই ফোন তা দিতে পারে না। তবুও নিচে ৯৯৯-এ কল করতে পারেন।</string>
+    <string name="sos_sms_title">অনুমতি ছাড়া SOS টেক্সট পাঠাতে পারবে না</string>
+    <string name="sos_sms_body_off">টেক্সটের অনুমতি বন্ধ, তাই SOS আপনার বাডিকে টেক্সট পাঠাতে পারবে না। তবুও নিচে ৯৯৯-এ কল করতে পারেন।</string>
+    <string name="sos_sms_body_first">SOS এই ফোন থেকে আপনার বাডি ও বিশ্বস্ত যোগাযোগদের একটি করে টেক্সট পাঠায়। অবস্থান শুধু SOS চালু হলেই পড়া হয়, ব্যাকগ্রাউন্ডে কখনো নয়।</string>
+    <string name="sos_allow_permissions">টেক্সট ও অবস্থানের অনুমতি দিন</string>
+    <string name="sos_sending_in">%1$d সেকেন্ডে পাঠানো হবে</string>
+    <string name="sos_sending_hint">আপনার বাডি ও বিশ্বস্ত যোগাযোগদের টেক্সট পাঠানো হবে। এখনই বাতিল করলে কিছুই পাঠানো হবে না।</string>
+    <string name="sos_cancel_button">SOS বাতিল করুন — পাঠাবেন না</string>
+    <string name="sos_confirming">নিশ্চিত করা হচ্ছে এটি আপনি…</string>
+    <string name="sos_sms_not_guaranteed">SMS পৌঁছানোর নিশ্চয়তা নেই। এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
+    <string name="sos_what_help">কী ধরনের সাহায্য দরকার?</string>
+    <string name="sos_keep_holding">চেপে ধরে থাকুন… %1$d%%</string>
+    <string name="sos_hold_to_arm">SOS প্রস্তুত করতে ৩ সেকেন্ড চেপে ধরুন</string>
+    <string name="sos_call_999">৯৯৯-এ কল করুন</string>
+    <string name="sos_dialler_note">৯৯৯ ডায়ালার খোলে — এটি নিজে থেকে কল করে না।</string>
+    <string name="sos_no_response_promised">জরুরি সেবার কোনো প্রতিক্রিয়ার প্রতিশ্রুতি দেওয়া হয় না। SOS আপনার বাডি ও বিশ্বস্ত যোগাযোগদের সতর্ক করে; প্রতিক্রিয়া তাদের, অ্যাপের নয়।</string>
+
+    <!-- Settings -->
+    <string name="settings_title">সেটিংস</string>
+    <string name="settings_subtitle">আপনার ভাষা, চেক-ইন, যোগাযোগ ও ডেটা।</string>
+    <string name="settings_language">ভাষা</string>
+    <string name="settings_language_hint">সঙ্গে সঙ্গে প্রযোজ্য হয়।</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_language_bn">বাংলা</string>
+    <string name="settings_interval">চেক-ইন ডিফল্ট</string>
+    <string name="settings_interval_hint">নতুন পরিকল্পনা এই চেক-ইন ব্যবধান দিয়ে শুরু হয়। নিরাপত্তা নিয়ম শুধু কমাতে পারে, বাড়াতে পারে না।</string>
+    <string name="settings_sos_window">SOS বাতিলের সময়</string>
+    <string name="settings_sos_window_hint">SOS শুরু করার পর বাতিল করতে কতক্ষণ সময় পাবেন।</string>
+    <string name="settings_phone">আমার ফোন নম্বর</string>
+    <string name="settings_phone_hint">বাডি অনুরোধ এই নম্বরের সঙ্গে মেলানো হয়। ফাঁকা রাখলে কোনো বাডি অনুরোধ এই ফোনে পৌঁছাবে না।</string>
+    <string name="settings_phone_label">ফোন নম্বর</string>
+    <string name="settings_phone_placeholder">01XXXXXXXXX</string>
+    <string name="settings_save_phone">ফোন নম্বর সংরক্ষণ করুন</string>
+    <string name="settings_contacts">বিশ্বস্ত যোগাযোগ</string>
+    <string name="settings_contacts_hint">এরা সেই মানুষ যাদের বাডি হিসেবে বেছে নিতে পারেন, এবং যারা আপনার SOS মেসেজ পাবে।</string>
+    <string name="settings_no_contacts">এখনো কোনো বিশ্বস্ত যোগাযোগ নেই। নিচে একজন যোগ করুন — যাকে আপনি ভরসা করেন।</string>
+    <string name="settings_edit_contact">%1$s সম্পাদনা করুন</string>
+    <string name="settings_remove_contact">%1$s সরান</string>
+    <string name="settings_name_label">নাম</string>
+    <string name="settings_name_placeholder">পুরো নাম</string>
+    <string name="settings_who_label">ইনি কে? (ঐচ্ছিক)</string>
+    <string name="settings_who_placeholder">বন্ধু, সহকর্মী, পরিবার</string>
+    <string name="settings_save_changes">পরিবর্তন সংরক্ষণ করুন</string>
+    <string name="settings_adding">যোগ করা হচ্ছে…</string>
+    <string name="settings_add_contact">যোগাযোগ যোগ করুন</string>
+    <string name="settings_cancel_edit">সম্পাদনা বাতিল করুন</string>
+    <string name="settings_export">আমার ডেটা এক্সপোর্ট করুন</string>
+    <string name="settings_export_hint">এই ফোনের সবকিছু — পরিকল্পনা, টাইমলাইন, রিপোর্ট ও ভল্টের তালিকা — একটি ফাইলে ডাউনলোড করে। ছবি শুধু নাম ও হ্যাশ দিয়ে তালিকায় থাকে; ছবিগুলো অন্তর্ভুক্ত হয় না। আপনি শেয়ার না করা পর্যন্ত কিছুই কোথাও পাঠানো হয় না।</string>
+    <string name="settings_preparing">প্রস্তুত হচ্ছে…</string>
+    <string name="settings_prepare_export">এক্সপোর্ট প্রস্তুত করুন</string>
+    <string name="settings_export_ready_line">প্রস্তুত: %1$s (%2$s)</string>
+    <string name="settings_share_export">এক্সপোর্ট শেয়ার করুন</string>
+    <string name="settings_delete">আমার ডেটা মুছে ফেলুন</string>
+    <string name="settings_delete_hint">এটি এই ফোনের প্রতিটি পরিকল্পনা, টাইমলাইন, ভল্ট আইটেম ও রিপোর্ট এবং আপনার BarSentinel অ্যাকাউন্ট মুছে ফেলবে। এটি আর ফেরানো যাবে না।</string>
+    <string name="settings_account_still_there">অ্যাকাউন্টটি এখনো আছে, তবে এই ফোনের সবকিছু এখনো মুছে ফেলতে পারেন।</string>
+    <string name="settings_deleting">মোছা হচ্ছে…</string>
+    <string name="settings_delete_local_only">শুধু এই ফোনের ডেটা মুছে ফেলুন</string>
+    <string name="settings_sign_out">সাইন আউট</string>
+    <string name="settings_remove_title">%1$s-কে সরাবেন?</string>
+    <string name="settings_remove_body">এই যোগাযোগ আর বাডি হিসেবে থাকবে না বা আপনার SOS মেসেজ পাবে না।</string>
+    <string name="settings_remove">সরান</string>
+    <string name="settings_keep">রাখুন</string>
+    <string name="settings_delete_title">আমার সব ডেটা মুছে ফেলবেন?</string>
+    <string name="settings_delete_everything">সব মুছে ফেলুন</string>
+    <string name="settings_keep_data">আমার ডেটা রাখুন</string>
+    <string name="settings_lang_bn">ভাষা বাংলায় সেট হয়েছে। সঙ্গে সঙ্গে প্রযোজ্য হবে।</string>
+    <string name="settings_lang_en">ভাষা ইংরেজিতে সেট হয়েছে। সঙ্গে সঙ্গে প্রযোজ্য হবে।</string>
+    <string name="settings_interval_saved">চেক-ইন ডিফল্ট সংরক্ষিত হয়েছে। নতুন পরিকল্পনা %1$d মিনিটের ব্যবধান দিয়ে শুরু হবে।</string>
+    <string name="settings_sos_saved">SOS সময় সংরক্ষিত হয়েছে। SOS বাতিল করতে %1$d সেকেন্ড সময় পাবেন।</string>
+    <string name="settings_phone_cleared">ফোন নম্বর মোছা হয়েছে। এখন কোনো বাডি অনুরোধ এই ফোনে পৌঁছাবে না।</string>
+    <string name="settings_phone_saved">ফোন নম্বর সংরক্ষিত হয়েছে।</string>
+    <string name="settings_phone_lookup_failed">এই ফোনে সংরক্ষিত হয়েছে, কিন্তু বাডি লুকআপ আপডেট করা যায়নি (%1$s)। সংযোগ দেখে আবার সংরক্ষণ করুন।</string>
+    <string name="settings_contact_added">যোগাযোগ যোগ করা হয়েছে।</string>
+    <string name="settings_contact_add_failed">যোগাযোগ যোগ করা যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="settings_contact_updated">যোগাযোগ আপডেট হয়েছে।</string>
+    <string name="settings_contact_update_failed">যোগাযোগ আপডেট করা যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="settings_contact_removed">যোগাযোগ সরানো হয়েছে।</string>
+    <string name="settings_contact_remove_failed">যোগাযোগ সরানো যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="settings_export_ready">এক্সপোর্ট প্রস্তুত — %1$s। যেখানে পাঠাতে চান সেখানে পাঠাতে Share চাপুন।</string>
+    <string name="settings_export_failed">এক্সপোর্ট ব্যর্থ হয়েছে। আবার চেষ্টা করুন।</string>
+    <string name="settings_delete_failed">আপনার অ্যাকাউন্ট মোছা যায়নি। এই ফোনে আপনার ডেটা এখনো আছে। নিচে শুধু এই ফোনের ডেটা মুছে ফেলতে পারেন।</string>
+    <string name="settings_delete_local_failed">এই ফোনের ডেটা মোছা যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="settings_file_size_bytes">%1$d বাইট</string>
+    <string name="settings_file_size_kb">%1$d KB</string>
+    <string name="settings_file_size_mb">%1$d MB</string>
+
+    <!-- Vault -->
+    <string name="vault_subtitle">শুধু এই ফোনে সংরক্ষিত। ক্যাপচারের পর ফাইল বদলেছে কি না, হ্যাশ তা দেখায়।</string>
+    <string name="vault_take_photo">ছবি তুলুন</string>
+    <string name="vault_choose_gallery">গ্যালারি থেকে বেছে নিন</string>
+    <string name="vault_add_note">নোট যোগ করুন</string>
+    <string name="vault_save_note">নোট সংরক্ষণ করুন</string>
+    <string name="vault_saved_items">সংরক্ষিত আইটেম · %1$d</string>
+    <string name="vault_empty">এখানে আপনার প্রথম প্রমাণ রাখতে ছবি তুলুন বা নোট যোগ করুন।</string>
+    <string name="vault_photo">ছবি</string>
+    <string name="vault_note">নোট</string>
+    <string name="vault_item_title">%1$s · %2$s</string>
+    <string name="vault_hash_short">SHA-256 %1$s</string>
+    <string name="vault_unfiled">এখনো কোনো খামের সঙ্গে যুক্ত নয়</string>
+    <string name="vault_envelope_short">খাম %1$s…</string>
+    <string name="vault_photo_not_saved">ছবি সংরক্ষিত হয়নি। আবার তুলুন।</string>
+    <string name="vault_gallery_read_failed">ছবিটি পড়া যায়নি। অন্য একটি চেষ্টা করুন।</string>
+    <string name="vault_write_note">আগে নোটটি লিখুন।</string>
+    <string name="vault_photo_saved">ছবি ভল্টে সংরক্ষিত হয়েছে।</string>
+    <string name="vault_note_saved">নোট ভল্টে সংরক্ষিত হয়েছে।</string>
+    <string name="vault_photo_not_taken">ছবি তোলা হয়নি। আবার চেষ্টা করুন।</string>
+    <string name="vault_camera_off">ক্যামেরার অনুমতি বন্ধ আছে। ছবি তুলতে Settings-এ গিয়ে চালু করুন।</string>
+
+    <!-- Evidence detail -->
+    <string name="vault_evidence_title">প্রমাণ</string>
+    <string name="vault_item_not_found">আইটেম পাওয়া যায়নি। ফিরে গিয়ে আবার চেষ্টা করুন।</string>
+    <string name="vault_type">ধরন</string>
+    <string name="vault_captured">ধারণের সময়</string>
+    <string name="vault_envelope">খাম</string>
+    <string name="vault_access_log">অ্যাক্সেস লগ</string>
+    <string name="vault_no_access">কোনো অ্যাক্সেস রেকর্ড করা হয়নি।</string>
+
+    <!-- Incidents -->
+    <string name="incidents_title">ঘটনা</string>
+    <string name="incidents_choose">একটি খাম বেছে নিন</string>
+    <string name="incidents_no_envelopes">এখনো কোনো খাম নেই। আগে একটি খাম শুরু করুন।</string>
+    <string name="incidents_new_report">নতুন রিপোর্ট</string>
+    <string name="incidents_none">এখনো কোনো রিপোর্ট নেই। কিছু ঘটে থাকলে আপনার প্রথম রিপোর্ট লিখুন।</string>
+    <string name="incidents_no_report">এই খামের জন্য এখনো কোনো রিপোর্ট নেই।</string>
+    <string name="incidents_follow_up">ফলো-আপ</string>
+    <string name="incidents_attached">সংযুক্ত প্রমাণ</string>
+    <string name="incidents_none_attached">কিছু সংযুক্ত নেই।</string>
+    <string name="incidents_recorded_local">এই ফোনে রেকর্ড করা হয়েছে — কোথাও জমা দেওয়া হয়নি।</string>
+    <string name="incident_intimidation">ভয় দেখানো</string>
+    <string name="incident_threat">হুমকি</string>
+    <string name="incident_unsafe_venue">অনিরাপদ স্থান</string>
+    <string name="incident_verbal_abuse">মৌখিক নির্যাতন</string>
+    <string name="incident_physical">শারীরিক ঘটনা</string>
+    <string name="incident_other">অন্যান্য</string>
+    <string name="impact_felt_unsafe">অনিরাপদ লেগেছে</string>
+    <string name="impact_left_early">আগেই চলে এসেছি</string>
+    <string name="impact_missed">কাজটি মিস হয়েছে</string>
+    <string name="impact_other">অন্যান্য</string>
+
+    <!-- Incident form -->
+    <string name="incident_form_title">ঘটনা জানান</string>
+    <string name="incident_form_replace">প্রতি খামে একটি রিপোর্ট — আবার সংরক্ষণ করলে এই খামের আগের রিপোর্ট বদলে যাবে।</string>
+    <string name="incident_form_type">ধরন</string>
+    <string name="incident_form_type_other_label">কী ধরনের ঘটনা?</string>
+    <string name="incident_form_type_other_placeholder">আপনার নিজের ভাষায় বর্ণনা করুন</string>
+    <string name="incident_form_when">কখন</string>
+    <string name="incident_form_when_label">কখন ঘটেছিল?</string>
+    <string name="incident_form_when_placeholder">যেমন: গতকাল সন্ধ্যায়, রাত ৯টার দিকে</string>
+    <string name="incident_form_where">কোথায়</string>
+    <string name="incident_form_where_label">সাধারণ অবস্থান</string>
+    <string name="incident_form_where_placeholder">যেমন: বার এলাকা, ঢাকা</string>
+    <string name="incident_form_area_only">শুধু এলাকা — কখনো সঠিক ঠিকানা নয়।</string>
+    <string name="incident_form_impact">প্রভাব</string>
+    <string name="incident_form_impact_other_label">প্রভাব</string>
+    <string name="incident_form_what_happened">কী ঘটেছিল?</string>
+    <string name="incident_form_what_happened_placeholder">নিজের ভাষায় কী ঘটেছিল লিখুন</string>
+    <string name="incident_form_supporting">সহায়ক উপকরণ</string>
+    <string name="incident_form_no_vault">এই খামের জন্য এখনো কোনো ভল্ট আইটেম নেই।</string>
+    <string name="incident_form_follow_up_label">ফলো-আপের প্রয়োজন</string>
+    <string name="incident_form_follow_up_placeholder">যেমন: বাডির সঙ্গে কথা বলে নেওয়া, পরে রাখার জন্য একটি কপি রাখা</string>
+    <string name="incident_form_save">রিপোর্ট সংরক্ষণ করুন</string>
+    <string name="incident_form_saved">রিপোর্ট এই ফোনে সংরক্ষিত হয়েছে</string>
+
+    <!-- Invalidation diff -->
+    <string name="invalidation_title">কী বদলেছে?</string>
+    <string name="invalidation_version">সংস্করণ %1$d</string>
+    <string name="invalidation_loading">সংরক্ষিত পরিকল্পনা লোড হচ্ছে…</string>
+    <string name="invalidation_load_failed">এই পরিকল্পনা লোড করা যায়নি। পেছনে গিয়ে আবার চেষ্টা করুন।</string>
+    <string name="invalidation_go_back">পেছনে যান</string>
+    <string name="invalidation_edit_hint">প্রভাব দেখতে একটি উত্তর সম্পাদনা করুন। এখনো কিছুই সংরক্ষিত হয়নি।</string>
+    <string name="invalidation_engagement">কাজ</string>
+    <string name="invalidation_venue">স্থান</string>
+    <string name="invalidation_impact">প্রভাব</string>
+    <string name="invalidation_nothing_changed">এখনো কিছুই বদলায়নি — প্রভাব দেখতে একটি ক্ষেত্র সম্পাদনা করুন।</string>
+    <string name="invalidation_changed">বদলেছে: %1$s</string>
+    <string name="invalidation_tier">ঝুঁকির স্তর: %1$s → %2$s</string>
+    <string name="invalidation_interval">চেক-ইনের ব্যবধান: %1$d মিনিট → %2$d মিনিট</string>
+    <string name="invalidation_unchanged_one">%1$dটি সতর্কতা অপরিবর্তিত।</string>
+    <string name="invalidation_unchanged_many">%1$dটি সতর্কতা অপরিবর্তিত।</string>
+    <string name="invalidation_no_longer">আর প্রযোজ্য নয়</string>
+    <string name="invalidation_newly_required">নতুন করে প্রয়োজন</string>
+    <string name="invalidation_revise">পরিকল্পনা সংশোধন করুন</string>
+    <string name="invalidation_revise_hint">সংশোধন করলে একটি নতুন সংস্করণ সংরক্ষিত হয়।</string>
+    <string name="field_engagement_type">কাজের ধরন</string>
+    <string name="field_venue">স্থান</string>
+    <string name="field_time">সময়</string>
+    <string name="field_duration">সময়কাল</string>
+    <string name="field_company">সঙ্গ</string>
+    <string name="field_counterparty">অন্য পক্ষ</string>
+    <string name="field_travel">যাতায়াত</string>
+    <string name="field_connectivity">সিগন্যাল</string>
+    <string name="field_buddy">বাডি</string>
+
+    <!-- More -->
+    <string name="more_title">আরও</string>
+    <string name="more_envelopes_sub">প্রস্তাবিত, লাইভ ও বন্ধ</string>
+    <string name="more_vault_sub">ছবি ও নোট, ক্যাপচারের সময় হ্যাশ করা</string>
+    <string name="more_incidents">ঘটনার রিপোর্ট</string>
+    <string name="more_incidents_sub">এই ফোনেই থাকে, কখনো পাঠানো হয় না</string>
+    <string name="more_scenarios">সিনারিও পরীক্ষক</string>
+    <string name="more_scenarios_sub">৩৩টি কম্পাইলার কেস</string>
+    <string name="more_privacy_sub">অ্যাপ আপনার ডেটা দিয়ে কী করে</string>
+    <string name="more_buddy">বাডি</string>
+    <string name="more_buddy_sub">দেখার অনুরোধ, এবং যে খামগুলো দেখেন</string>
+    <string name="more_settings_sub">ভাষা, চেক-ইন, SOS, যোগাযোগ, আমার ডেটা</string>
+
+    <!-- Privacy centre -->
+    <string name="privacy_intro">BarSentinel এমনভাবে তৈরি যাতে আপনি দেখতে পারেন এটি কী করে। এই স্ক্রিনে আজ আপনার তথ্য দিয়ে অ্যাপ কী করে তা বলা আছে। যেখানে “planned” লেখা, তা এই বিল্ডে এখনো নেই।</string>
+    <string name="privacy_who">কে কী দেখে</string>
+    <string name="privacy_who_1">আপনার পরিকল্পনা, খসড়া ও টাইমলাইন এই ফোনেই থাকে — সার্ভারে কোনো কপি নেই, বাডিও এখনো দেখতে পায় না, আর কেউ দেখতে পারে না।</string>
+    <string name="privacy_who_2">একটি জিনিস ফোন ছেড়ে যায়: সাইন-ইন। আপনার ইমেইল ও পাসওয়ার্ড Firebase (Google)-এ পাঠানো হয় যাচাই করতে এবং অপব্যবহার রোধ করতে — সঙ্গে সাইন-ইনের জন্য Firebase যে সংযোগ ও ডিভাইসের তথ্য স্বয়ংক্রিয়ভাবে সংগ্রহ করে: আপনার IP ঠিকানা, ইউজার-এজেন্ট ও ডিভাইসের তথ্য, এবং Firebase অ্যাপ আইডি। প্রক্রিয়া অনুযায়ী, সাইন-ইনটি আসল কি না তা যাচাই করতে একটি Play Integrity বা reCAPTCHA টোকেনও সংগ্রহ করা হয়। Firebase আপনার পাসওয়ার্ড হ্যাশ হিসেবে সংরক্ষণ করে — অ্যাপটি তা কখনো দেখে না বা সংরক্ষণ করে না। সাইন-ইনের জন্য ডিভাইস ছেড়ে যাওয়া এটুকুই; আপনার পরিকল্পনা, খসড়া ও টাইমলাইন ফোনেই থাকে।</string>
+    <string name="privacy_who_3">পরিকল্পিত: বাডি শেয়ারিং এলে আপনার বাডি শুধু স্ট্যাটাস দেখবে — যেমন, “১২ মিনিট আগে চেক-ইন হয়েছে, সময়মতো আছে” — কোনো ম্যাপ, কোঅর্ডিনেট বা ইতিহাস ছাড়া। বাডি এসকেলেশন নিশ্চিত না করা পর্যন্ত আপনার দ্বিতীয় যোগাযোগ কিছুই দেখবে না।</string>
+    <string name="privacy_location">অবস্থান — পরিকল্পিত, তৈরি হয়নি</string>
+    <string name="privacy_location_body">BarSentinel এখনো আপনার অবস্থান সংগ্রহ করে না। নকশা, যখন আসবে, তা হলো: খাম সক্রিয় থাকলে বা SOS চালু হলে শুধু তখনই সঠিক অবস্থান সংগ্রহ করা হবে; শুধু সর্বশেষ অবস্থান রাখা হবে, কোনো ইতিহাস তৈরি হবে না; চেক-ইন মিস হলে বা SOS চালু হলে শুধু তখনই আপনার বাডির কাছে প্রকাশ করা হবে, এবং প্রকাশটি আপনার টাইমলাইনে লেখা হবে; নিরাপদে বন্ধ হলে মুছে ফেলা হবে, এবং মোছাটি লগ করা হবে।</string>
+    <string name="privacy_cannot">BarSentinel যা করতে পারে না</string>
+    <string name="privacy_cannot_1">এটি জরুরি সেবার প্রতিক্রিয়ার নিশ্চয়তা দিতে পারে না। SOS আপনার বাডি ও বিশ্বস্ত যোগাযোগদের টেক্সট পাঠায় এবং ৯৯৯ ডায়ালার খোলে — ডায়ালার নিজে কল করে না, এবং প্রতিক্রিয়া তাদের, অ্যাপের নয়। টেক্সট পৌঁছানোর নিশ্চয়তা নেই।</string>
+    <string name="privacy_cannot_2">পরিকল্পিত: চেইনের কোথাও ডেটা সিগন্যাল ও সেলুলার সেবা না থাকলে, ডেলিভারির নিশ্চয়তা দেওয়া যায় না। অ্যাপটি এখনো সেই ক্ষেত্রটি সামলায় না — অফলাইন ডেলিভারি অবস্থা, এবং সেগুলোর জন্য স্ক্রিনে সৎ ভাষা, এসকেলেশন ধাপের (ফেজ ৪) সঙ্গে আসবে।</string>
+    <string name="privacy_cannot_3">টাইমলাইনের হ্যাশ চেইন প্রমাণ করে সংরক্ষিত ইভেন্টগুলো অপরিবর্তিতভাবে একসঙ্গে যুক্ত আছে, এবং শেষ ইভেন্টের হ্যাশের একটি আলাদা রেকর্ড — ডেটাবেস থেকে আলাদা রাখা — শেষ থেকে কেটে ফেলা ইভেন্ট ধরে। এটি প্রমাণ করে না যে ইভেন্টগুলো নিজে সত্য ছিল, এটি আদালতে গ্রহণযোগ্যতা নির্ধারণ করে না, এবং ডেটাবেস ও সেই আলাদা রেকর্ড একসঙ্গে আবার লিখে ফেলা কেউ — তা বাতিল করতে পারে না।</string>
+    <string name="privacy_cannot_4">কোনো পরিচয় যাচাই করা হয় না। BarSentinel বার কাউন্সিলের সদস্যপদ বা কোনো পেশাগত সনদ যাচাই করে না।</string>
+    <string name="privacy_permissions">অনুমতি, যখন চাওয়া হয়</string>
+    <string name="privacy_permissions_body">অ্যাপটি ক্যামেরার অনুমতি চায় শুধু যখন আপনি ভল্টের জন্য ছবি তোলেন, এবং না বললে কী হবে তা জানিয়ে দেয়। অবস্থান, নোটিফিকেশন ও SMS — প্রতিটি প্রসঙ্গ অনুযায়ী, সহজ ভাষায় ব্যাখ্যাসহ চাওয়া হবে, যখন যে ফিচারটি সেগুলো চায় তা আসবে।</string>
+    <string name="privacy_data">আপনার ডেটা</string>
+    <string name="privacy_data_1">কোনো স্ক্রিনে ক্লায়েন্টের নাম, কেস নম্বর বা মামলার বিবরণ দরকার হয় না, এবং অ্যাপটি সেগুলো লিখতে নিরুৎসাহিত করে।</string>
+    <string name="privacy_data_2">আপনার ডেটা অ্যাপের অন-ডিভাইস ডেটাবেসে থাকে, এবং অ্যাপটি তা কোথাও ব্যাকআপ করে না: Android ব্যাকআপ বন্ধ, তাই আপনার রেকর্ড এই ফোনেই থাকে।</string>
+    <string name="privacy_data_3">আপনি Settings থেকে আপনার ডেটা এক্সপোর্ট করতে ও মুছে ফেলতে পারেন, নিশ্চিত করার আগে পরিণতি জানিয়ে।</string>
+    <string name="privacy_data_4">সাইন-ইন Firebase (Google) দিয়ে হয়: আপনার ইমেইল ও পাসওয়ার্ড যাচাইয়ের জন্য Google-এ পাঠানো হয়। BarSentinel তা আর কারো সঙ্গে শেয়ার করে না।</string>
+    <string name="privacy_footer">এই স্ক্রিনে অ্যাপ আজ যেমন তৈরি, তেমনই বর্ণনা করা আছে। কোনো আচরণ যোগ হলে, এই স্ক্রিনও একই রিলিজে বদলে যাবে।</string>
+
+    <!-- Scenario tester -->
+    <string name="scenario_intro">৩৩টি কেসের স্যুট, অ্যাপের ভেতরে নিয়ম সেট %1$s-এর বিপরীতে চালানো। ইউনিট টেস্টে ঠিক এই কেসগুলোই চলে।</string>
+    <string name="scenario_passed">%1$d / %2$d পাস করেছে</string>
+    <string name="scenario_run_again">আবার চালান</string>
+    <string name="scenario_gate_holds">গেট G1 ধরে আছে: প্রতিটি কেস প্রত্যাশিত নিয়ম, স্তর ও ব্যবধান দিয়েছে।</string>
+    <string name="scenario_gate_fails">ব্যর্থ কেসগুলো নিচে তালিকাভুক্ত, কী ভুল হয়েছে তা সহ। একটি ব্যর্থ কেস রিলিজ আটকে দেয়।</string>
+    <string name="scenario_compile">কম্পাইল কেস</string>
+    <string name="scenario_invalidation">ইনভ্যালিডেশন কেস</string>
+    <string name="scenario_pass">পাস</string>
+    <string name="scenario_fail">ফেল</string>
+
+    <!-- Timeline event types -->
+    <string name="event_draft_created">খসড়া তৈরি হয়েছে</string>
+    <string name="event_proposed">প্রস্তাব করা হয়েছে</string>
+    <string name="event_live">লাইভ</string>
+    <string name="event_checked_in">চেক-ইন হয়েছে</string>
+    <string name="event_closed">বন্ধ হয়েছে</string>
+    <string name="event_extended">বাড়ানো হয়েছে</string>
+    <string name="event_revised">সংশোধিত হয়েছে</string>
+    <string name="event_sos">SOS</string>
+
+    <!-- Timeline verify -->
+    <string name="timeline_title">টাইমলাইন + যাচাই</string>
+    <string name="timeline_intro">এই খামের প্রতিটি ইভেন্ট, ক্রমানুসারে, আগেরটির সঙ্গে যুক্ত হ্যাশসহ। আবার যাচাই করলে পুরো চেইন শুরু থেকে আবার পরীক্ষা করা হয়।</string>
+    <string name="timeline_reverify">আবার যাচাই করুন</string>
+    <string name="timeline_chain_note">চেইন প্রমাণ করে এই রেকর্ড লেখার পর থেকে বদলায়নি, এবং শেষ ইভেন্টের হ্যাশের একটি আলাদা রেকর্ড — ডেটাবেস থেকে আলাদা রাখা — শেষ থেকে কেটে ফেলা ইভেন্ট ধরে। এটি প্রমাণ করে না যে ইভেন্টগুলো নিজে সত্য ছিল, এবং ডেটাবেস ও সেই আলাদা রেকর্ড একসঙ্গে আবার লিখে ফেলা কেউ — তা বাতিল করতে পারে না।</string>
+    <string name="timeline_events">ইভেন্ট</string>
+    <string name="timeline_verdict_valid">চেইন অক্ষত · %1$dটি ইভেন্ট</string>
+    <string name="timeline_verdict_empty">এখনো কোনো ইভেন্ট নেই</string>
+    <string name="timeline_verdict_broken">ইভেন্ট #%1$d-এ ভাঙা</string>
+    <string name="timeline_verdict_incomplete">রেকর্ড অসম্পূর্ণ</string>
+    <string name="timeline_valid_detail">প্রতিটি ইভেন্ট আগেরটির সঙ্গে যুক্ত, এবং লেখার পর কোনো ইভেন্ট বদলায়নি।</string>
+    <string name="timeline_empty_detail">এই খামের জন্য এখনো কোনো ইভেন্ট রেকর্ড হয়নি। পরিকল্পনা সংরক্ষণ করলে প্রথম ইভেন্ট রেকর্ড হবে।</string>
+
+    <!-- Placeholder -->
+    <string name="placeholder_not_built">এখনো তৈরি হয়নি।</string>
+</resources>

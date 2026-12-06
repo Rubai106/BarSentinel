@@ -11,13 +11,13 @@ package com.barsentinel.domain.envelope
  *
  *   DRAFT -> PROPOSED -> LIVE -> CLOSED_SAFE
  *   PROPOSED -> CLOSED_SAFE (closed before going live)
+ *   LIVE -> ESCALATING (SOS) -> CLOSED_SOS (closed after SOS)
  *
- * ACTIVE and ESCALATING are statuses other features (escalation, SOS)
- * move an envelope into; this state machine defines no outgoing
- * transition for them, and CLOSED_SAFE / CLOSED_SOS / EXPIRED are
- * terminal — nothing leaves them. A transition this machine does not
- * list is forbidden, not merely unimplemented in the UI: the
- * ViewModels re-check the guard before writing.
+ * ACTIVE is a status other features move an envelope into; this state
+ * machine defines no outgoing transition for it, and CLOSED_SAFE /
+ * CLOSED_SOS / EXPIRED are terminal — nothing leaves them. A transition
+ * this machine does not list is forbidden, not merely unimplemented in
+ * the UI: the ViewModels re-check the guard before writing.
  */
 object EnvelopeLifecycle {
 
@@ -34,7 +34,8 @@ object EnvelopeLifecycle {
     private val allowedTransitions: Map<String, Set<String>> = mapOf(
         DRAFT to setOf(PROPOSED),
         PROPOSED to setOf(LIVE, CLOSED_SAFE),
-        LIVE to setOf(CLOSED_SAFE)
+        LIVE to setOf(CLOSED_SAFE, ESCALATING),
+        ESCALATING to setOf(CLOSED_SOS)
     )
 
     /** True only for a status change this feature performs. */
@@ -47,8 +48,9 @@ object EnvelopeLifecycle {
     /** The end time moves only while the envelope is live. */
     fun canExtend(status: String): Boolean = status == LIVE
 
-    /** Closing is allowed from PROPOSED or LIVE, and nowhere else. */
-    fun canClose(status: String): Boolean = status == PROPOSED || status == LIVE
+    /** Closing is allowed from PROPOSED, LIVE or ESCALATING, and nowhere else. */
+    fun canClose(status: String): Boolean =
+        status == PROPOSED || status == LIVE || status == ESCALATING
 
     /** Terminal statuses: no transition, check-in, extend or close leaves them. */
     fun isTerminal(status: String): Boolean =

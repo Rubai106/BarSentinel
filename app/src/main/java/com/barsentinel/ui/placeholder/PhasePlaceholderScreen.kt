@@ -1,4 +1,6 @@
 package com.barsentinel.ui.placeholder
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,7 +40,7 @@ fun PhasePlaceholderScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         if (onBack != null) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
             }
         }
         Column(
@@ -67,7 +69,7 @@ fun PhasePlaceholderScreen(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    "Not built yet.",
+                    stringResource(R.string.placeholder_not_built),
                     color = TextMuted,
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,

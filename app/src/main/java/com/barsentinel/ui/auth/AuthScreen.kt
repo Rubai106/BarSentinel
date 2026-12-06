@@ -1,4 +1,7 @@
 package com.barsentinel.ui.auth
+import com.barsentinel.ui.resolve
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -70,8 +73,7 @@ fun AuthScreen(viewModel: AuthViewModel) {
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            "Sign in with your email and password. BarSentinel is for advocates " +
-                "— your account is how your envelopes know who they belong to.",
+            stringResource(R.string.auth_intro),
             color = TextSecondary,
             fontSize = 14.sp
         )
@@ -80,16 +82,14 @@ fun AuthScreen(viewModel: AuthViewModel) {
         if (!state.isConfigured) {
             GlassColumnCard {
                 Text(
-                    "Firebase isn't set up on this build yet.",
+                    stringResource(R.string.auth_firebase_not_setup_title),
                     color = TextPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    "Add google-services.json from your Firebase project to the " +
-                        "app folder, then rebuild. Registration and login cannot " +
-                        "work until then.",
+                    stringResource(R.string.auth_firebase_not_setup_body),
                     color = TextSecondary,
                     fontSize = 14.sp
                 )
@@ -107,8 +107,8 @@ fun AuthScreen(viewModel: AuthViewModel) {
             AuthTextField(
                 value = state.displayName,
                 onValueChange = viewModel::setDisplayName,
-                label = "Your name",
-                placeholder = "e.g. Rahim Uddin",
+                label = stringResource(R.string.auth_name_label),
+                placeholder = stringResource(R.string.auth_name_placeholder),
                 keyboardType = KeyboardType.Text
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -116,16 +116,16 @@ fun AuthScreen(viewModel: AuthViewModel) {
         AuthTextField(
             value = state.email,
             onValueChange = viewModel::setEmail,
-            label = "Email",
-            placeholder = "you@example.com",
+            label = stringResource(R.string.auth_email_label),
+            placeholder = stringResource(R.string.auth_email_placeholder),
             keyboardType = KeyboardType.Email
         )
         Spacer(modifier = Modifier.height(12.dp))
         AuthTextField(
             value = state.password,
             onValueChange = viewModel::setPassword,
-            label = "Password",
-            placeholder = "At least 8 characters",
+            label = stringResource(R.string.auth_password_label),
+            placeholder = stringResource(R.string.auth_password_placeholder),
             keyboardType = KeyboardType.Password,
             visualTransformation = PasswordVisualTransformation()
         )
@@ -134,8 +134,8 @@ fun AuthScreen(viewModel: AuthViewModel) {
             AuthTextField(
                 value = state.confirmPassword,
                 onValueChange = viewModel::setConfirmPassword,
-                label = "Confirm password",
-                placeholder = "Type it again",
+                label = stringResource(R.string.auth_confirm_password_label),
+                placeholder = stringResource(R.string.auth_confirm_password_placeholder),
                 keyboardType = KeyboardType.Password,
                 visualTransformation = PasswordVisualTransformation()
             )
@@ -143,10 +143,10 @@ fun AuthScreen(viewModel: AuthViewModel) {
         Spacer(modifier = Modifier.height(16.dp))
         GoldButton(
             text = when {
-                state.isBusy && state.mode == AuthMode.REGISTER -> "Creating account…"
-                state.isBusy -> "Signing in…"
-                state.mode == AuthMode.REGISTER -> "Create account"
-                else -> "Sign in"
+                state.isBusy && state.mode == AuthMode.REGISTER -> stringResource(R.string.auth_creating_account)
+                state.isBusy -> stringResource(R.string.auth_signing_in)
+                state.mode == AuthMode.REGISTER -> stringResource(R.string.auth_create_account)
+                else -> stringResource(R.string.auth_sign_in)
             },
             enabled = !state.isBusy,
             onClick = { viewModel.submit() }
@@ -162,7 +162,7 @@ fun AuthScreen(viewModel: AuthViewModel) {
                     onClick = { viewModel.forgotPassword() },
                     enabled = !state.isBusy
                 ) {
-                    Text("Forgot password?", color = Gold, fontSize = 14.sp)
+                    Text(stringResource(R.string.auth_forgot_password), color = Gold, fontSize = 14.sp)
                 }
             }
         }
@@ -175,7 +175,7 @@ fun AuthScreen(viewModel: AuthViewModel) {
                 border = BorderStroke(1.dp, DangerBorder)
             ) {
                 Text(
-                    error,
+                    error.resolve(),
                     color = Danger,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -191,7 +191,7 @@ fun AuthScreen(viewModel: AuthViewModel) {
                 border = BorderStroke(1.dp, GoldBorder)
             ) {
                 Text(
-                    notice,
+                    notice.resolve(),
                     color = Success,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -201,20 +201,14 @@ fun AuthScreen(viewModel: AuthViewModel) {
 
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            "Sign-in is handled by Firebase (Google): your email and password " +
-                "are sent to Google to verify them, along with the connection " +
-                "and device details Firebase collects for sign-in (IP address, " +
-                "user-agent, app ID, and a Play Integrity or reCAPTCHA check " +
-                "when used). Firebase stores your password as a hash — the app " +
-                "never sees or stores it. BarSentinel does not share it with " +
-                "anyone else.",
+            stringResource(R.string.auth_firebase_note),
             color = TextFaint,
             fontSize = 12.sp
         )
 
         Spacer(modifier = Modifier.height(24.dp))
         Text(
-            "Signing out is on the Home screen, at the bottom.",
+            stringResource(R.string.auth_sign_out_note),
             color = TextFaint,
             fontSize = 12.sp,
             textAlign = TextAlign.Center,
@@ -236,7 +230,7 @@ private fun ModeSwitch(mode: AuthMode, onModeChange: (AuthMode) -> Unit) {
                 modifier = Modifier.weight(1f)
             ) {
                 Text(
-                    text = if (option == AuthMode.REGISTER) "Register" else "Log in",
+                    text = if (option == AuthMode.REGISTER) stringResource(R.string.auth_register) else stringResource(R.string.auth_login),
                     color = if (selected) Gold else TextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,

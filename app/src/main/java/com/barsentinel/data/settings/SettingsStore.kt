@@ -1,0 +1,54 @@
+package com.barsentinel.data.settings
+
+import android.content.Context
+
+/**
+ * App settings, kept in SharedPreferences (spec §11, screen 14).
+ * Plain values only — no account data, no passwords, no location.
+ * The language choice is applied with AppCompatDelegate per-app
+ * locales; the i18n pass extracts the strings, this store only
+ * remembers the choice.
+ */
+class SettingsStore(context: Context) {
+
+    private val prefs = context.getSharedPreferences("barsentinel_settings", Context.MODE_PRIVATE)
+
+    /** "en" or "bn". Default English. */
+    var language: String
+        get() = prefs.getString(KEY_LANGUAGE, "en") ?: "en"
+        set(value) {
+            prefs.edit().putString(KEY_LANGUAGE, if (value == "bn") "bn" else "en").apply()
+        }
+
+    /** Default check-in interval in minutes, offered by the compile wizard. Default 30. */
+    var defaultIntervalMinutes: Int
+        get() = prefs.getInt(KEY_INTERVAL, 30).coerceIn(5, 120)
+        set(value) {
+            prefs.edit().putInt(KEY_INTERVAL, value.coerceIn(5, 120)).apply()
+        }
+
+    /** SOS cancel window in seconds. Default 5. */
+    var sosWindowSeconds: Int
+        get() = prefs.getInt(KEY_SOS_WINDOW, 5).coerceIn(3, 10)
+        set(value) {
+            prefs.edit().putInt(KEY_SOS_WINDOW, value.coerceIn(3, 10)).apply()
+        }
+
+    /** The user's own phone number, as typed (the buddy match key is the normalised form). */
+    var ownPhone: String
+        get() = prefs.getString(KEY_OWN_PHONE, "") ?: ""
+        set(value) {
+            prefs.edit().putString(KEY_OWN_PHONE, value).apply()
+        }
+
+    fun clearAll() {
+        prefs.edit().clear().apply()
+    }
+
+    companion object {
+        private const val KEY_LANGUAGE = "language"
+        private const val KEY_INTERVAL = "default_interval_minutes"
+        private const val KEY_SOS_WINDOW = "sos_window_seconds"
+        private const val KEY_OWN_PHONE = "own_phone"
+    }
+}

@@ -58,4 +58,9 @@ class ChainHeadAnchor(context: Context) {
             .putString("$envelopeId:hash", hash)
             .apply()
     }
+
+    /** Deletes every stored head — used by Settings "Delete my data" so no anchor survives a wipe. */
+    fun clearAll() {
+        prefs.edit().clear().apply()
+    }
 }

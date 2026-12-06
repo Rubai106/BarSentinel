@@ -1,5 +1,7 @@
 package com.barsentinel
 
+import android.content.Context
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -35,6 +37,21 @@ import com.barsentinel.ui.theme.BarSentinelTheme
  * screen for a session that is about to be restored.
  */
 class MainActivity : ComponentActivity() {
+    /**
+     * Applies the stored language on every launch. This activity is a
+     * plain ComponentActivity, not an AppCompatActivity, so
+     * AppCompatDelegate.setApplicationLocales (used by Settings) does
+     * not apply below API 33 — the delegate's emulation hooks into
+     * AppCompatActivity. Wrapping the base context with the locale from
+     * SettingsStore ("barsentinel_settings" / "language") makes the
+     * choice stick on every API level. The delegate call in Settings
+     * is kept as well: it is harmless, and on API 33+ it also sets the
+     * system per-app locale.
+     */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(wrapStoredLocale(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -74,4 +91,20 @@ private fun AuthLoadingScreen() {
             )
         }
     }
+}
+
+/**
+ * Returns a context whose resources resolve in the language stored in
+ * SettingsStore (SharedPreferences file "barsentinel_settings", key
+ * "language": "en" or "bn"). Read synchronously here so the very first
+ * frame already uses the right locale.
+ */
+private fun wrapStoredLocale(context: Context): Context {
+    val language = context
+        .getSharedPreferences("barsentinel_settings", Context.MODE_PRIVATE)
+        .getString("language", "en") ?: "en"
+    val locale = java.util.Locale.forLanguageTag(if (language == "bn") "bn" else "en")
+    val config = Configuration(context.resources.configuration)
+    config.setLocale(locale)
+    return context.createConfigurationContext(config)
 }

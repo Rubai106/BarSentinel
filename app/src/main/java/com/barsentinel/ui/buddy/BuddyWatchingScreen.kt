@@ -1,0 +1,489 @@
+package com.barsentinel.ui.buddy
+import com.barsentinel.ui.tierLabel
+import com.barsentinel.ui.statusLabel
+import com.barsentinel.ui.resolve
+import com.barsentinel.ui.engagementLabel
+import com.barsentinel.ui.UiMessage
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.barsentinel.BarSentinelApp
+import com.barsentinel.di.AppContainer
+import com.barsentinel.domain.buddy.EnvelopeMirror
+import com.barsentinel.domain.buddy.MissedCheckIn
+import com.barsentinel.domain.buddy.Proposal
+import com.barsentinel.ui.components.GlassColumnCard
+import com.barsentinel.ui.components.GoldButton
+import com.barsentinel.ui.theme.Danger
+import com.barsentinel.ui.theme.Gold
+import com.barsentinel.ui.theme.Navy700
+import com.barsentinel.ui.theme.Navy800
+import com.barsentinel.ui.theme.Navy900
+import com.barsentinel.ui.theme.Success
+import com.barsentinel.ui.theme.TextMuted
+import com.barsentinel.ui.theme.TextPrimary
+import com.barsentinel.ui.theme.TextSecondary
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** One envelope I watch: the accepted proposal, its live mirror, and its grace. */
+data class WatchingItem(
+    val proposal: Proposal,
+    val mirror: EnvelopeMirror? = null,
+    /** Grace minutes from the advocate's Room envelope; 30 until it loads. */
+    val graceMinutes: Int = 30
+)
+
+/** Envelopes I watch: live status, with location only when something is wrong. */
+data class BuddyWatchingUiState(
+    val isLoading: Boolean = true,
+    val items: List<WatchingItem> = emptyList(),
+    val nowEpochMillis: Long = System.currentTimeMillis(),
+    val error: UiMessage? = null
+)
+
+class BuddyWatchingViewModel(container: AppContainer) : ViewModel() {
+
+    private val authRepository = container.authRepository
+    private val buddyRepository = container.buddyRepository
+    private val envelopeDao = container.envelopeDao
+
+    private val _state = MutableStateFlow(BuddyWatchingUiState())
+    val state: StateFlow<BuddyWatchingUiState> = _state.asStateFlow()
+
+    /** Live mirror collectors, one per watched envelope. */
+    private val mirrorJobs = mutableMapOf<String, Job>()
+
+    init {
+        viewModelScope.launch {
+            val uid = authRepository.currentUser()?.uid
+            if (uid == null) {
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        error = UiMessage.Res(R.string.buddy_watching_sign_in)
+                    )
+                }
+                return@launch
+            }
+            buddyRepository.observeWatching(uid).collect { proposals ->
+                val currentProposals = proposals
+                val currentIds = currentProposals.map { proposal -> proposal.envelopeId }.toSet()
+                val staleIds = mirrorJobs.keys - currentIds
+                staleIds.forEach { staleId ->
+                    mirrorJobs.remove(staleId)?.cancel()
+                }
+                val previousItems = _state.value.items
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        items = currentProposals.map { proposal ->
+                            val previous = previousItems.firstOrNull { item ->
+                                item.proposal.envelopeId == proposal.envelopeId
+                            }
+                            WatchingItem(
+                                proposal = proposal,
+                                mirror = previous?.mirror,
+                                graceMinutes = previous?.graceMinutes ?: 30
+                            )
+                        }
+                    )
+                }
+                currentProposals.forEach { proposal ->
+                    if (!mirrorJobs.containsKey(proposal.envelopeId)) {
+                        mirrorJobs[proposal.envelopeId] = viewModelScope.launch {
+                            buddyRepository.observeMirror(proposal.envelopeId).collect { mirror ->
+                                val mirrorValue = mirror
+                                updateItem(proposal.envelopeId) { item ->
+                                    item.copy(mirror = mirrorValue)
+                                }
+                            }
+                        }
+                        viewModelScope.launch {
+                            val envelope = envelopeDao.getVersion(
+                                proposal.envelopeId,
+                                proposal.version
+                            )
+                            val grace = envelope?.graceMinutes ?: 30
+                            updateItem(proposal.envelopeId) { item ->
+                                item.copy(graceMinutes = grace)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            while (true) {
+                delay(60_000L)
+                _state.update { it.copy(nowEpochMillis = System.currentTimeMillis()) }
+            }
+        }
+    }
+
+    private fun updateItem(envelopeId: String, transform: (WatchingItem) -> WatchingItem) {
+        _state.update { stateValue ->
+            stateValue.copy(
+                items = stateValue.items.map { item ->
+                    if (item.proposal.envelopeId == envelopeId) transform(item) else item
+                }
+            )
+        }
+    }
+}
+
+class BuddyWatchingViewModelFactory(
+    private val container: AppContainer
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        require(modelClass.isAssignableFrom(BuddyWatchingViewModel::class.java)) {
+            "Unknown ViewModel class: ${modelClass.name}"
+        }
+        return BuddyWatchingViewModel(container) as T
+    }
+}
+
+/**
+ * Buddy watching (spec §11, screen 7). Real Firestore data only: the
+ * proposals I accepted, each with its live status mirror.
+ *
+ * While healthy the screen shows status only — no map, no location.
+ * Location appears only when a check-in is missed or SOS fired, and
+ * only from the mirror, which carries it solely in those states.
+ *
+ * Call / Message to the advocate are disabled with a plain note: the
+ * advocate's phone number is not stored anywhere the buddy can read —
+ * the proposal carries no phone number for the advocate, and the
+ * advocate's saved number (users/{uid}) is not readable by the buddy.
+ * No number is invented here.
+ */
+@Composable
+fun BuddyWatchingScreen(
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val app = context.applicationContext as BarSentinelApp
+    val viewModel: BuddyWatchingViewModel = viewModel(
+        factory = BuddyWatchingViewModelFactory(app.container)
+    )
+    val state by viewModel.state.collectAsState()
+    val stateValue = state
+
+    var notificationsGranted by remember {
+        mutableStateOf(hasNotificationPermission(context))
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsGranted = granted
+    }
+    var mapsError by remember { mutableStateOf<UiMessage?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Text(
+                stringResource(R.string.buddy_watching_title),
+                color = TextPrimary,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.buddy_watching_subtitle),
+                color = TextSecondary,
+                fontSize = 14.sp
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
+                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        stringResource(R.string.buddy_watching_notify),
+                        color = TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    GoldButton(
+                        text = stringResource(R.string.buddy_watching_allow_notify),
+                        onClick = {
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            if (stateValue.isLoading) {
+                Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
+            } else if (stateValue.items.isEmpty()) {
+                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        stringResource(R.string.buddy_watching_none),
+                        color = TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.buddy_watching_none_hint),
+                        color = TextSecondary,
+                        fontSize = 13.sp
+                    )
+                }
+            } else {
+                stateValue.items.forEach { item ->
+                    WatchingCard(
+                        item = item,
+                        nowEpochMillis = stateValue.nowEpochMillis,
+                        onOpenInMaps = { lat, lng ->
+                            mapsError = openInMaps(context, lat, lng)
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+            }
+
+            val mapsErrorValue = mapsError
+            if (mapsErrorValue != null) {
+                Text(mapsErrorValue.resolve(), color = Danger, fontSize = 13.sp)
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+            val watchingError = stateValue.error
+            if (watchingError != null) {
+                Text(watchingError.resolve(), color = Danger, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WatchingCard(
+    item: WatchingItem,
+    nowEpochMillis: Long,
+    onOpenInMaps: (Double, Double) -> Unit
+) {
+    val proposal = item.proposal
+    val mirror = item.mirror
+    val isSos = mirror?.sosAtEpochMillis != null
+    val isMissed = mirror != null && MissedCheckIn.isMissed(mirror, nowEpochMillis, item.graceMinutes)
+    val showLocation = isSos || isMissed
+    val lastLat = mirror?.lastKnownLat
+    val lastLng = mirror?.lastKnownLng
+
+    GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StatusPill(mirror = mirror, isSos = isSos, isMissed = isMissed)
+            Spacer(modifier = Modifier.weight(1f))
+            Text(tierLabel(proposal.tier), color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            proposal.advocateName,
+            color = TextPrimary,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            "${engagementLabel(proposal.envelopeType)} · ${proposal.areaLabel}",
+            color = TextSecondary,
+            fontSize = 14.sp
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        WatchingRow(stringResource(R.string.buddy_watching_last_checkin), mirror?.lastCheckInAtEpochMillis?.let { formatLocalTime(it) } ?: stringResource(R.string.buddy_watching_not_yet))
+        WatchingRow(stringResource(R.string.buddy_watching_next_due), mirror?.nextCheckInDueEpochMillis?.let { formatLocalTime(it) } ?: stringResource(R.string.buddy_watching_not_yet))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (isSos) {
+            Text(
+                stringResource(R.string.buddy_watching_sos, proposal.advocateName),
+                color = Danger,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        } else if (isMissed) {
+            Text(
+                stringResource(R.string.buddy_watching_missed),
+                color = Gold,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        if (!showLocation) {
+            Text(
+                stringResource(R.string.buddy_watching_no_map),
+                color = TextMuted,
+                fontSize = 13.sp
+            )
+        } else {
+            if (lastLat != null && lastLng != null) {
+                Text(
+                    stringResource(R.string.buddy_watching_last_location, lastLat, lastLng),
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                GoldButton(
+                    text = stringResource(R.string.buddy_watching_open_maps),
+                    onClick = { onOpenInMaps(lastLat, lastLng) }
+                )
+            } else {
+                Text(
+                    stringResource(R.string.buddy_watching_location_unavailable),
+                    color = TextSecondary,
+                    fontSize = 14.sp
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        TextButton(
+            onClick = {},
+            enabled = false,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(R.string.buddy_watching_call), color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+        TextButton(
+            onClick = {},
+            enabled = false,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(R.string.buddy_watching_message), color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(
+            stringResource(R.string.buddy_watching_no_number),
+            color = TextMuted,
+            fontSize = 13.sp
+        )
+    }
+}
+
+@Composable
+private fun WatchingRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Text(label, color = TextMuted, fontSize = 14.sp)
+        Spacer(modifier = Modifier.weight(1f))
+        Text(value, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun StatusPill(mirror: EnvelopeMirror?, isSos: Boolean, isMissed: Boolean) {
+    val labelAndColor = when {
+        isSos -> stringResource(R.string.buddy_watching_status_sos) to Danger
+        isMissed -> stringResource(R.string.buddy_watching_status_missed) to Gold
+        mirror == null -> stringResource(R.string.buddy_watching_status_waiting) to TextMuted
+        mirror.status == "LIVE" -> stringResource(R.string.status_live) to Success
+        mirror.status == "CLOSED_SAFE" -> stringResource(R.string.status_closed_safe) to TextMuted
+        else -> statusLabel(mirror.status) to TextMuted
+    }
+    val label = labelAndColor.first
+    val color = labelAndColor.second
+    Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.16f)) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 1.2.sp,
+            color = color
+        )
+    }
+}
+
+private fun hasNotificationPermission(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+    return ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS
+    ) == PackageManager.PERMISSION_GRANTED
+}
+
+/** Returns an error message when no maps app can open the location, null on success. */
+private fun openInMaps(context: Context, lat: Double, lng: Double): UiMessage? {
+    val uri = Uri.parse("geo:$lat,$lng?q=$lat,$lng")
+    val intent = Intent(Intent.ACTION_VIEW, uri)
+    return try {
+        context.startActivity(intent)
+        null
+    } catch (e: Exception) {
+        UiMessage.Res(R.string.buddy_watching_maps_error)
+    }
+}
+
+private val timeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
+
+private fun formatLocalTime(epochMillis: Long): String =
+    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(timeFormatter)

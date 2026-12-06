@@ -16,7 +16,19 @@ object EngagementCompiler {
     const val RULESET_VERSION = "1.0.1"
     const val DEFAULT_INTERVAL_MINUTES = 30
 
-    fun compile(input: CompilerInput): CompileResult {
+    /**
+     * Compiles the answers into precautions, a tier and a check-in
+     * interval. [baseIntervalMinutes] is the advocate's own default
+     * from Settings: it is the interval the compiler starts from, and
+     * rules may only shorten it, never lengthen it — a rule that would
+     * set a longer interval than the advocate chose is ignored, so the
+     * setting can never weaken a rule-shortened interval either: the
+     * result is always the strictest of the setting and the rules.
+     * Defaults to [DEFAULT_INTERVAL_MINUTES] so existing callers
+     * (scenario suite, invalidation, previews) keep the shipped
+     * behaviour exactly.
+     */
+    fun compile(input: CompilerInput, baseIntervalMinutes: Int = DEFAULT_INTERVAL_MINUTES): CompileResult {
         val precautions = mutableListOf<Precaution>()
         // (ruleId, intervalMinutes) candidates; the strictest wins.
         val intervalCandidates = mutableListOf<Pair<String, Int>>()
@@ -139,24 +151,31 @@ object EngagementCompiler {
         }
 
         // Conflict resolution: the strictest interval wins, and the override
-        // is visible in the output (spec §16).
+        // is visible in the output (spec §16). The advocate's own default
+        // is the starting point: a rule only wins when it is stricter
+        // (shorter) than that default, so the setting can never lengthen
+        // a rule-shortened interval and a rule can never lengthen the
+        // advocate's own stricter choice.
         val conflictNotes = mutableListOf<String>()
-        var interval = DEFAULT_INTERVAL_MINUTES
+        val baseInterval = baseIntervalMinutes.coerceIn(5, 120)
+        var interval = baseInterval
         if (intervalCandidates.isNotEmpty()) {
             val winner = intervalCandidates.minByOrNull { it.second }!!
-            interval = winner.second
-            val overridden = intervalCandidates
-                .filter { it.second > winner.second }
-                .map { it.first }
-            val note = buildString {
-                append("Interval set to $interval minutes by ${winner.first}")
-                if (overridden.isNotEmpty()) {
-                    append(", overriding the ${intervalCandidates.first { it.first in overridden }.second} minutes from ${overridden.joinToString(", ")}")
-                } else {
-                    append(", overriding the $DEFAULT_INTERVAL_MINUTES-minute default")
+            if (winner.second < baseInterval) {
+                interval = winner.second
+                val overridden = intervalCandidates
+                    .filter { it.second > winner.second }
+                    .map { it.first }
+                val note = buildString {
+                    append("Interval set to $interval minutes by ${winner.first}")
+                    if (overridden.isNotEmpty()) {
+                        append(", overriding the ${intervalCandidates.first { it.first in overridden }.second} minutes from ${overridden.joinToString(", ")}")
+                    } else {
+                        append(", overriding the $baseInterval-minute default")
+                    }
                 }
+                conflictNotes += note
             }
-            conflictNotes += note
         }
 
         val tier = when {

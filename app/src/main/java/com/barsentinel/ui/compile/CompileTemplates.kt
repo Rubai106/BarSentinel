@@ -1,4 +1,6 @@
 package com.barsentinel.ui.compile
+import com.barsentinel.R
+import androidx.annotation.StringRes
 
 import com.barsentinel.domain.compiler.Company
 import com.barsentinel.domain.compiler.CompilerInput
@@ -16,8 +18,8 @@ import com.barsentinel.domain.compiler.VenueFamiliarity
  */
 data class CompileTemplate(
     val id: String,
-    val label: String,
-    val description: String,
+    @StringRes val labelRes: Int,
+    @StringRes val descriptionRes: Int,
     val input: CompilerInput
 )
 
@@ -26,8 +28,8 @@ object CompileTemplates {
     val all: List<CompileTemplate> = listOf(
         CompileTemplate(
             id = "home_visit",
-            label = "Home visit",
-            description = "First visit, alone, finishing after dark",
+            labelRes = R.string.engagement_home_visit,
+            descriptionRes = R.string.template_home_visit_desc,
             input = CompilerInput(
                 engagementType = EngagementType.HOME_VISIT,
                 venueFamiliarity = VenueFamiliarity.FIRST_VISIT,
@@ -41,8 +43,8 @@ object CompileTemplates {
         ),
         CompileTemplate(
             id = "client_meeting",
-            label = "Client meeting",
-            description = "First visit, with the client, referred",
+            labelRes = R.string.engagement_client_meeting,
+            descriptionRes = R.string.template_client_meeting_desc,
             input = CompilerInput(
                 engagementType = EngagementType.CLIENT_MEETING,
                 venueFamiliarity = VenueFamiliarity.FIRST_VISIT,
@@ -56,8 +58,8 @@ object CompileTemplates {
         ),
         CompileTemplate(
             id = "hearing_day",
-            label = "Hearing day",
-            description = "Court hearing, known venue, long day",
+            labelRes = R.string.engagement_court_hearing,
+            descriptionRes = R.string.template_hearing_desc,
             input = CompilerInput(
                 engagementType = EngagementType.COURT_HEARING,
                 venueFamiliarity = VenueFamiliarity.KNOWN_VENUE,

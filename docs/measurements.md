@@ -97,3 +97,19 @@ Method: 33-case scenario suite, in CI and in-app.
 |---|---|
 | 33/33 unit tests (28 compile + 5 invalidation) | Passing locally; CI runs them on every push to main |
 | In-app scenario tester screen | Done — ships the same 33 cases as the unit tests |
+
+## SOS and buddy gates
+
+Method: unit tests in the sandbox (kotlinc + JUnit); on-device timing and
+delivery are not yet measured and are recorded as such below.
+
+| Check | Status |
+|---|---|
+| SOS state machine (hold 3 s, cancel window, send / cancel / no-envelope / no-lock / no-SMS states) | Passing (see `SosMachineTest`, 18 tests) |
+| SOS sends SMS to buddy + trusted contacts with category, time and location when available; "location unavailable" when there is no fix | Built; delivery success on a real device not yet measured |
+| SOS device-auth gate (BiometricPrompt / device credential before sending; refuses to arm with no screen lock) | Built; on-device prompt behaviour not yet verified |
+| SOS hold-to-send and cancel window on a real device | Not yet measured |
+| Buddy proposal / accept / decline state machine, phone normalisation | Passing (see `BuddyModelsTest`, 25 tests) |
+| Buddy-side missed-check-in detection (WorkManager, works even if the advocate's phone is dead) | Built; on-device detection and alert timing not yet measured |
+| Settings validation and export builder (JSON export, no file bytes or passwords) | Passing (see `SettingsValidationTest`, `ExportBuilderTest`, 21 tests) |
+| SMS delivery success (Gate G6, structured SMS row above) | Not yet measured |

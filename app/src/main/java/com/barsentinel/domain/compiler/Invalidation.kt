@@ -40,7 +40,8 @@ object Invalidation {
         original: CompilerInput,
         changed: CompilerInput,
         originalResult: CompileResult,
-        buddyChanged: Boolean
+        buddyChanged: Boolean,
+        baseIntervalMinutes: Int = EngagementCompiler.DEFAULT_INTERVAL_MINUTES
     ): Diff {
         val changedFields = mutableListOf<String>()
         if (original.engagementType != changed.engagementType) changedFields += "engagement type"
@@ -53,7 +54,7 @@ object Invalidation {
         if (original.connectivity != changed.connectivity) changedFields += "connectivity"
         if (buddyChanged) changedFields += "buddy"
 
-        val newResult = EngagementCompiler.compile(changed)
+        val newResult = EngagementCompiler.compile(changed, baseIntervalMinutes)
         val originalByRule = originalResult.precautions.associateBy { it.ruleId }
         val newByRule = newResult.precautions.associateBy { it.ruleId }
 

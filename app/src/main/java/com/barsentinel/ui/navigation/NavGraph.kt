@@ -11,6 +11,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.barsentinel.ui.buddy.BuddyIncomingScreen
+import com.barsentinel.ui.buddy.BuddyWatchingScreen
 import com.barsentinel.ui.components.BarSentinelBottomBar
 import com.barsentinel.ui.compile.CompileFlowScreen
 import com.barsentinel.ui.envelopes.EnvelopeDetailScreen
@@ -21,7 +23,8 @@ import com.barsentinel.ui.incidents.IncidentFormScreen
 import com.barsentinel.ui.incidents.IncidentsScreen
 import com.barsentinel.ui.invalidation.InvalidationDiffScreen
 import com.barsentinel.ui.more.MoreScreen
-import com.barsentinel.ui.placeholder.PhasePlaceholderScreen
+import com.barsentinel.ui.settings.SettingsScreen
+import com.barsentinel.ui.sos.SosScreen
 import com.barsentinel.ui.privacy.PrivacyCentreScreen
 import com.barsentinel.ui.scenarios.ScenarioTesterScreen
 import com.barsentinel.ui.timeline.TimelineVerifyScreen
@@ -105,7 +108,8 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                         onOpenIncidents = { navController.navigate(Routes.INCIDENTS) },
                         onOpenScenarios = { navController.navigate(Routes.SCENARIO_TESTER) },
                         onOpenPrivacy = { navController.navigate(Routes.PRIVACY_CENTRE) },
-                        onOpenSettings = { navController.navigate(Routes.SETTINGS) }
+                        onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                        onOpenBuddy = { navController.navigate(Routes.BUDDY_INCOMING) }
                     )
                 }
                 composable(Routes.INCIDENTS) {
@@ -151,7 +155,8 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                         onBack = { navController.popBackStack() },
                         onOpenTimeline = { id -> navController.navigate(Routes.timeline(id)) },
                         onReportChange = { id -> navController.navigate(Routes.invalidationDiff(id)) },
-                        onReportIncident = { id -> navController.navigate(Routes.incidentForm(id)) }
+                        onReportIncident = { id -> navController.navigate(Routes.incidentForm(id)) },
+                        onOpenSos = { navController.navigate(Routes.SOS) }
                     )
                 }
                 composable(Routes.INVALIDATION_DIFF) { backStackEntry ->
@@ -163,24 +168,21 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                     )
                 }
                 composable(Routes.BUDDY_INCOMING) {
-                    PhasePlaceholderScreen(
-                        title = "Buddy — incoming",
+                    BuddyIncomingScreen(
                         onBack = { navController.popBackStack() },
-                        description = "Accept or decline a specific envelope version, with the full duty summary."
+                        onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                        onOpenWatching = { navController.navigate(Routes.BUDDY_WATCHING) }
                     )
                 }
                 composable(Routes.BUDDY_WATCHING) {
-                    PhasePlaceholderScreen(
-                        title = "Buddy — watching",
-                        onBack = { navController.popBackStack() },
-                        description = "Status only while all is well. A map appears only after a missed check-in or SOS."
+                    BuddyWatchingScreen(
+                        onBack = { navController.popBackStack() }
                     )
                 }
                 composable(Routes.SOS) {
-                    PhasePlaceholderScreen(
-                        title = "SOS",
+                    SosScreen(
                         onBack = { navController.popBackStack() },
-                        description = "Hold to fire, a cancel window, a category, and the 999 dialler. SOS returns with real escalation in a later phase."
+                        onStartEnvelope = { navController.navigate(Routes.COMPILE) }
                     )
                 }
                 composable(Routes.TIMELINE) { backStackEntry ->
@@ -197,10 +199,9 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                     PrivacyCentreScreen(onBack = { navController.popBackStack() })
                 }
                 composable(Routes.SETTINGS) {
-                    PhasePlaceholderScreen(
-                        title = "Settings",
+                    SettingsScreen(
                         onBack = { navController.popBackStack() },
-                        description = "Language, check-in defaults, SOS window, contacts, and export or delete my data."
+                        onSignOut = onSignOut
                     )
                 }
             }

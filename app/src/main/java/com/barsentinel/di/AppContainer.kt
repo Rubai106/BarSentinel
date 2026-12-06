@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.room.Room
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.auth.FirebaseAuthRepository
+import com.barsentinel.data.buddy.BuddyRepository
+import com.barsentinel.data.buddy.FirestoreBuddyRepository
+import com.barsentinel.data.settings.SettingsStore
 import com.barsentinel.data.local.BarSentinelDatabase
 import com.barsentinel.data.local.ChainHeadAnchor
 
@@ -46,4 +49,15 @@ class AppContainer(context: Context) {
      * stored by Firebase only — the app never sees or stores it.
      */
     val authRepository: AuthRepository = FirebaseAuthRepository(context)
+
+    /**
+     * Buddy proposals and envelope mirrors over Firestore (spec §11).
+     * Same guard as auth: construction touches nothing Firebase-related;
+     * without google-services.json every call fails with a plain
+     * message instead of crashing.
+     */
+    val buddyRepository: BuddyRepository = FirestoreBuddyRepository(context)
+
+    /** App settings (language, defaults, SOS window, own phone). */
+    val settingsStore = SettingsStore(context)
 }

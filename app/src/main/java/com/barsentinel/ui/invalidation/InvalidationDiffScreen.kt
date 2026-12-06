@@ -1,4 +1,9 @@
 package com.barsentinel.ui.invalidation
+import com.barsentinel.ui.tierLabel
+import com.barsentinel.ui.precautionLevelLabel
+import com.barsentinel.ui.changedFieldLabel
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -103,7 +108,8 @@ data class InvalidationDiffUiState(
 class InvalidationDiffViewModel(
     envelopeId: String,
     private val envelopeDao: EnvelopeDao,
-    private val compilerDao: CompilerDao
+    private val compilerDao: CompilerDao,
+    private val baseIntervalMinutes: Int = EngagementCompiler.DEFAULT_INTERVAL_MINUTES
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(InvalidationDiffUiState(envelopeId = envelopeId))
@@ -119,7 +125,7 @@ class InvalidationDiffViewModel(
                     ?: throw IllegalStateException("No stored input for $envelopeId v${latest.version}")
                 stored.toCompilerInput() to latest.version
             }.onSuccess { (original, version) ->
-                val result = EngagementCompiler.compile(original)
+                val result = EngagementCompiler.compile(original, baseIntervalMinutes)
                 _state.update {
                     it.copy(
                         version = version,
@@ -127,7 +133,11 @@ class InvalidationDiffViewModel(
                         edited = original,
                         originalResult = result,
                         editedResult = result,
-                        diff = Invalidation.diff(original, original, result, buddyChanged = false),
+                        diff = Invalidation.diff(
+                            original, original, result,
+                            buddyChanged = false,
+                            baseIntervalMinutes = baseIntervalMinutes
+                        ),
                         isLoading = false
                     )
                 }
@@ -145,8 +155,12 @@ class InvalidationDiffViewModel(
             val edited = transform(current.edited ?: original)
             current.copy(
                 edited = edited,
-                editedResult = EngagementCompiler.compile(edited),
-                diff = Invalidation.diff(original, edited, originalResult, buddyChanged = false)
+                editedResult = EngagementCompiler.compile(edited, baseIntervalMinutes),
+                diff = Invalidation.diff(
+                    original, edited, originalResult,
+                    buddyChanged = false,
+                    baseIntervalMinutes = baseIntervalMinutes
+                )
             )
         }
     }
@@ -173,7 +187,12 @@ class InvalidationDiffViewModelFactory(
         require(modelClass.isAssignableFrom(InvalidationDiffViewModel::class.java)) {
             "Unknown ViewModel class: ${modelClass.name}"
         }
-        return InvalidationDiffViewModel(envelopeId, container.envelopeDao, container.compilerDao) as T
+        return InvalidationDiffViewModel(
+            envelopeId,
+            container.envelopeDao,
+            container.compilerDao,
+            container.settingsStore.defaultIntervalMinutes
+        ) as T
     }
 }
 
@@ -193,24 +212,24 @@ fun InvalidationDiffScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
             }
             Text(
-                text = "What changed?",
+                text = stringResource(R.string.invalidation_title),
                 color = TextPrimary,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.weight(1f))
             state.version?.let { version ->
-                Text("Version $version", color = TextMuted, fontSize = 13.sp)
+                Text(stringResource(R.string.invalidation_version, version), color = TextMuted, fontSize = 13.sp)
             }
         }
 
         when {
             state.isLoading -> {
                 Text(
-                    "Loading the saved plan…",
+                    stringResource(R.string.invalidation_loading),
                     color = TextMuted,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
@@ -218,14 +237,14 @@ fun InvalidationDiffScreen(
             }
             state.loadFailed || state.original == null || state.edited == null -> {
                 Text(
-                    "Could not load this plan. Go back and try again.",
+                    stringResource(R.string.invalidation_load_failed),
                     color = TextSecondary,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 TextButton(onClick = onBack) {
-                    Text("Go back", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.invalidation_go_back), color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
             else -> {
@@ -240,46 +259,46 @@ fun InvalidationDiffScreen(
                         .padding(horizontal = 22.dp)
                 ) {
                     Text(
-                        "Edit an answer to see the impact. Nothing is saved yet.",
+                        stringResource(R.string.invalidation_edit_hint),
                         color = TextSecondary,
                         fontSize = 14.sp
                     )
                     Spacer(modifier = Modifier.height(18.dp))
 
                     DiffFieldSection(
-                        title = "Engagement",
+                        title = stringResource(R.string.invalidation_engagement),
                         options = listOf(
-                            EngagementType.COURT_HEARING to "Court hearing",
-                            EngagementType.CLIENT_MEETING to "Client meeting",
-                            EngagementType.HOME_VISIT to "Home visit",
-                            EngagementType.CHAMBER_MEETING to "Chamber meeting",
-                            EngagementType.SITE_VISIT to "Site visit",
-                            EngagementType.OTHER to "Something else"
+                            EngagementType.COURT_HEARING to stringResource(R.string.engagement_court_hearing),
+                            EngagementType.CLIENT_MEETING to stringResource(R.string.engagement_client_meeting),
+                            EngagementType.HOME_VISIT to stringResource(R.string.engagement_home_visit),
+                            EngagementType.CHAMBER_MEETING to stringResource(R.string.engagement_chamber_meeting),
+                            EngagementType.SITE_VISIT to stringResource(R.string.engagement_site_visit),
+                            EngagementType.OTHER to stringResource(R.string.engagement_other)
                         ),
                         selected = edited.engagementType,
                         onSelect = { selected -> viewModel.updateEdited { input -> input.copy(engagementType = selected) } }
                     )
                     DiffFieldSection(
-                        title = "Venue",
+                        title = stringResource(R.string.invalidation_venue),
                         options = listOf(
-                            VenueFamiliarity.OWN_CHAMBER to "My own chamber",
-                            VenueFamiliarity.KNOWN_VENUE to "A place I know well",
-                            VenueFamiliarity.FIRST_VISIT to "First time here",
-                            VenueFamiliarity.OTHER_PREMISES to "Someone else's premises"
+                            VenueFamiliarity.OWN_CHAMBER to stringResource(R.string.venue_own_chamber),
+                            VenueFamiliarity.KNOWN_VENUE to stringResource(R.string.venue_known),
+                            VenueFamiliarity.FIRST_VISIT to stringResource(R.string.venue_first_visit),
+                            VenueFamiliarity.OTHER_PREMISES to stringResource(R.string.venue_other_premises)
                         ),
                         selected = edited.venueFamiliarity,
                         onSelect = { selected -> viewModel.updateEdited { input -> input.copy(venueFamiliarity = selected) } }
                     )
                     DiffFieldSection(
-                        title = "Finish time",
+                        title = stringResource(R.string.compile_finish_time),
                         options = listOf(
-                            false to "Finishes before dark",
-                            true to "Finishes after dark"
+                            false to stringResource(R.string.compile_before_dark),
+                            true to stringResource(R.string.compile_after_dark)
                         ),
                         selected = edited.finishesAfterDark,
                         onSelect = { selected -> viewModel.updateEdited { input -> input.copy(finishesAfterDark = selected) } }
                     )
-                    Text("How long will it take?", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.compile_duration), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(8.dp))
                     val durations = listOf(30, 60, 90, 120, 180, 240)
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -289,9 +308,10 @@ fun InvalidationDiffScreen(
                                     val label = if (minutes >= 60) {
                                         val hours = minutes / 60
                                         val remainder = minutes % 60
-                                        if (remainder == 0) "$hours h" else "$hours h $remainder min"
+                                        if (remainder == 0) stringResource(R.string.common_hours, hours)
+                                        else stringResource(R.string.common_hours_minutes, hours, remainder)
                                     } else {
-                                        "$minutes min"
+                                        stringResource(R.string.common_minutes, minutes)
                                     }
                                     Surface(
                                         shape = BarSentinelShapes.medium,
@@ -315,72 +335,75 @@ fun InvalidationDiffScreen(
                     }
                     Spacer(modifier = Modifier.height(20.dp))
                     DiffFieldSection(
-                        title = "Who will be with you?",
+                        title = stringResource(R.string.compile_with_whom),
                         options = listOf(
-                            Company.ALONE to "Alone",
-                            Company.WITH_COLLEAGUE to "With a colleague",
-                            Company.WITH_CLIENT_ONLY to "With the client only",
-                            Company.GROUP to "With a group"
+                            Company.ALONE to stringResource(R.string.company_alone),
+                            Company.WITH_COLLEAGUE to stringResource(R.string.company_with_colleague),
+                            Company.WITH_CLIENT_ONLY to stringResource(R.string.company_with_client),
+                            Company.GROUP to stringResource(R.string.company_group)
                         ),
                         selected = edited.company,
                         onSelect = { selected -> viewModel.updateEdited { input -> input.copy(company = selected) } }
                     )
                     DiffFieldSection(
-                        title = "Who is the other side?",
+                        title = stringResource(R.string.compile_other_side),
                         options = listOf(
-                            Counterparty.KNOWN to "Someone I know",
-                            Counterparty.REFERRED to "Referred to me",
-                            Counterparty.FIRST_CONTACT to "First contact",
-                            Counterparty.PREVIOUSLY_DIFFICULT to "Previously difficult"
+                            Counterparty.KNOWN to stringResource(R.string.counterparty_known),
+                            Counterparty.REFERRED to stringResource(R.string.counterparty_referred),
+                            Counterparty.FIRST_CONTACT to stringResource(R.string.counterparty_first_contact),
+                            Counterparty.PREVIOUSLY_DIFFICULT to stringResource(R.string.counterparty_difficult)
                         ),
                         selected = edited.counterparty,
                         onSelect = { selected -> viewModel.updateEdited { input -> input.copy(counterparty = selected) } }
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     DiffSelectableOption(
-                        label = "Prefer not to say",
-                        description = "The plan is compiled without this answer.",
+                        label = stringResource(R.string.compile_prefer_not_say),
+                        description = stringResource(R.string.compile_plan_without_answer),
                         selected = edited.counterparty == null,
                         onClick = { viewModel.updateEdited { it.copy(counterparty = null) } }
                     )
                     Spacer(modifier = Modifier.height(20.dp))
                     DiffFieldSection(
-                        title = "Travel",
+                        title = stringResource(R.string.compile_travel),
                         options = listOf(
-                            Travel.OWN_TRANSPORT to "My own transport",
-                            Travel.RIDE_HAILING to "Ride-hailing",
-                            Travel.PUBLIC_TRANSPORT to "Public transport",
-                            Travel.ON_FOOT to "On foot",
-                            Travel.ARRANGED_BY_COUNTERPARTY to "Arranged by the other side"
+                            Travel.OWN_TRANSPORT to stringResource(R.string.travel_own),
+                            Travel.RIDE_HAILING to stringResource(R.string.travel_ride),
+                            Travel.PUBLIC_TRANSPORT to stringResource(R.string.travel_public),
+                            Travel.ON_FOOT to stringResource(R.string.travel_on_foot),
+                            Travel.ARRANGED_BY_COUNTERPARTY to stringResource(R.string.travel_arranged)
                         ),
                         selected = edited.travel,
                         onSelect = { selected -> viewModel.updateEdited { input -> input.copy(travel = selected) } }
                     )
                     DiffFieldSection(
-                        title = "Phone signal at the venue",
+                        title = stringResource(R.string.compile_signal),
                         options = listOf(
-                            Connectivity.GOOD to "Good signal",
-                            Connectivity.POOR to "Poor signal",
-                            Connectivity.UNKNOWN to "Not sure"
+                            Connectivity.GOOD to stringResource(R.string.connectivity_good),
+                            Connectivity.POOR to stringResource(R.string.connectivity_poor),
+                            Connectivity.UNKNOWN to stringResource(R.string.connectivity_unknown)
                         ),
                         selected = edited.connectivity,
                         onSelect = { selected -> viewModel.updateEdited { input -> input.copy(connectivity = selected) } }
                     )
 
                     Spacer(modifier = Modifier.height(24.dp))
-                    Text("Impact", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(stringResource(R.string.invalidation_impact), color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                     Spacer(modifier = Modifier.height(10.dp))
 
                     if (diff == null || diff.changedFields.isEmpty()) {
                         Text(
-                            "Nothing changed yet — edit a field to see the impact.",
+                            stringResource(R.string.invalidation_nothing_changed),
                             color = TextMuted,
                             fontSize = 14.sp
                         )
                     } else {
                         GlassColumnCard {
                             Text(
-                                "Changed: ${diff.changedFields.joinToString(", ")}",
+                                stringResource(
+                                R.string.invalidation_changed,
+                                diff.changedFields.joinToString(", ") { field -> changedFieldLabel(field) }
+                            ),
                                 color = TextPrimary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -388,7 +411,7 @@ fun InvalidationDiffScreen(
                             if (diff.tierChanged && originalResult != null && editedResult != null) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    "Risk tier: ${originalResult.tier} → ${editedResult.tier}",
+                                    stringResource(R.string.invalidation_tier, tierLabel(originalResult.tier.name), tierLabel(editedResult.tier.name)),
                                     color = TextSecondary,
                                     fontSize = 14.sp
                                 )
@@ -396,7 +419,7 @@ fun InvalidationDiffScreen(
                             if (diff.intervalChanged && originalResult != null && editedResult != null) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    "Check-in interval: ${originalResult.intervalMinutes} min → ${editedResult.intervalMinutes} min",
+                                    stringResource(R.string.invalidation_interval, originalResult.intervalMinutes, editedResult.intervalMinutes),
                                     color = TextSecondary,
                                     fontSize = 14.sp
                                 )
@@ -404,7 +427,11 @@ fun InvalidationDiffScreen(
                             if (diff.unchanged.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    "${diff.unchanged.size} precaution${if (diff.unchanged.size == 1) "" else "s"} unchanged.",
+                                    if (diff.unchanged.size == 1) {
+                                        stringResource(R.string.invalidation_unchanged_one, diff.unchanged.size)
+                                    } else {
+                                        stringResource(R.string.invalidation_unchanged_many, diff.unchanged.size)
+                                    },
                                     color = TextMuted,
                                     fontSize = 13.sp
                                 )
@@ -412,7 +439,7 @@ fun InvalidationDiffScreen(
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         if (diff.invalidated.isNotEmpty()) {
-                            Text("No longer applies", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.invalidation_no_longer), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(modifier = Modifier.height(8.dp))
                             diff.invalidated.forEach { precaution ->
                                 PrecautionRow(precaution)
@@ -420,7 +447,7 @@ fun InvalidationDiffScreen(
                             }
                         }
                         if (diff.newlyRequired.isNotEmpty()) {
-                            Text("Newly required", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.invalidation_newly_required), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(modifier = Modifier.height(8.dp))
                             diff.newlyRequired.forEach { precaution ->
                                 PrecautionRow(precaution)
@@ -435,8 +462,7 @@ fun InvalidationDiffScreen(
                                 border = BorderStroke(1.dp, DangerBorder)
                             ) {
                                 Text(
-                                    "Re-acceptance pending — the buddy must accept the revised plan. " +
-                                        "No buddy is notified; recorded as pending only.",
+                                    stringResource(R.string.precautions_reacceptance_pending),
                                     color = DangerText,
                                     fontSize = 14.sp,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
@@ -449,7 +475,7 @@ fun InvalidationDiffScreen(
 
                 Column(modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp)) {
                     GoldButton(
-                        text = "Revise plan",
+                        text = stringResource(R.string.invalidation_revise),
                         enabled = diff?.changedFields?.isNotEmpty() == true,
                         onClick = {
                             val editedInput = state.edited ?: return@GoldButton
@@ -460,7 +486,7 @@ fun InvalidationDiffScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        "Revising saves a new version.",
+                        stringResource(R.string.invalidation_revise_hint),
                         color = TextFaint,
                         fontSize = 12.sp
                     )
@@ -548,7 +574,7 @@ private fun DiffSelectableOption(
 private fun PrecautionRow(precaution: Precaution) {
     GlassColumnCard {
         Text(
-            "${precaution.ruleId} · ${precaution.level}",
+            "${precaution.ruleId} · ${precautionLevelLabel(precaution.level.name)}",
             color = Gold,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold

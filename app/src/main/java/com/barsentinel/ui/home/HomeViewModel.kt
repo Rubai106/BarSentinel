@@ -23,14 +23,14 @@ import kotlinx.coroutines.launch
 sealed interface HomeUiState {
     data object Loading : HomeUiState
     data class NoEnvelope(val draftCount: Int = 0) : HomeUiState
-    data class Proposed(val envelope: EnvelopeEntity, val buddyLabel: String) : HomeUiState
+    data class Proposed(val envelope: EnvelopeEntity, val buddyLabel: String?) : HomeUiState
     data class Live(
         val envelope: EnvelopeEntity,
         val minutesLeft: Int,
         val fractionLeft: Float,
         val checkInCurrent: Int,
         val checkInTotal: Int,
-        val buddyLabel: String
+        val buddyLabel: String?
     ) : HomeUiState
 }
 
@@ -86,7 +86,6 @@ class HomeViewModel(
         }
         val buddyLabel = current.buddyId
             ?.let { contactDao.getById(it)?.name }
-            ?: "No buddy assigned yet"
         if (live == null) {
             _state.value = HomeUiState.Proposed(current, buddyLabel)
             return

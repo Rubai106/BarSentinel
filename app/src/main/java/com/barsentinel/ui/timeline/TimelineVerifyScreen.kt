@@ -1,4 +1,7 @@
 package com.barsentinel.ui.timeline
+import com.barsentinel.ui.eventTypeLabel
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,7 +59,7 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         IconButton(onClick = onBack) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+            Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }
         Column(
             modifier = Modifier
@@ -66,16 +69,14 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
                 .padding(bottom = 32.dp)
         ) {
             Text(
-                "Timeline + verify",
+                stringResource(R.string.timeline_title),
                 color = TextPrimary,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "Every event this envelope recorded, in order, with the hash " +
-                    "that links it to the one before. Re-verifying re-checks the " +
-                    "whole chain from the start.",
+                stringResource(R.string.timeline_intro),
                 color = TextSecondary,
                 fontSize = 14.sp
             )
@@ -91,7 +92,7 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     TextButton(onClick = { viewModel.reverify() }) {
-                        Text("Re-verify", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.timeline_reverify), color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -102,11 +103,7 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    "The chain proves this record has not changed since it was " +
-                        "written, and a separate record of the last event's hash — kept " +
-                        "apart from the database — catches events cut off the end. It does " +
-                        "not prove the events themselves were true, and it cannot rule out " +
-                        "someone rewriting the database and that separate record together.",
+                    stringResource(R.string.timeline_chain_note),
                     color = TextMuted,
                     fontSize = 13.sp
                 )
@@ -114,21 +111,21 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
 
             if (state.events.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(20.dp))
-                Text("Events", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.timeline_events), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(10.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     state.events.forEach { event ->
                         GlassColumnCard {
                             Row(verticalAlignment = Alignment.Top) {
                                 Text(
-                                    "#${event.sequence}",
+                                    stringResource(R.string.common_event_number, event.sequence),
                                     color = TextMuted,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.padding(horizontal = 6.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(event.eventType, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    Text(eventTypeLabel(event.eventType), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         formatLocalTime(event.timestampEpochMillis),
@@ -150,11 +147,12 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
     }
 }
 
+@Composable
 private fun verdictTitle(verdict: HashChain.Verification, eventCount: Int): String = when (verdict) {
-    HashChain.Verification.Valid -> "Chain intact · $eventCount events"
-    HashChain.Verification.Empty -> "No events yet"
-    is HashChain.Verification.Broken -> "Broken at event #${verdict.sequence}"
-    is HashChain.Verification.AnchorMismatch -> "Record incomplete"
+    HashChain.Verification.Valid -> stringResource(R.string.timeline_verdict_valid, eventCount)
+    HashChain.Verification.Empty -> stringResource(R.string.timeline_verdict_empty)
+    is HashChain.Verification.Broken -> stringResource(R.string.timeline_verdict_broken, verdict.sequence)
+    is HashChain.Verification.AnchorMismatch -> stringResource(R.string.timeline_verdict_incomplete)
 }
 
 private fun verdictColor(verdict: HashChain.Verification) = when (verdict) {
@@ -164,11 +162,12 @@ private fun verdictColor(verdict: HashChain.Verification) = when (verdict) {
     is HashChain.Verification.AnchorMismatch -> Danger
 }
 
+@Composable
 private fun verdictDetail(verdict: HashChain.Verification): String = when (verdict) {
     HashChain.Verification.Valid ->
-        "Every event links to the one before it, and no event has changed since it was written."
+        stringResource(R.string.timeline_valid_detail)
     HashChain.Verification.Empty ->
-        "No events recorded for this envelope yet. Saving a plan records its first event."
+        stringResource(R.string.timeline_empty_detail)
     is HashChain.Verification.Broken ->
         verdict.reason
     is HashChain.Verification.AnchorMismatch ->

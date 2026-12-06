@@ -1,4 +1,8 @@
 package com.barsentinel.ui.compile
+import com.barsentinel.ui.resolve
+import com.barsentinel.ui.UiMessage
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -74,7 +78,7 @@ fun CompileFlowScreen(onExit: () -> Unit) {
         factory = CompileViewModelFactory(CompileDraftStore(context), app.container, RevisionStore(context))
     )
     val state by viewModel.state.collectAsState()
-    var templateNotice by remember { mutableStateOf<String?>(null) }
+    var templateNotice by remember { mutableStateOf<UiMessage?>(null) }
 
     BackHandler(enabled = state.step != CompileStep.TYPE) {
         viewModel.back()
@@ -87,10 +91,10 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                     if (!viewModel.back()) onExit()
                 }
             ) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
             }
             Text(
-                text = if (state.step == CompileStep.REVIEW) "Your precautions" else "New envelope",
+                text = if (state.step == CompileStep.REVIEW) stringResource(R.string.compile_your_precautions) else stringResource(R.string.compile_new_envelope),
                 color = TextPrimary,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold
@@ -98,7 +102,7 @@ fun CompileFlowScreen(onExit: () -> Unit) {
             Spacer(modifier = Modifier.weight(1f))
             if (state.step != CompileStep.REVIEW) {
                 TextButton(onClick = { viewModel.clearAnswers() }) {
-                    Text("Clear answers", color = TextMuted, fontSize = 13.sp)
+                    Text(stringResource(R.string.compile_clear_answers), color = TextMuted, fontSize = 13.sp)
                 }
             }
         }
@@ -120,7 +124,7 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                 )
                 Spacer(modifier = Modifier.size(12.dp))
                 Text(
-                    "Step ${stepIndex + 1} of 5",
+                    stringResource(R.string.compile_step, stepIndex + 1),
                     color = TextMuted,
                     fontSize = 13.sp
                 )
@@ -130,7 +134,7 @@ fun CompileFlowScreen(onExit: () -> Unit) {
 
         templateNotice?.let { notice ->
             Text(
-                notice,
+                notice.resolve(),
                 color = Gold,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
@@ -138,7 +142,7 @@ fun CompileFlowScreen(onExit: () -> Unit) {
         }
         if (state.restoredDraft && state.step == CompileStep.TYPE) {
             Text(
-                "Your saved draft is loaded. Change any answer, or clear it to start fresh.",
+                stringResource(R.string.compile_draft_loaded),
                 color = TextMuted,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
@@ -165,9 +169,12 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                     CompileStep.TYPE -> TypeStep(
                         selected = state.answers.type,
                         onSelect = { selected -> viewModel.updateAnswers { it.copy(type = selected) } },
-                        onTemplate = { template ->
+                        onTemplate = { template, templateLabel ->
                             viewModel.applyTemplate(template)
-                            templateNotice = "Template applied: ${template.label}. Adjust any answer."
+                            templateNotice = UiMessage.Res(
+                                R.string.compile_template_applied,
+                                listOf(templateLabel)
+                            )
                         }
                     )
                     CompileStep.VENUE -> VenueStep(
@@ -202,7 +209,7 @@ fun CompileFlowScreen(onExit: () -> Unit) {
 
             Column(modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp)) {
                 GoldButton(
-                    text = if (state.step == CompileStep.TRAVEL) "See precautions" else "Continue",
+                    text = if (state.step == CompileStep.TRAVEL) stringResource(R.string.compile_see_precautions) else stringResource(R.string.compile_continue),
                     enabled = viewModel.canContinue(state),
                     onClick = {
                         templateNotice = null
@@ -211,7 +218,7 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    "Draft autosaved. Nothing is sent or shared while you answer.",
+                    stringResource(R.string.compile_draft_autosaved),
                     color = TextFaint,
                     fontSize = 12.sp
                 )
@@ -303,40 +310,41 @@ private fun SelectableOption(
 private fun TypeStep(
     selected: EngagementType?,
     onSelect: (EngagementType) -> Unit,
-    onTemplate: (CompileTemplate) -> Unit
+    onTemplate: (CompileTemplate, String) -> Unit
 ) {
     StepHeading(
-        "What kind of engagement is this?",
-        "Start from a template if one fits — you can change every answer afterwards."
+        stringResource(R.string.compile_type_title),
+        stringResource(R.string.compile_type_help)
     )
-    Text("Start from a template", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Text(stringResource(R.string.compile_start_template), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     Spacer(modifier = Modifier.height(8.dp))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         CompileTemplates.all.forEach { template ->
+            val templateLabel = stringResource(template.labelRes)
             GlassColumnCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(template.label, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Text(template.description, color = TextMuted, fontSize = 13.sp)
+                        Text(templateLabel, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(template.descriptionRes), color = TextMuted, fontSize = 13.sp)
                     }
-                    TextButton(onClick = { onTemplate(template) }) {
-                        Text("Use", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { onTemplate(template, templateLabel) }) {
+                        Text(stringResource(R.string.compile_use), color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
     }
     Spacer(modifier = Modifier.height(20.dp))
-    Text("Or answer from scratch", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Text(stringResource(R.string.compile_from_scratch), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     Spacer(modifier = Modifier.height(8.dp))
     OptionList(
         options = listOf(
-            EngagementType.COURT_HEARING to "Court hearing",
-            EngagementType.CLIENT_MEETING to "Client meeting",
-            EngagementType.HOME_VISIT to "Home visit",
-            EngagementType.CHAMBER_MEETING to "Chamber meeting",
-            EngagementType.SITE_VISIT to "Site visit",
-            EngagementType.OTHER to "Something else"
+            EngagementType.COURT_HEARING to stringResource(R.string.engagement_court_hearing),
+            EngagementType.CLIENT_MEETING to stringResource(R.string.engagement_client_meeting),
+            EngagementType.HOME_VISIT to stringResource(R.string.engagement_home_visit),
+            EngagementType.CHAMBER_MEETING to stringResource(R.string.engagement_chamber_meeting),
+            EngagementType.SITE_VISIT to stringResource(R.string.engagement_site_visit),
+            EngagementType.OTHER to stringResource(R.string.engagement_other)
         ),
         selected = selected,
         onSelect = onSelect
@@ -346,15 +354,15 @@ private fun TypeStep(
 @Composable
 private fun VenueStep(selected: VenueFamiliarity?, onSelect: (VenueFamiliarity) -> Unit) {
     StepHeading(
-        "How well do you know the place?",
-        "First visits and other people's premises change the plan."
+        stringResource(R.string.compile_venue_title),
+        stringResource(R.string.compile_venue_help)
     )
     OptionList(
         options = listOf(
-            VenueFamiliarity.OWN_CHAMBER to "My own chamber",
-            VenueFamiliarity.KNOWN_VENUE to "A place I know well",
-            VenueFamiliarity.FIRST_VISIT to "First time here",
-            VenueFamiliarity.OTHER_PREMISES to "Someone else's premises"
+            VenueFamiliarity.OWN_CHAMBER to stringResource(R.string.venue_own_chamber),
+            VenueFamiliarity.KNOWN_VENUE to stringResource(R.string.venue_known),
+            VenueFamiliarity.FIRST_VISIT to stringResource(R.string.venue_first_visit),
+            VenueFamiliarity.OTHER_PREMISES to stringResource(R.string.venue_other_premises)
         ),
         selected = selected,
         onSelect = onSelect
@@ -369,18 +377,18 @@ private fun TimeStep(
     onDuration: (Int) -> Unit
 ) {
     StepHeading(
-        "When does it finish, and how long?",
-        "Check-ins are planned around the finish time. After-dark finishes get shorter intervals."
+        stringResource(R.string.compile_time_title),
+        stringResource(R.string.compile_time_help)
     )
-    Text("Finish time", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Text(stringResource(R.string.compile_finish_time), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     Spacer(modifier = Modifier.height(8.dp))
     OptionList(
-        options = listOf(false to "Finishes before dark", true to "Finishes after dark"),
+        options = listOf(false to stringResource(R.string.compile_before_dark), true to stringResource(R.string.compile_after_dark)),
         selected = afterDark,
         onSelect = onAfterDark
     )
     Spacer(modifier = Modifier.height(20.dp))
-    Text("How long will it take?", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Text(stringResource(R.string.compile_duration), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     Spacer(modifier = Modifier.height(8.dp))
     val durations = listOf(30, 60, 90, 120, 180, 240)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -390,9 +398,10 @@ private fun TimeStep(
                     val label = if (minutes >= 60) {
                         val hours = minutes / 60
                         val remainder = minutes % 60
-                        if (remainder == 0) "$hours h" else "$hours h $remainder min"
+                        if (remainder == 0) stringResource(R.string.common_hours, hours)
+                        else stringResource(R.string.common_hours_minutes, hours, remainder)
                     } else {
-                        "$minutes min"
+                        stringResource(R.string.common_minutes, minutes)
                     }
                     Surface(
                         shape = BarSentinelShapes.medium,
@@ -425,38 +434,38 @@ private fun PeopleStep(
     onCounterparty: (Counterparty?) -> Unit
 ) {
     StepHeading(
-        "Who will be with you, and who is the other side?",
-        "Being alone changes the plan. The second question is optional — “Prefer not to say” is a valid answer."
+        stringResource(R.string.compile_people_title),
+        stringResource(R.string.compile_people_help)
     )
-    Text("Who will be with you?", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Text(stringResource(R.string.compile_with_whom), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     Spacer(modifier = Modifier.height(8.dp))
     OptionList(
         options = listOf(
-            Company.ALONE to "Alone",
-            Company.WITH_COLLEAGUE to "With a colleague",
-            Company.WITH_CLIENT_ONLY to "With the client only",
-            Company.GROUP to "With a group"
+            Company.ALONE to stringResource(R.string.company_alone),
+            Company.WITH_COLLEAGUE to stringResource(R.string.company_with_colleague),
+            Company.WITH_CLIENT_ONLY to stringResource(R.string.company_with_client),
+            Company.GROUP to stringResource(R.string.company_group)
         ),
         selected = company,
         onSelect = onCompany
     )
     Spacer(modifier = Modifier.height(20.dp))
-    Text("Who is the other side?", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Text(stringResource(R.string.compile_other_side), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     Spacer(modifier = Modifier.height(8.dp))
     OptionList(
         options = listOf(
-            Counterparty.KNOWN to "Someone I know",
-            Counterparty.REFERRED to "Referred to me",
-            Counterparty.FIRST_CONTACT to "First contact",
-            Counterparty.PREVIOUSLY_DIFFICULT to "Previously difficult"
+            Counterparty.KNOWN to stringResource(R.string.counterparty_known),
+            Counterparty.REFERRED to stringResource(R.string.counterparty_referred),
+            Counterparty.FIRST_CONTACT to stringResource(R.string.counterparty_first_contact),
+            Counterparty.PREVIOUSLY_DIFFICULT to stringResource(R.string.counterparty_difficult)
         ),
         selected = if (counterpartySet) counterparty else null,
         onSelect = onCounterparty
     )
     Spacer(modifier = Modifier.height(10.dp))
     SelectableOption(
-        label = "Prefer not to say",
-        description = "The plan is compiled without this answer.",
+        label = stringResource(R.string.compile_prefer_not_say),
+        description = stringResource(R.string.compile_plan_without_answer),
         selected = counterpartySet && counterparty == null,
         onClick = { onCounterparty(null) }
     )
@@ -470,30 +479,30 @@ private fun TravelStep(
     onConnectivity: (Connectivity) -> Unit
 ) {
     StepHeading(
-        "How are you getting there, and what is the signal like?",
-        "Travel arranged by the other side, and poor signal, both change the plan."
+        stringResource(R.string.compile_travel_title),
+        stringResource(R.string.compile_travel_help)
     )
-    Text("Travel", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Text(stringResource(R.string.compile_travel), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     Spacer(modifier = Modifier.height(8.dp))
     OptionList(
         options = listOf(
-            Travel.OWN_TRANSPORT to "My own transport",
-            Travel.RIDE_HAILING to "Ride-hailing",
-            Travel.PUBLIC_TRANSPORT to "Public transport",
-            Travel.ON_FOOT to "On foot",
-            Travel.ARRANGED_BY_COUNTERPARTY to "Arranged by the other side"
+            Travel.OWN_TRANSPORT to stringResource(R.string.travel_own),
+            Travel.RIDE_HAILING to stringResource(R.string.travel_ride),
+            Travel.PUBLIC_TRANSPORT to stringResource(R.string.travel_public),
+            Travel.ON_FOOT to stringResource(R.string.travel_on_foot),
+            Travel.ARRANGED_BY_COUNTERPARTY to stringResource(R.string.travel_arranged)
         ),
         selected = travel,
         onSelect = onTravel
     )
     Spacer(modifier = Modifier.height(20.dp))
-    Text("Phone signal at the venue", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Text(stringResource(R.string.compile_signal), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     Spacer(modifier = Modifier.height(8.dp))
     OptionList(
         options = listOf(
-            Connectivity.GOOD to "Good signal",
-            Connectivity.POOR to "Poor signal",
-            Connectivity.UNKNOWN to "Not sure"
+            Connectivity.GOOD to stringResource(R.string.connectivity_good),
+            Connectivity.POOR to stringResource(R.string.connectivity_poor),
+            Connectivity.UNKNOWN to stringResource(R.string.connectivity_unknown)
         ),
         selected = connectivity,
         onSelect = onConnectivity

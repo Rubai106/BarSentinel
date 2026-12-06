@@ -1,4 +1,7 @@
 package com.barsentinel.ui.home
+import com.barsentinel.ui.engagementLabel
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -64,8 +67,8 @@ import java.util.Locale
 
 /**
  * Home screen (spec §11), from real Room data only: one status, one clear
- * action. No demo data, no preview switcher. SOS is not on Home in this
- * build — it returns with real escalation in Phase 4.
+ * action. No demo data, no preview switcher. SOS lives on the live
+ * envelope's detail screen, not on Home, so it always acts on a live plan.
  */
 @Composable
 fun HomeScreen(
@@ -132,15 +135,15 @@ fun HomeScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 InfoCard(
                     icon = Icons.Filled.Lock,
-                    title = "Evidence vault",
-                    subtitle = "$vaultCount items",
+                    title = stringResource(R.string.home_vault_title),
+                    subtitle = stringResource(R.string.home_vault_items, vaultCount),
                     onClick = onOpenVault,
                     modifier = Modifier.weight(1f)
                 )
                 InfoCard(
                     icon = Icons.Filled.History,
-                    title = "Envelopes",
-                    subtitle = "$envelopeCount saved",
+                    title = stringResource(R.string.home_envelopes_title),
+                    subtitle = stringResource(R.string.home_envelopes_saved, envelopeCount),
                     onClick = onOpenEnvelopes,
                     modifier = Modifier.weight(1f)
                 )
@@ -151,10 +154,10 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.Center
             ) {
                 TextButton(onClick = onOpenPrivacy) {
-                    Text("Privacy centre", color = TextMuted, fontSize = 14.sp)
+                    Text(stringResource(R.string.home_privacy), color = TextMuted, fontSize = 14.sp)
                 }
                 TextButton(onClick = onSignOut) {
-                    Text("Sign out", color = TextMuted, fontSize = 14.sp)
+                    Text(stringResource(R.string.home_sign_out), color = TextMuted, fontSize = 14.sp)
                 }
             }
         }
@@ -181,9 +184,9 @@ private fun NoEnvelopeContent(
     onOpenEnvelopes: () -> Unit
 ) {
     Spacer(modifier = Modifier.height(16.dp))
-    Text("Good evening", color = TextMuted, fontSize = 14.sp)
+    Text(stringResource(R.string.home_greeting), color = TextMuted, fontSize = 14.sp)
     Text(
-        "Advocate",
+        stringResource(R.string.home_advocate),
         color = TextPrimary,
         fontSize = 26.sp,
         fontWeight = FontWeight.ExtraBold
@@ -197,7 +200,7 @@ private fun NoEnvelopeContent(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "No live envelope",
+            text = stringResource(R.string.home_no_live),
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             color = TextPrimary,
@@ -205,7 +208,7 @@ private fun NoEnvelopeContent(
             fontWeight = FontWeight.ExtraBold
         )
         Text(
-            text = "Start one before your next engagement.",
+            text = stringResource(R.string.home_no_live_hint),
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             color = TextSecondary,
@@ -213,7 +216,7 @@ private fun NoEnvelopeContent(
         )
     }
     Spacer(modifier = Modifier.height(14.dp))
-    GoldButton(text = "Start an envelope →", onClick = onStartEnvelope)
+    GoldButton(text = stringResource(R.string.home_start_envelope), onClick = onStartEnvelope)
     if (draftCount > 0) {
         Spacer(modifier = Modifier.height(8.dp))
         Row(
@@ -222,7 +225,7 @@ private fun NoEnvelopeContent(
         ) {
             TextButton(onClick = onOpenEnvelopes) {
                 Text(
-                    if (draftCount == 1) "1 draft plan saved" else "$draftCount draft plans saved",
+                    if (draftCount == 1) stringResource(R.string.home_draft_one) else stringResource(R.string.home_drafts_many, draftCount),
                     color = TextMuted,
                     fontSize = 14.sp
                 )
@@ -234,20 +237,20 @@ private fun NoEnvelopeContent(
 @Composable
 private fun ProposedContent(
     envelope: EnvelopeEntity,
-    buddyLabel: String,
+    buddyLabel: String?,
     onOpenEnvelope: () -> Unit
 ) {
     Spacer(modifier = Modifier.height(16.dp))
     GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
         Text(
-            "Proposed",
+            stringResource(R.string.home_proposed),
             color = TextPrimary,
             fontSize = 24.sp,
             fontWeight = FontWeight.ExtraBold
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            "${prettyType(envelope.type)} · ${envelope.areaLabel}",
+            "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
             color = TextSecondary,
             fontSize = 13.sp
         )
@@ -258,18 +261,18 @@ private fun ProposedContent(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            "Buddy: $buddyLabel",
+            stringResource(R.string.home_buddy, buddyLabel ?: stringResource(R.string.home_no_buddy)),
             color = TextMuted,
             fontSize = 13.sp
         )
         Text(
-            "No acceptance recorded yet.",
+            stringResource(R.string.home_no_acceptance),
             color = TextMuted,
             fontSize = 13.sp
         )
     }
     Spacer(modifier = Modifier.height(14.dp))
-    GoldButton(text = "Open envelope →", onClick = onOpenEnvelope)
+    GoldButton(text = stringResource(R.string.home_open_envelope), onClick = onOpenEnvelope)
 }
 
 @Composable
@@ -279,7 +282,7 @@ private fun LiveContent(
     fractionLeft: Float,
     checkInCurrent: Int,
     checkInTotal: Int,
-    buddyLabel: String,
+    buddyLabel: String?,
     onOpenEnvelope: () -> Unit
 ) {
     Spacer(modifier = Modifier.height(16.dp))
@@ -291,19 +294,19 @@ private fun LiveContent(
         Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                "Envelope live",
+                stringResource(R.string.home_envelope_live),
                 color = TextPrimary,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "${prettyType(envelope.type)} · ${envelope.areaLabel}",
+                "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
                 color = TextSecondary,
                 fontSize = 12.5.sp
             )
             Text(
-                "Check-in $checkInCurrent of $checkInTotal · every ${envelope.intervalMinutes} min",
+                stringResource(R.string.home_checkin_progress, checkInCurrent, checkInTotal, envelope.intervalMinutes),
                 color = TextSecondary,
                 fontSize = 12.5.sp
             )
@@ -314,14 +317,14 @@ private fun LiveContent(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "Buddy: $buddyLabel",
+                stringResource(R.string.home_buddy, buddyLabel ?: stringResource(R.string.home_no_buddy)),
                 color = TextMuted,
                 fontSize = 12.5.sp
             )
         }
     }
     Spacer(modifier = Modifier.height(14.dp))
-    GoldButton(text = "Open envelope →", onClick = onOpenEnvelope)
+    GoldButton(text = stringResource(R.string.home_open_envelope), onClick = onOpenEnvelope)
 }
 
 @Composable
@@ -369,14 +372,6 @@ private fun InfoCard(
             contentDescription = null,
             tint = TextFaint
         )
-    }
-}
-
-/** "CLIENT_MEETING" -> "Client meeting". */
-private fun prettyType(raw: String): String {
-    val words = raw.lowercase(Locale.getDefault()).split('_')
-    return words.joinToString(" ") { word ->
-        word.replaceFirstChar { it.uppercaseChar() }
     }
 }
 

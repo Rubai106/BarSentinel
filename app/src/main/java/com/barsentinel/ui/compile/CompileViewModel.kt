@@ -16,6 +16,7 @@ import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.PrecautionEntity
 import com.barsentinel.data.local.TimelineWriter
+import com.barsentinel.data.settings.SettingsStore
 import com.barsentinel.domain.compiler.CompileResult
 import com.barsentinel.domain.compiler.CompilerInput
 import com.barsentinel.domain.compiler.EngagementCompiler
@@ -47,6 +48,8 @@ data class CompileUiState(
     val dismissals: Map<String, String> = emptyMap(),
     /** The compiled plan, set when the review page is entered. */
     val result: CompileResult? = null,
+    /** The base interval the result was compiled from (the advocate's setting, or 30). */
+    val baseIntervalMinutes: Int = EngagementCompiler.DEFAULT_INTERVAL_MINUTES,
     val isSaving: Boolean = false,
     val savedEnvelopeId: String? = null,
     val saveFailed: Boolean = false,
@@ -68,7 +71,9 @@ class CompileViewModel(
     private val timelineWriter: TimelineWriter,
     private val authRepository: AuthRepository,
     private val chainHeadAnchor: ChainHeadAnchor? = null,
-    private val revisionStore: RevisionStore? = null
+    private val revisionStore: RevisionStore? = null,
+    /** The advocate's own check-in default from Settings; the compiler starts from it. */
+    private val settingsStore: SettingsStore? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CompileUiState())
@@ -166,7 +171,14 @@ class CompileViewModel(
     /** Recompiles from the current answers. Only valid once all answers exist. */
     fun compile() {
         val input = _state.value.answers.toCompilerInput() ?: return
-        _state.update { it.copy(result = EngagementCompiler.compile(input)) }
+        val baseInterval = settingsStore?.defaultIntervalMinutes
+            ?: EngagementCompiler.DEFAULT_INTERVAL_MINUTES
+        _state.update {
+            it.copy(
+                result = EngagementCompiler.compile(input, baseInterval),
+                baseIntervalMinutes = baseInterval
+            )
+        }
     }
 
     fun dismissPrecaution(ruleId: String, reason: String) {
@@ -431,7 +443,8 @@ class CompileViewModelFactory(
             TimelineWriter(container.timelineDao),
             container.authRepository,
             container.chainHeadAnchor,
-            revisionStore
+            revisionStore,
+            container.settingsStore
         ) as T
     }
 }

@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <files-path name="evidence" path="evidence/" />
+    <!-- Settings export: the export JSON is written to cacheDir and shared
+         through this provider path. Cache files are private to the app;
+         the share grants one-time read access to the chosen app only. -->
+    <cache-path name="export" path="." />
 </paths>

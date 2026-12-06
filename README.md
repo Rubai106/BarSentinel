@@ -17,9 +17,10 @@ Course: CSE489 — Android Application Development, BRAC University.
 Read these before any claim about what the app does:
 
 - BarSentinel **cannot guarantee an emergency-service response**. SOS is
-  not built yet: nothing in this build sends an alert. SOS returns with
-  real escalation in Phase 4. Buddy notification and the 999 dialler are
-  planned (Phases 3–4); the response would be theirs, not the app's.
+  built: 3-second hold, cancel window, device-auth gate, SMS to the buddy
+  and trusted contacts, and the 999 dialler — which opens the dialler, it
+  does not call by itself. SMS delivery is not guaranteed, and the
+  response would be the buddy's or the emergency service's, not the app's.
 - With **no data signal and no cellular service** anywhere in the chain,
   delivery cannot be guaranteed. The app says so on screen.
 - The hash chain proves the record **has not changed since it was written**.
@@ -42,11 +43,11 @@ follow spec §18; the current phase is marked below.
 |---|---|---|
 | 1. Foundations | Skeleton, Room schema, navigation, design system, privacy centre | **Done — this build** |
 | 2. Compiler | Rules engine, catalogue v1.0.1, wizard, precautions review, scenario suite | **Done — wizard, precautions review, scenario tester, draft save** |
-| 3. Envelope + buddy | Lifecycle, versioned acceptance, backend mirror, scheduler skeleton | Registration + login done (Firebase email + password); envelope lifecycle done; buddy acceptance still to build |
-| 4. Escalation | Check-ins, grace, steps 0–4, transport ladder, stand-down | Not started |
-| 5. Location escrow | Foreground service, adaptive sampling, status-only buddy view, release + deletion | Not started |
-| 6. Timeline + vault | Hash chain UI, export + offline verify, evidence capture, access log | Chain engine + tests done; verify UI + DRAFT_CREATED writer built 24 Nov 2026 as the auth-independent half of the Milestone 2 plan (5 new tests pass; UI not compile-verified in the sandbox — first full build in Android Studio); evidence capture + vault UI built Dec 2026 |
-| 7. Invalidation + polish | Diff UI, offline states, Bangla pass, accessibility pass | Diff UI built Dec 2026; offline states, Bangla and accessibility still to do |
+| 3. Envelope + buddy | Lifecycle, versioned acceptance, backend mirror, scheduler skeleton | Registration + login done (Firebase email + password); envelope lifecycle done; buddy acceptance built — Firestore proposals, versioned accept/decline, mirror back to the advocate, buddy-side missed-check-in detection (WorkManager) |
+| 4. Escalation | Check-ins, grace, steps 0–4, transport ladder, stand-down | SOS built (hold, cancel window, device-auth gate, SMS, timeline + mirror); check-in grace and the step 0–4 ladder not built |
+| 5. Location escrow | Foreground service, adaptive sampling, status-only buddy view, release + deletion | Status-only buddy view enforced by Firestore rules; location written only at SOS / escalation; foreground service and adaptive sampling not built |
+| 6. Timeline + vault | Hash chain UI, export + offline verify, evidence capture, access log | Chain engine + tests done; verify UI + DRAFT_CREATED writer built 24 Nov 2026 as the auth-independent half of the Milestone 2 plan (5 new tests pass; UI not compile-verified in the sandbox — first full build in Android Studio); evidence capture + vault UI built Dec 2026; JSON export + delete-my-data built in Settings Dec 2026 |
+| 7. Invalidation + polish | Diff UI, offline states, Bangla pass, accessibility pass | Diff UI built Dec 2026; Bangla pass in progress in this build; offline states, accessibility still to do |
 | 8. Showcase freeze | Demo build, script rehearsal, case study, measurements published | Not started |
 
 ### Evidence gates (spec §2)
@@ -57,8 +58,8 @@ A gate stays **AT RISK** until its evidence exists. Nothing here is assumed.
 |---|---|
 | G1 Compiler correctness — 33/33 scenario suite | Suite passes locally (28 compile + 5 invalidation cases); the in-app tester ships the same cases; CI runs the unit tests on every push to main |
 | G2 Invalidation works | Engine + UI built Dec 2026; device check pending |
-| G3 Dead-phone escalation | Not yet measured |
-| G4 Location escrow honoured | Not yet measured |
+| G3 Dead-phone escalation | Buddy-side missed-check-in detection built (WorkManager on the buddy's phone); on-device timing not yet measured |
+| G4 Location escrow honoured | No location while healthy, enforced by Firestore rules; location written only at SOS / escalation; on-device check pending |
 | G5 Hash chain verifies | Unit tests pass (clean, tampered, deleted, reordered, tail deletion via the chain-head anchor; anchor recorded only after the Room commit, reconciled after a verified chain, and adopted from the verified head when none was recorded); live tamper demo pending |
 | G6 Offline honesty | Not yet measured |
 | G7 Battery measured | Not yet measured |

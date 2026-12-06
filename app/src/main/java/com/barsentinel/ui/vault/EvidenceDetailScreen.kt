@@ -1,4 +1,8 @@
 package com.barsentinel.ui.vault
+import com.barsentinel.ui.evidenceTypeLabel
+import com.barsentinel.ui.evidenceEnvelopeLabel
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -114,7 +118,7 @@ fun EvidenceDetailScreen(
             .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+            Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }
         Column(
             modifier = Modifier
@@ -124,33 +128,32 @@ fun EvidenceDetailScreen(
                 .padding(bottom = 32.dp)
         ) {
             Text(
-                "Evidence",
+                stringResource(R.string.vault_evidence_title),
                 color = TextPrimary,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                "Stored on this phone only. Hashes show if a file changed since capture.",
+                stringResource(R.string.vault_subtitle),
                 color = TextSecondary,
                 fontSize = 13.sp
             )
             Spacer(modifier = Modifier.height(16.dp))
 
             when {
-                state.isLoading -> Text("Loading…", color = TextMuted, fontSize = 14.sp)
+                state.isLoading -> Text(stringResource(R.string.common_loading), color = TextMuted, fontSize = 14.sp)
                 item == null -> Text(
-                    "Item not found. Go back and try again.",
+                    stringResource(R.string.vault_item_not_found),
                     color = TextMuted,
                     fontSize = 14.sp
                 )
                 else -> GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    DetailRow("Type", if (item.type == "PHOTO") "Photo" else "Note")
-                    DetailRow("Captured", formatTime(item.capturedAtEpochMillis))
+                    DetailRow(stringResource(R.string.vault_type), evidenceTypeLabel(item.type))
+                    DetailRow(stringResource(R.string.vault_captured), formatTime(item.capturedAtEpochMillis))
                     DetailRow(
-                        "Envelope",
-                        if (item.envelopeId == "unfiled") "Not attached to an envelope yet"
-                        else "Envelope ${item.envelopeId.take(8)}…"
+                        stringResource(R.string.vault_envelope),
+                        evidenceEnvelopeLabel(item.envelopeId)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text("SHA-256", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -159,10 +162,10 @@ fun EvidenceDetailScreen(
                         Text(item.sha256, color = TextPrimary, fontSize = 13.sp)
                     }
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text("Access log", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.vault_access_log), color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        item.accessLogReference ?: "No access recorded.",
+                        item.accessLogReference ?: stringResource(R.string.vault_no_access),
                         color = TextSecondary,
                         fontSize = 13.sp
                     )

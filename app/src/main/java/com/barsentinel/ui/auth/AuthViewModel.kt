@@ -1,4 +1,6 @@
 package com.barsentinel.ui.auth
+import com.barsentinel.ui.UiMessage
+import com.barsentinel.R
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -39,9 +41,9 @@ data class AuthUiState(
     val password: String = "",
     val confirmPassword: String = "",
     val isBusy: Boolean = false,
-    val error: String? = null,
+    val error: UiMessage? = null,
     /** Confirmation line (e.g. reset email sent), shown in green, not red. */
-    val notice: String? = null,
+    val notice: UiMessage? = null,
     val signedInUser: SignedInUser? = null,
     val isAuthLoading: Boolean = true,
     val isConfigured: Boolean = true
@@ -117,11 +119,11 @@ class AuthViewModel(
         if (current.isBusy) return
         if (current.mode == AuthMode.REGISTER) {
             if (current.displayName.trim().length < 2) {
-                _state.update { it.copy(error = "Enter your name (at least 2 letters).") }
+                _state.update { it.copy(error = UiMessage.Res(R.string.auth_error_name)) }
                 return
             }
             if (!isEmailOk(current.email)) {
-                _state.update { it.copy(error = "That email doesn't look right. Check it and try again.") }
+                _state.update { it.copy(error = UiMessage.Res(R.string.auth_error_email)) }
                 return
             }
             val passwordError = passwordError(current.password)
@@ -130,7 +132,7 @@ class AuthViewModel(
                 return
             }
             if (current.password != current.confirmPassword) {
-                _state.update { it.copy(error = "The passwords don't match. Type them again.") }
+                _state.update { it.copy(error = UiMessage.Res(R.string.auth_error_password_mismatch)) }
                 return
             }
             _state.update { it.copy(isBusy = true, error = null, notice = null) }
@@ -141,12 +143,12 @@ class AuthViewModel(
                     current.password
                 )) {
                     is AuthResult.SignedIn -> ensureProfileAndSignIn(result.user, isRegister = true)
-                    is AuthResult.Failed -> _state.update { it.copy(isBusy = false, error = result.message) }
+                    is AuthResult.Failed -> _state.update { it.copy(isBusy = false, error = UiMessage.Text(result.message)) }
                 }
             }
         } else {
             if (!isEmailOk(current.email)) {
-                _state.update { it.copy(error = "That email doesn't look right. Check it and try again.") }
+                _state.update { it.copy(error = UiMessage.Res(R.string.auth_error_email)) }
                 return
             }
             val passwordError = passwordError(current.password)
@@ -158,7 +160,7 @@ class AuthViewModel(
             viewModelScope.launch {
                 when (val result = authRepository.logIn(current.email.trim(), current.password)) {
                     is AuthResult.SignedIn -> ensureProfileAndSignIn(result.user, isRegister = false)
-                    is AuthResult.Failed -> _state.update { it.copy(isBusy = false, error = result.message) }
+                    is AuthResult.Failed -> _state.update { it.copy(isBusy = false, error = UiMessage.Text(result.message)) }
                 }
             }
         }
@@ -169,7 +171,7 @@ class AuthViewModel(
         val current = _state.value
         if (current.isBusy) return
         if (!isEmailOk(current.email)) {
-            _state.update { it.copy(error = "Enter your email first.") }
+            _state.update { it.copy(error = UiMessage.Res(R.string.auth_error_email_first)) }
             return
         }
         _state.update { it.copy(isBusy = true, error = null, notice = null) }
@@ -178,10 +180,10 @@ class AuthViewModel(
                 is PasswordResetResult.Sent -> _state.update {
                     it.copy(
                         isBusy = false,
-                        notice = "Reset email sent to ${current.email.trim()}. Check your inbox for the link."
+                        notice = UiMessage.Res(R.string.auth_notice_reset_sent, listOf(current.email.trim()))
                     )
                 }
-                is PasswordResetResult.Failed -> _state.update { it.copy(isBusy = false, error = result.message) }
+                is PasswordResetResult.Failed -> _state.update { it.copy(isBusy = false, error = UiMessage.Text(result.message)) }
             }
         }
     }
@@ -241,9 +243,9 @@ class AuthViewModel(
         return at > 0 && trimmed.indexOf('.', at) > at + 1
     }
 
-    private fun passwordError(password: String): String? = when {
-        password.isEmpty() -> "Enter your password."
-        password.length < 8 -> "Your password must be at least 8 characters."
+    private fun passwordError(password: String): UiMessage? = when {
+        password.isEmpty() -> UiMessage.Res(R.string.auth_error_password_empty)
+        password.length < 8 -> UiMessage.Res(R.string.auth_error_password_short)
         else -> null
     }
 }

@@ -1,4 +1,7 @@
 package com.barsentinel.ui.envelopes
+import com.barsentinel.ui.engagementLabel
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -74,14 +77,14 @@ fun EnvelopesScreen(
                 .padding(top = 14.dp, bottom = 24.dp)
         ) {
             Text(
-                "Envelopes",
+                stringResource(R.string.envelopes_title),
                 color = TextPrimary,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "Every plan you have saved, latest version only.",
+                stringResource(R.string.envelopes_subtitle),
                 color = TextSecondary,
                 fontSize = 14.sp
             )
@@ -89,7 +92,7 @@ fun EnvelopesScreen(
 
             if (state.isLoading) {
                 Text(
-                    "Loading…",
+                    stringResource(R.string.common_loading),
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                     color = TextSecondary,
@@ -98,7 +101,7 @@ fun EnvelopesScreen(
             } else if (state.envelopes.isEmpty()) {
                 GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "No envelopes yet",
+                        stringResource(R.string.envelopes_none),
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
                         color = TextPrimary,
@@ -107,14 +110,14 @@ fun EnvelopesScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        "Start one before your next engagement.",
+                        stringResource(R.string.home_no_live_hint),
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
                         color = TextSecondary,
                         fontSize = 13.sp
                     )
                     Spacer(modifier = Modifier.height(14.dp))
-                    GoldButton(text = "Start an envelope", onClick = onStartEnvelope)
+                    GoldButton(text = stringResource(R.string.envelopes_start), onClick = onStartEnvelope)
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -138,7 +141,7 @@ private fun EnvelopeRow(envelope: EnvelopeEntity, onClick: () -> Unit) {
                 StatusPill(status = envelope.status)
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    "v${envelope.version}",
+                    stringResource(R.string.common_version, envelope.version),
                     color = TextMuted,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
@@ -146,16 +149,19 @@ private fun EnvelopeRow(envelope: EnvelopeEntity, onClick: () -> Unit) {
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "${envelope.type} · ${envelope.areaLabel}",
+                "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
                 color = TextPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                "${formatLocalTime(envelope.startEpochMillis)} – " +
-                    "${formatLocalTime(envelope.expectedEndEpochMillis)} · " +
-                    "check-in every ${envelope.intervalMinutes} min",
+                stringResource(
+                    R.string.envelopes_row_times,
+                    formatLocalTime(envelope.startEpochMillis),
+                    formatLocalTime(envelope.expectedEndEpochMillis),
+                    envelope.intervalMinutes
+                ),
                 color = TextSecondary,
                 fontSize = 13.sp
             )
@@ -166,13 +172,13 @@ private fun EnvelopeRow(envelope: EnvelopeEntity, onClick: () -> Unit) {
 @Composable
 private fun StatusPill(status: String) {
     val (label, color) = when (status) {
-        "LIVE", "ACTIVE" -> "LIVE" to Success
-        "PROPOSED" -> "PROPOSED" to Gold
-        "ESCALATING" -> "ESCALATING" to Danger
-        "EXPIRED" -> "EXPIRED" to Danger
-        "CLOSED_SAFE" -> "CLOSED SAFE" to TextMuted
-        "CLOSED_SOS" -> "CLOSED · SOS" to TextMuted
-        else -> "DRAFT" to TextMuted
+        "LIVE", "ACTIVE" -> stringResource(R.string.status_live) to Success
+        "PROPOSED" -> stringResource(R.string.status_proposed) to Gold
+        "ESCALATING" -> stringResource(R.string.status_escalating) to Danger
+        "EXPIRED" -> stringResource(R.string.status_expired) to Danger
+        "CLOSED_SAFE" -> stringResource(R.string.status_closed_safe) to TextMuted
+        "CLOSED_SOS" -> stringResource(R.string.status_closed_sos) to TextMuted
+        else -> stringResource(R.string.status_draft) to TextMuted
     }
     Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.16f)) {
         Text(

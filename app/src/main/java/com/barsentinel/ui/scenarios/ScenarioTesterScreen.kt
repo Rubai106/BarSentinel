@@ -1,4 +1,6 @@
 package com.barsentinel.ui.scenarios
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,7 +58,7 @@ fun ScenarioTesterScreen(onBack: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         IconButton(onClick = onBack) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+            Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }
         Column(
             modifier = Modifier
@@ -66,15 +68,14 @@ fun ScenarioTesterScreen(onBack: () -> Unit) {
                 .padding(bottom = 32.dp)
         ) {
             Text(
-                "Scenario tester",
+                stringResource(R.string.more_scenarios),
                 color = TextPrimary,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "The 33-case suite, run inside the app against ruleset " +
-                    "${EngagementCompiler.RULESET_VERSION}. The unit tests run these exact cases.",
+                stringResource(R.string.scenario_intro, EngagementCompiler.RULESET_VERSION),
                 color = TextSecondary,
                 fontSize = 14.sp
             )
@@ -83,22 +84,22 @@ fun ScenarioTesterScreen(onBack: () -> Unit) {
             GlassColumnCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "$passed / ${outcomes.size} passed",
+                        stringResource(R.string.scenario_passed, passed, outcomes.size),
                         color = if (passed == outcomes.size) Success else Danger,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     TextButton(onClick = { runId++ }) {
-                        Text("Run again", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.scenario_run_again), color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     if (passed == outcomes.size) {
-                        "Gate G1 holds: every case produces the expected rules, tier and interval."
+                        stringResource(R.string.scenario_gate_holds)
                     } else {
-                        "Failing cases are listed below with what went wrong. A failing case blocks release."
+                        stringResource(R.string.scenario_gate_fails)
                     },
                     color = TextSecondary,
                     fontSize = 14.sp
@@ -106,9 +107,9 @@ fun ScenarioTesterScreen(onBack: () -> Unit) {
             }
 
             Spacer(modifier = Modifier.height(20.dp))
-            CaseGroup(title = "Compile cases", outcomes = compileOutcomes)
+            CaseGroup(title = stringResource(R.string.scenario_compile), outcomes = compileOutcomes)
             Spacer(modifier = Modifier.height(20.dp))
-            CaseGroup(title = "Invalidation cases", outcomes = invalidationOutcomes)
+            CaseGroup(title = stringResource(R.string.scenario_invalidation), outcomes = invalidationOutcomes)
         }
     }
 }
@@ -141,7 +142,7 @@ private fun CaseGroup(title: String, outcomes: List<ScenarioOutcome>) {
                     }
                 }
                 Text(
-                    if (outcome.passed) "PASS" else "FAIL",
+                    if (outcome.passed) stringResource(R.string.scenario_pass) else stringResource(R.string.scenario_fail),
                     color = if (outcome.passed) Success else Danger,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold

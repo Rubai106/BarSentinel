@@ -61,8 +61,13 @@ class EnvelopeLifecycleTest {
     }
 
     @Test
-    fun liveCannotBecomeEscalatingThroughThisMachine() {
-        assertFalse(EnvelopeLifecycle.canTransition("LIVE", "ESCALATING"))
+    fun liveCanBecomeEscalatingOnSos() {
+        assertTrue(EnvelopeLifecycle.canTransition("LIVE", "ESCALATING"))
+    }
+
+    @Test
+    fun escalatingCanCloseAsSos() {
+        assertTrue(EnvelopeLifecycle.canTransition("ESCALATING", "CLOSED_SOS"))
     }
 
     @Test
@@ -116,6 +121,7 @@ class EnvelopeLifecycleTest {
     fun checkInForbiddenOnDraftProposedAndClosed() {
         assertFalse(EnvelopeLifecycle.canCheckIn("DRAFT"))
         assertFalse(EnvelopeLifecycle.canCheckIn("PROPOSED"))
+        assertFalse(EnvelopeLifecycle.canCheckIn("ESCALATING"))
         assertFalse(EnvelopeLifecycle.canCheckIn("CLOSED_SAFE"))
         assertFalse(EnvelopeLifecycle.canCheckIn("CLOSED_SOS"))
         assertFalse(EnvelopeLifecycle.canCheckIn("EXPIRED"))
@@ -136,6 +142,7 @@ class EnvelopeLifecycleTest {
     @Test
     fun extendForbiddenOnProposedAndClosed() {
         assertFalse(EnvelopeLifecycle.canExtend("PROPOSED"))
+        assertFalse(EnvelopeLifecycle.canExtend("ESCALATING"))
         assertFalse(EnvelopeLifecycle.canExtend("CLOSED_SAFE"))
         assertFalse(EnvelopeLifecycle.canExtend("CLOSED_SOS"))
         assertFalse(EnvelopeLifecycle.canExtend("EXPIRED"))
@@ -147,6 +154,11 @@ class EnvelopeLifecycleTest {
     fun closeAllowedFromProposedAndLive() {
         assertTrue(EnvelopeLifecycle.canClose("PROPOSED"))
         assertTrue(EnvelopeLifecycle.canClose("LIVE"))
+    }
+
+    @Test
+    fun closeAllowedFromEscalating() {
+        assertTrue(EnvelopeLifecycle.canClose("ESCALATING"))
     }
 
     @Test

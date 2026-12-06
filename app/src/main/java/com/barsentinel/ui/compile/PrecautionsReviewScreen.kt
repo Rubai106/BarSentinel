@@ -1,4 +1,7 @@
 package com.barsentinel.ui.compile
+import com.barsentinel.ui.tierLabel
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +50,12 @@ import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 
 /** One-tap dismissal reasons (spec §7). Dismissing is a recorded decision, never a silent skip. */
-private val DISMISSAL_REASONS = listOf("Already handled", "Not relevant here", "I'll handle it differently")
+/** Dismissal reasons: the stored key with its display label. The key is what is recorded. */
+private val DISMISSAL_REASONS = listOf(
+    "Already handled" to R.string.precautions_dismiss_already,
+    "Not relevant here" to R.string.precautions_dismiss_not_relevant,
+    "I'll handle it differently" to R.string.precautions_dismiss_differently
+)
 
 /**
  * Precautions review (spec §11, §7): every precaution grouped by level,
@@ -77,12 +85,12 @@ fun PrecautionsReviewScreen(
     ) {
         if (result == null || input == null) {
             Text(
-                "No compiled plan yet. Answer the questions first — the plan appears here.",
+                stringResource(R.string.precautions_no_plan),
                 color = TextSecondary,
                 fontSize = 14.sp
             )
             Spacer(modifier = Modifier.height(16.dp))
-            GoldButton(text = "Back to the questions", onClick = onEditAnswers)
+            GoldButton(text = stringResource(R.string.precautions_back_to_questions), onClick = onEditAnswers)
             return@Column
         }
 
@@ -100,22 +108,22 @@ fun PrecautionsReviewScreen(
         if (result.precautions.isEmpty()) {
             GlassColumnCard {
                 Text(
-                    "No precautions for this plan.",
+                    stringResource(R.string.precautions_none),
                     color = TextPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    "Nothing in your answers triggered a rule. The standard check-in schedule still applies.",
+                    stringResource(R.string.precautions_none_hint),
                     color = TextSecondary,
                     fontSize = 14.sp
                 )
             }
         } else {
             PrecautionGroup(
-                title = "Required",
-                note = "The envelope can't go live without these.",
+                title = stringResource(R.string.precautions_required),
+                note = stringResource(R.string.precautions_required_note),
                 precautions = result.precautions.filter { it.level == PrecautionLevel.REQUIRED },
                 dismissals = state.dismissals,
                 dismissible = false,
@@ -123,8 +131,8 @@ fun PrecautionsReviewScreen(
                 onRestore = onRestore
             )
             PrecautionGroup(
-                title = "Recommended",
-                note = "Strongly advised. You can dismiss one with a reason — the dismissal is recorded.",
+                title = stringResource(R.string.precautions_recommended),
+                note = stringResource(R.string.precautions_recommended_note),
                 precautions = result.precautions.filter { it.level == PrecautionLevel.RECOMMENDED },
                 dismissals = state.dismissals,
                 dismissible = true,
@@ -132,8 +140,8 @@ fun PrecautionsReviewScreen(
                 onRestore = onRestore
             )
             PrecautionGroup(
-                title = "Consider",
-                note = "Worth thinking about for this kind of engagement.",
+                title = stringResource(R.string.precautions_consider),
+                note = stringResource(R.string.precautions_consider_note),
                 precautions = result.precautions.filter { it.level == PrecautionLevel.CONSIDER },
                 dismissals = state.dismissals,
                 dismissible = true,
@@ -143,11 +151,15 @@ fun PrecautionsReviewScreen(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
-        WhatWouldChangePreview(input = input, current = result.precautions.map { it.ruleId })
+        WhatWouldChangePreview(
+            input = input,
+            current = result.precautions.map { it.ruleId },
+            baseIntervalMinutes = state.baseIntervalMinutes
+        )
 
         Spacer(modifier = Modifier.height(24.dp))
         Text(
-            "Ruleset ${result.rulesetVersion}. Every precaution states its reason and rule ID, so the plan can be checked.",
+            stringResource(R.string.precautions_ruleset, result.rulesetVersion),
             color = TextFaint,
             fontSize = 12.sp
         )
@@ -158,52 +170,52 @@ fun PrecautionsReviewScreen(
                 GlassColumnCard {
                     if (state.savedRevisionVersion != null) {
                         Text(
-                            "Revised plan saved as version ${state.savedRevisionVersion}.",
+                            stringResource(R.string.precautions_revised_saved, state.savedRevisionVersion),
                             color = Success,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "Re-acceptance pending — the buddy must accept the revised plan. No buddy is notified; recorded as pending only.",
+                            stringResource(R.string.precautions_reacceptance_pending),
                             color = TextSecondary,
                             fontSize = 14.sp
                         )
                     } else {
                         Text(
-                            "Plan saved as a draft.",
+                            stringResource(R.string.precautions_draft_saved),
                             color = Success,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "It is stored on this device only. Find it in Envelopes to propose it to a buddy.",
+                            stringResource(R.string.precautions_draft_saved_hint),
                             color = TextSecondary,
                             fontSize = 14.sp
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                GoldButton(text = "Back to Home", onClick = onExit)
+                GoldButton(text = stringResource(R.string.precautions_back_home), onClick = onExit)
             }
             else -> {
                 GoldButton(
-                    text = if (state.isSaving) "Saving…" else "Save plan",
+                    text = if (state.isSaving) stringResource(R.string.common_saving) else stringResource(R.string.precautions_save_plan),
                     enabled = !state.isSaving,
                     onClick = onSave
                 )
                 if (state.saveFailed) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        "Saving failed. Nothing was stored — try again.",
+                        stringResource(R.string.precautions_save_failed),
                         color = Danger,
                         fontSize = 13.sp
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 TextButton(onClick = onEditAnswers, modifier = Modifier.fillMaxWidth()) {
-                    Text("Change my answers", color = TextMuted, fontSize = 14.sp)
+                    Text(stringResource(R.string.precautions_change_answers), color = TextMuted, fontSize = 14.sp)
                 }
             }
         }
@@ -213,17 +225,17 @@ fun PrecautionsReviewScreen(
 @Composable
 private fun TierCard(tier: RiskTier, intervalMinutes: Int) {
     val (label, explanation) = when (tier) {
-        RiskTier.STANDARD -> "Standard" to "The standard precautions for this kind of engagement."
-        RiskTier.ELEVATED -> "Elevated" to "Some answers raised the plan above the standard level."
-        RiskTier.HIGH -> "High" to "The answers call for the strongest plan: buddy acceptance required and escrow on."
+        RiskTier.STANDARD -> stringResource(R.string.tier_standard) to stringResource(R.string.tier_standard_desc)
+        RiskTier.ELEVATED -> stringResource(R.string.tier_elevated) to stringResource(R.string.tier_elevated_desc)
+        RiskTier.HIGH -> stringResource(R.string.tier_high) to stringResource(R.string.tier_high_desc)
     }
     GlassColumnCard {
-        Text("Risk tier: $label", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        Text(stringResource(R.string.precautions_risk_tier, label), color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(modifier = Modifier.height(4.dp))
         Text(explanation, color = TextSecondary, fontSize = 14.sp)
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            "Check-in every $intervalMinutes minutes. The tier summarises your precautions — it is not a prediction, and it never calls anything safe.",
+            stringResource(R.string.precautions_checkin_every, intervalMinutes),
             color = TextMuted,
             fontSize = 13.sp
         )
@@ -285,39 +297,39 @@ private fun PrecautionCard(
             }
             Spacer(modifier = Modifier.weight(1f))
             if (!dismissible) {
-                Text("Required", color = TextMuted, fontSize = 12.sp)
+                Text(stringResource(R.string.precautions_required), color = TextMuted, fontSize = 12.sp)
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(precaution.action, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(4.dp))
-        Text("Because: ${precaution.triggerText}", color = TextSecondary, fontSize = 14.sp)
+        Text(stringResource(R.string.precautions_because, precaution.triggerText), color = TextSecondary, fontSize = 14.sp)
         when {
             dismissalReason != null -> {
                 Spacer(modifier = Modifier.height(8.dp))
-                Text("Dismissed: $dismissalReason", color = TextMuted, fontSize = 13.sp)
+                Text(stringResource(R.string.precautions_dismissed, dismissalReasonLabel(dismissalReason)), color = TextMuted, fontSize = 13.sp)
                 TextButton(onClick = { onRestore(precaution.ruleId) }) {
-                    Text("Undo dismissal", color = Gold, fontSize = 13.sp)
+                    Text(stringResource(R.string.precautions_undo_dismissal), color = Gold, fontSize = 13.sp)
                 }
             }
             dismissible && choosingReason -> {
                 Spacer(modifier = Modifier.height(8.dp))
-                Text("Why are you dismissing this?", color = TextMuted, fontSize = 13.sp)
+                Text(stringResource(R.string.precautions_why_dismiss), color = TextMuted, fontSize = 13.sp)
                 Spacer(modifier = Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DISMISSAL_REASONS.forEach { reason ->
+                    DISMISSAL_REASONS.forEach { (reason, reasonRes) ->
                         TextButton(onClick = { onDismiss(precaution.ruleId, reason) }) {
-                            Text(reason, color = TextPrimary, fontSize = 14.sp)
+                            Text(stringResource(reasonRes), color = TextPrimary, fontSize = 14.sp)
                         }
                     }
                 }
                 TextButton(onClick = { choosingReason = false }) {
-                    Text("Keep it", color = TextMuted, fontSize = 13.sp)
+                    Text(stringResource(R.string.precautions_keep_it), color = TextMuted, fontSize = 13.sp)
                 }
             }
             dismissible -> {
                 TextButton(onClick = { choosingReason = true }) {
-                    Text("Dismiss with a reason", color = TextMuted, fontSize = 13.sp)
+                    Text(stringResource(R.string.precautions_dismiss_with_reason), color = TextMuted, fontSize = 13.sp)
                 }
             }
         }
@@ -327,7 +339,8 @@ private fun PrecautionCard(
 @Composable
 private fun WhatWouldChangePreview(
     input: com.barsentinel.domain.compiler.CompilerInput,
-    current: List<String>
+    current: List<String>,
+    baseIntervalMinutes: Int
 ) {
     var previewAfterDark by remember(input) { mutableStateOf(input.finishesAfterDark) }
     var previewAlone by remember(input) { mutableStateOf(input.company == Company.ALONE) }
@@ -341,32 +354,36 @@ private fun WhatWouldChangePreview(
         }
     )
     val changed = previewInput != input
-    val previewResult = if (changed) EngagementCompiler.compile(previewInput) else null
+    val previewResult = if (changed) {
+        EngagementCompiler.compile(previewInput, baseIntervalMinutes)
+    } else {
+        null
+    }
     val added = previewResult?.precautions?.map { it.ruleId }.orEmpty() - current.toSet()
     val removed = current - previewResult?.precautions?.map { it.ruleId }.orEmpty().toSet()
 
     Text(
-        "What would change this plan?",
+        stringResource(R.string.precautions_what_would_change),
         color = TextPrimary,
         fontSize = 17.sp,
         fontWeight = FontWeight.Bold
     )
     Spacer(modifier = Modifier.height(4.dp))
     Text(
-        "Try the two most common changes. This is a preview only — your answers stay as they are.",
+        stringResource(R.string.precautions_what_would_change_hint),
         color = TextMuted,
         fontSize = 13.sp
     )
     Spacer(modifier = Modifier.height(10.dp))
     GlassColumnCard {
         PreviewToggle(
-            label = "Finishes after dark",
+            label = stringResource(R.string.compile_after_dark),
             checked = previewAfterDark,
             onCheckedChange = { previewAfterDark = it }
         )
         Spacer(modifier = Modifier.height(8.dp))
         PreviewToggle(
-            label = "Going alone",
+            label = stringResource(R.string.precautions_preview_alone),
             checked = previewAlone,
             onCheckedChange = { previewAlone = it }
         )
@@ -374,37 +391,53 @@ private fun WhatWouldChangePreview(
             Spacer(modifier = Modifier.height(12.dp))
             if (added.isEmpty() && removed.isEmpty()) {
                 Text(
-                    "No precaution would change, but the tier or check-in interval might: " +
-                        "tier ${previewResult.tier.name.lowercase()}, every ${previewResult.intervalMinutes} minutes.",
+                    stringResource(
+                        R.string.precautions_preview_no_change,
+                        tierLabel(previewResult.tier.name),
+                        previewResult.intervalMinutes
+                    ),
                     color = TextSecondary,
                     fontSize = 14.sp
                 )
             } else {
                 if (added.isNotEmpty()) {
-                    Text("Would be added:", color = TextSecondary, fontSize = 14.sp)
+                    Text(stringResource(R.string.precautions_would_add), color = TextSecondary, fontSize = 14.sp)
                     previewResult.precautions.filter { it.ruleId in added }.forEach { precaution ->
-                        Text("+ ${precaution.ruleId} — ${precaution.action}", color = TextPrimary, fontSize = 14.sp)
+                        Text(stringResource(R.string.precautions_would_add_item, precaution.ruleId, precaution.action), color = TextPrimary, fontSize = 14.sp)
                     }
                 }
                 if (removed.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("Would no longer apply:", color = TextSecondary, fontSize = 14.sp)
+                    Text(stringResource(R.string.precautions_would_remove), color = TextSecondary, fontSize = 14.sp)
                     removed.forEach { ruleId ->
-                        Text("− $ruleId", color = TextMuted, fontSize = 14.sp)
+                        Text(stringResource(R.string.precautions_would_remove_item, ruleId), color = TextMuted, fontSize = 14.sp)
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    "Tier would be ${previewResult.tier.name.lowercase()}, check-in every ${previewResult.intervalMinutes} minutes.",
+                    stringResource(
+                    R.string.precautions_tier_would_be,
+                    tierLabel(previewResult.tier.name),
+                    previewResult.intervalMinutes
+                ),
                     color = TextMuted,
                     fontSize = 13.sp
                 )
             }
         } else {
             Spacer(modifier = Modifier.height(8.dp))
-            Text("Matches your current answers.", color = TextFaint, fontSize = 13.sp)
+            Text(stringResource(R.string.precautions_matches), color = TextFaint, fontSize = 13.sp)
         }
     }
+}
+
+/** A stored dismissal reason key -> its display label; unknown keys show as stored. */
+@Composable
+private fun dismissalReasonLabel(reason: String): String = when (reason) {
+    "Already handled" -> stringResource(R.string.precautions_dismiss_already)
+    "Not relevant here" -> stringResource(R.string.precautions_dismiss_not_relevant)
+    "I'll handle it differently" -> stringResource(R.string.precautions_dismiss_differently)
+    else -> reason
 }
 
 @Composable

@@ -1,4 +1,6 @@
 package com.barsentinel.ui.more
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -16,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Report
@@ -39,9 +42,8 @@ import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 
 /**
- * More menu: the screens that do not have a bottom-nav tab. Rows that
- * lead somewhere real navigate; Settings is labelled as not built yet
- * and opens its honest placeholder screen.
+ * More menu: the screens that do not have a bottom-nav tab. Every row
+ * leads somewhere real.
  */
 @Composable
 fun MoreScreen(
@@ -50,7 +52,8 @@ fun MoreScreen(
     onOpenIncidents: () -> Unit,
     onOpenScenarios: () -> Unit,
     onOpenPrivacy: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenBuddy: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -60,7 +63,7 @@ fun MoreScreen(
             .padding(top = 14.dp, bottom = 24.dp)
     ) {
         Text(
-            "More",
+            stringResource(R.string.more_title),
             color = TextPrimary,
             fontSize = 26.sp,
             fontWeight = FontWeight.ExtraBold
@@ -68,43 +71,50 @@ fun MoreScreen(
         Spacer(modifier = Modifier.height(16.dp))
         MenuRow(
             icon = Icons.Filled.History,
-            title = "Envelopes",
-            subtitle = "Proposed, live and closed",
+            title = stringResource(R.string.home_envelopes_title),
+            subtitle = stringResource(R.string.more_envelopes_sub),
             onClick = onOpenEnvelopes
         )
         Spacer(modifier = Modifier.height(10.dp))
         MenuRow(
             icon = Icons.Filled.Lock,
-            title = "Evidence vault",
-            subtitle = "Photos and notes, hashed at capture",
+            title = stringResource(R.string.home_vault_title),
+            subtitle = stringResource(R.string.more_vault_sub),
             onClick = onOpenVault
         )
         Spacer(modifier = Modifier.height(10.dp))
         MenuRow(
             icon = Icons.Filled.Report,
-            title = "Incident reports",
-            subtitle = "Kept on this phone, never sent",
+            title = stringResource(R.string.more_incidents),
+            subtitle = stringResource(R.string.more_incidents_sub),
             onClick = onOpenIncidents
         )
         Spacer(modifier = Modifier.height(10.dp))
         MenuRow(
             icon = Icons.Filled.Science,
-            title = "Scenario tester",
-            subtitle = "33 compiler cases",
+            title = stringResource(R.string.more_scenarios),
+            subtitle = stringResource(R.string.more_scenarios_sub),
             onClick = onOpenScenarios
         )
         Spacer(modifier = Modifier.height(10.dp))
         MenuRow(
             icon = Icons.Filled.Shield,
-            title = "Privacy centre",
-            subtitle = "What the app does with your data",
+            title = stringResource(R.string.home_privacy),
+            subtitle = stringResource(R.string.more_privacy_sub),
             onClick = onOpenPrivacy
         )
         Spacer(modifier = Modifier.height(10.dp))
         MenuRow(
+            icon = Icons.Filled.Group,
+            title = stringResource(R.string.more_buddy),
+            subtitle = stringResource(R.string.more_buddy_sub),
+            onClick = onOpenBuddy
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        MenuRow(
             icon = Icons.Filled.Settings,
-            title = "Settings",
-            subtitle = "Not built yet",
+            title = stringResource(R.string.settings_title),
+            subtitle = stringResource(R.string.more_settings_sub),
             onClick = onOpenSettings
         )
     }

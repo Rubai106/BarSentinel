@@ -1,0 +1,82 @@
+rules_version = '2';
+
+// BarSentinel Firestore rules — buddy proposals, envelope mirrors and
+// the per-user phone record. Apply in the Firebase console:
+// Firestore Database -> Rules -> paste this file -> Publish.
+//
+// Collections:
+// - proposals/{proposalId}: one buddy request for one exact envelope version.
+// - envelopeMirrors/{envelopeId}: the live status of one envelope.
+// - users/{uid}: the user's own normalised phone number, so the rules
+//   can check that a proposal is addressed to the reader.
+//
+// What the rules enforce, and what they cannot:
+// - Only a signed-in user can read or write anything.
+// - A proposal can only be created by its advocate, and only answered
+//   once, by the buddy it is addressed to: the reader's phone (from
+//   their own users/{uid} record) must match the proposal's buddyPhone,
+//   or the reader must be the advocate. The accept step is the one
+//   that binds the buddy's uid; before that the proposal carries no
+//   uid, so the phone record is the only check the rules have.
+// - A proposal carries no location, no client names and no case
+//   details, so a mistyped phone number exposes nothing sensitive.
+// - A mirror can only be written by its advocate. Location fields
+//   (lastKnownLat/lastKnownLng) may only be present while the envelope
+//   is escalating or SOS has fired — never while healthy.
+// - Mirrors are readable by the advocate and by the buddy who
+//   accepted the proposal (buddyUid set on accept).
+// - No deletes anywhere: proposals and mirrors are records.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdvocateOfProposal() {
+      return signedIn() && resource.data.advocateUid == request.auth.uid;
+    }
+
+    function isBuddyOfProposal() {
+      return signedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.phone ==
+          resource.data.buddyPhone;
+    }
+
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /proposals/{proposalId} {
+      allow read: if isAdvocateOfProposal() || isBuddyOfProposal();
+      allow create: if signedIn()
+        && request.resource.data.advocateUid == request.auth.uid
+        && request.resource.data.status == 'PENDING';
+      // Answer once: only status, buddyUid and decidedAt may change,
+      // only from PENDING, and only to ACCEPTED or DECLINED.
+      allow update: if isBuddyOfProposal()
+        && resource.data.status == 'PENDING'
+        && request.resource.data.status in ['ACCEPTED', 'DECLINED']
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'buddyUid', 'decidedAt'])
+        && request.resource.data.buddyUid == request.auth.uid;
+      allow delete: if false;
+    }
+
+    match /envelopeMirrors/{envelopeId} {
+      allow read: if signedIn() && (
+        resource.data.advocateUid == request.auth.uid ||
+        resource.data.buddyUid == request.auth.uid
+      );
+      allow write: if signedIn()
+        && request.resource.data.advocateUid == request.auth.uid
+        // Location only while escalating or SOS has fired, never healthy.
+        && (request.resource.data.status == 'ESCALATING'
+          || request.resource.data.sosAt != null
+          || (request.resource.data.lastKnownLat == null
+            && request.resource.data.lastKnownLng == null));
+      allow delete: if false;
+    }
+  }
+}

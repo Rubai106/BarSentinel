@@ -23,6 +23,8 @@ object TimelineChain {
     const val EXTENDED = "EXTENDED"
     /** A revised plan saved as a new envelope version, re-acceptance pending. */
     const val REVISED = "REVISED"
+    /** An SOS fired from a live envelope: texts attempted, mirror escalated. */
+    const val SOS = "SOS"
 
     /**
      * Canonical payload for a DRAFT_CREATED event. Fixed key order, no

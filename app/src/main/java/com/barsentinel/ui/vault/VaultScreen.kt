@@ -1,4 +1,10 @@
 package com.barsentinel.ui.vault
+import com.barsentinel.ui.vaultEnvelopeLabel
+import com.barsentinel.ui.resolve
+import com.barsentinel.ui.evidenceTypeLabel
+import com.barsentinel.ui.UiMessage
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import android.Manifest
 import android.content.ContentResolver
@@ -89,7 +95,7 @@ import java.util.UUID
 data class VaultUiState(
     val items: List<EvidenceItemEntity> = emptyList(),
     val envelopes: List<EnvelopeEntity> = emptyList(),
-    val message: String? = null,
+    val message: UiMessage? = null,
     val messageIsError: Boolean = true,
     val isLoading: Boolean = true,
     val isSaving: Boolean = false
@@ -131,7 +137,7 @@ class VaultViewModel(
     fun onPhotoCaptured(id: String, file: File) {
         viewModelScope.launch {
             if (!file.exists()) {
-                showMessage("Photo not saved. Try taking it again.")
+                showMessage(UiMessage.Res(R.string.vault_photo_not_saved))
                 return@launch
             }
             insertItem(id, "PHOTO", file.name, EvidenceStore.readBytes(file))
@@ -147,7 +153,7 @@ class VaultViewModel(
                 null
             }
             if (bytes == null) {
-                showMessage("Could not read that photo. Try a different one.")
+                showMessage(UiMessage.Res(R.string.vault_gallery_read_failed))
                 return@launch
             }
             val extension = if (resolver.getType(uri) == "image/png") "png" else "jpg"
@@ -161,7 +167,7 @@ class VaultViewModel(
     fun addNote(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {
-            showMessage("Write the note first.")
+            showMessage(UiMessage.Res(R.string.vault_write_note))
             return
         }
         viewModelScope.launch {
@@ -172,7 +178,7 @@ class VaultViewModel(
         }
     }
 
-    fun showMessage(message: String, isError: Boolean = true) {
+    fun showMessage(message: UiMessage, isError: Boolean = true) {
         _state.update { it.copy(message = message, messageIsError = isError) }
     }
 
@@ -195,7 +201,7 @@ class VaultViewModel(
                 )
             )
             showMessage(
-                if (type == "PHOTO") "Photo saved to vault." else "Note saved to vault.",
+                if (type == "PHOTO") UiMessage.Res(R.string.vault_photo_saved) else UiMessage.Res(R.string.vault_note_saved),
                 isError = false
             )
         } finally {
@@ -241,7 +247,7 @@ fun VaultScreen(
         if (success && pending != null) {
             viewModel.onPhotoCaptured(pending.id, pending.file)
         } else if (!success) {
-            viewModel.showMessage("Photo not taken. Try again.")
+            viewModel.showMessage(UiMessage.Res(R.string.vault_photo_not_taken))
         }
     }
 
@@ -252,9 +258,7 @@ fun VaultScreen(
             pendingPhoto?.let { takePictureLauncher.launch(it.uri) }
         } else {
             pendingPhoto = null
-            viewModel.showMessage(
-                "Camera permission is off. Turn it on in Settings to take a photo."
-            )
+            viewModel.showMessage(UiMessage.Res(R.string.vault_camera_off))
         }
     }
 
@@ -284,7 +288,7 @@ fun VaultScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
             }
             Column(
                 modifier = Modifier
@@ -294,14 +298,14 @@ fun VaultScreen(
                     .padding(bottom = 32.dp)
             ) {
                 Text(
-                    "Evidence vault",
+                    stringResource(R.string.home_vault_title),
                     color = TextPrimary,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    "Stored on this phone only. Hashes show if a file changed since capture.",
+                    stringResource(R.string.vault_subtitle),
                     color = TextSecondary,
                     fontSize = 13.sp
                 )
@@ -309,7 +313,7 @@ fun VaultScreen(
 
                 GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
                     GoldButton(
-                        text = "Take photo",
+                        text = stringResource(R.string.vault_take_photo),
                         onClick = ::startPhotoCapture,
                         enabled = !state.isSaving
                     )
@@ -324,7 +328,7 @@ fun VaultScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            "Choose from gallery",
+                            stringResource(R.string.vault_choose_gallery),
                             color = Gold,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
@@ -334,7 +338,7 @@ fun VaultScreen(
                     OutlinedTextField(
                         value = noteText,
                         onValueChange = { noteText = it },
-                        label = { Text("Add a note", color = TextMuted) },
+                        label = { Text(stringResource(R.string.vault_add_note), color = TextMuted) },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !state.isSaving,
                         minLines = 2,
@@ -356,7 +360,7 @@ fun VaultScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            "Save note",
+                            stringResource(R.string.vault_save_note),
                             color = Gold,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
@@ -366,13 +370,13 @@ fun VaultScreen(
 
                 if (state.isSaving) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text("Saving…", color = TextMuted, fontSize = 13.sp)
+                    Text(stringResource(R.string.common_saving), color = TextMuted, fontSize = 13.sp)
                 }
 
                 state.message?.let { message ->
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        message,
+                        message.resolve(),
                         color = if (state.messageIsError) Danger else Success,
                         fontSize = 13.sp
                     )
@@ -380,18 +384,17 @@ fun VaultScreen(
 
                 Spacer(modifier = Modifier.height(20.dp))
                 Text(
-                    "Saved items · ${state.items.size}",
+                    stringResource(R.string.vault_saved_items, state.items.size),
                     color = TextPrimary,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 if (state.isLoading) {
-                    Text("Loading…", color = TextMuted, fontSize = 14.sp)
+                    Text(stringResource(R.string.common_loading), color = TextMuted, fontSize = 14.sp)
                 } else if (state.items.isEmpty()) {
                     Text(
-                        "Take a photo or add a note to keep your first piece of " +
-                            "evidence here.",
+                        stringResource(R.string.vault_empty),
                         color = TextMuted,
                         fontSize = 14.sp
                     )
@@ -419,19 +422,22 @@ fun VaultScreen(
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        (if (item.type == "PHOTO") "Photo" else "Note") +
-                                            " · " + formatTime(item.capturedAtEpochMillis),
+                                        stringResource(
+                                            R.string.vault_item_title,
+                                            evidenceTypeLabel(item.type),
+                                            formatTime(item.capturedAtEpochMillis)
+                                        ),
                                         color = TextPrimary,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        envelopeLabel(item, state.envelopes),
+                                        vaultEnvelopeLabel(item, state.envelopes),
                                         color = TextSecondary,
                                         fontSize = 12.5.sp
                                     )
                                     Text(
-                                        "SHA-256 ${EvidenceHash.shortHash(item.sha256)}",
+                                        stringResource(R.string.vault_hash_short, EvidenceHash.shortHash(item.sha256)),
                                         color = TextMuted,
                                         fontSize = 12.5.sp
                                     )
@@ -442,17 +448,6 @@ fun VaultScreen(
                 }
             }
         }
-    }
-}
-
-/** Short label for where an item is attached, or that it is not attached yet. */
-fun envelopeLabel(item: EvidenceItemEntity, envelopes: List<EnvelopeEntity>): String {
-    if (item.envelopeId == "unfiled") return "Not attached to an envelope yet"
-    val envelope = envelopes.firstOrNull { it.id == item.envelopeId }
-    return if (envelope == null) {
-        "Envelope ${item.envelopeId.take(8)}…"
-    } else {
-        "${envelope.type} · ${envelope.areaLabel} · ${envelope.status}"
     }
 }
 

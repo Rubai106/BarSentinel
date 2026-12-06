@@ -1,4 +1,12 @@
 package com.barsentinel.ui.envelopes
+import com.barsentinel.ui.venueLabel
+import com.barsentinel.ui.tierLabel
+import com.barsentinel.ui.resolve
+import com.barsentinel.ui.eventTypeLabel
+import com.barsentinel.ui.engagementLabel
+import com.barsentinel.ui.UiMessage
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,8 +45,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
+import com.barsentinel.data.local.ContactEntity
 import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.TimelineEventEntity
+import com.barsentinel.domain.buddy.PhoneNormalization
+import com.barsentinel.domain.buddy.ProposalStatus
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
 import com.barsentinel.ui.components.GlassColumnCard
 import com.barsentinel.ui.components.GoldButton
@@ -65,7 +76,8 @@ fun EnvelopeDetailScreen(
     onBack: () -> Unit,
     onOpenTimeline: (String) -> Unit,
     onReportChange: (String) -> Unit,
-    onReportIncident: (String) -> Unit
+    onReportIncident: (String) -> Unit,
+    onOpenSos: () -> Unit
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
@@ -83,7 +95,7 @@ fun EnvelopeDetailScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
             }
             Column(
                 modifier = Modifier
@@ -93,23 +105,23 @@ fun EnvelopeDetailScreen(
                     .padding(bottom = 24.dp)
             ) {
                 if (state.isLoading) {
-                    Text("Loading…", color = TextSecondary, fontSize = 14.sp)
+                    Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
                 } else if (envelope == null) {
                     GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            "This envelope couldn't be found.",
+                            stringResource(R.string.envelope_detail_not_found),
                             color = TextPrimary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            "It may have been deleted.",
+                            stringResource(R.string.envelope_detail_deleted),
                             color = TextSecondary,
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(14.dp))
-                        GoldButton(text = "Back", onClick = onBack)
+                        GoldButton(text = stringResource(R.string.common_back), onClick = onBack)
                     }
                 } else {
                     DetailContent(
@@ -123,7 +135,13 @@ fun EnvelopeDetailScreen(
                         isBusy = state.isBusy,
                         confirmation = state.confirmation,
                         error = state.error,
+                        contacts = state.contacts,
+                        proposalStatus = state.proposalStatus,
+                        proposalBuddyPhone = state.proposalBuddyPhone,
+                        sendingBuddy = state.sendingBuddy,
                         onPropose = { viewModel.propose() },
+                        onSendToBuddy = { contact -> viewModel.sendToBuddy(contact) },
+                        onResendToBuddy = { viewModel.resendToBuddy() },
                         onMarkLive = {
                             if (state.hasAcceptance) viewModel.markLive()
                             else showGoLiveWarning = true
@@ -133,7 +151,8 @@ fun EnvelopeDetailScreen(
                         onClose = { viewModel.close() },
                         onOpenTimeline = { onOpenTimeline(envelopeId) },
                         onReportChange = { onReportChange(envelopeId) },
-                        onReportIncident = { onReportIncident(envelopeId) }
+                        onReportIncident = { onReportIncident(envelopeId) },
+                        onOpenSos = onOpenSos
                     )
                 }
             }
@@ -143,18 +162,18 @@ fun EnvelopeDetailScreen(
     if (showGoLiveWarning) {
         AlertDialog(
             onDismissRequest = { showGoLiveWarning = false },
-            title = { Text("Go live without acceptance?") },
+            title = { Text(stringResource(R.string.envelope_detail_go_live_title)) },
             text = {
-                Text("No buddy acceptance recorded for this version — going live without it.")
+                Text(stringResource(R.string.envelope_detail_go_live_body))
             },
             confirmButton = {
                 TextButton(onClick = {
                     showGoLiveWarning = false
                     viewModel.markLive()
-                }) { Text("Go live anyway") }
+                }) { Text(stringResource(R.string.envelope_detail_go_live_anyway)) }
             },
             dismissButton = {
-                TextButton(onClick = { showGoLiveWarning = false }) { Text("Cancel") }
+                TextButton(onClick = { showGoLiveWarning = false }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -170,37 +189,51 @@ private fun DetailContent(
     recentEvents: List<TimelineEventEntity>,
     hasAcceptance: Boolean,
     isBusy: Boolean,
-    confirmation: String?,
-    error: String?,
+    confirmation: UiMessage?,
+    error: UiMessage?,
+    contacts: List<ContactEntity>,
+    proposalStatus: String?,
+    proposalBuddyPhone: String?,
+    sendingBuddy: Boolean,
     onPropose: () -> Unit,
+    onSendToBuddy: (ContactEntity) -> Unit,
+    onResendToBuddy: () -> Unit,
     onMarkLive: () -> Unit,
     onCheckIn: () -> Unit,
     onExtend: () -> Unit,
     onClose: () -> Unit,
     onOpenTimeline: () -> Unit,
     onReportChange: () -> Unit,
-    onReportIncident: () -> Unit
+    onReportIncident: () -> Unit,
+    onOpenSos: () -> Unit
 ) {
+    var showBuddyPicker by remember { mutableStateOf(false) }
+    val proposalBuddyName = proposalBuddyPhone?.let { phone ->
+        contacts.firstOrNull { contact ->
+            PhoneNormalization.normalize(contact.phone) == phone
+        }?.name
+    }
+
     Row(verticalAlignment = Alignment.CenterVertically) {
         StatusPill(status = envelope.status)
         Spacer(modifier = Modifier.weight(1f))
-        Text("v${envelope.version}", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.common_version, envelope.version), color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
     Spacer(modifier = Modifier.height(10.dp))
     Text(
-        "${envelope.type} · ${envelope.areaLabel}",
+        "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
         color = TextPrimary,
         fontSize = 24.sp,
         fontWeight = FontWeight.ExtraBold
     )
     Spacer(modifier = Modifier.height(4.dp))
-    Text(envelope.venueCategory, color = TextSecondary, fontSize = 14.sp)
+    Text(venueLabel(envelope.venueCategory), color = TextSecondary, fontSize = 14.sp)
     Spacer(modifier = Modifier.height(16.dp))
 
     if (envelope.status == EnvelopeLifecycle.LIVE && !hasAcceptance) {
         GlassColumnCard {
             Text(
-                "No buddy acceptance recorded for this version — going live without it.",
+                stringResource(R.string.envelope_detail_go_live_body),
                 color = Gold,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
@@ -210,16 +243,16 @@ private fun DetailContent(
     }
 
     GlassColumnCard {
-        DetailRow("Starts", formatLocalTime(envelope.startEpochMillis))
-        DetailRow("Expected end", formatLocalTime(envelope.expectedEndEpochMillis))
-        DetailRow("Check-in every", "${envelope.intervalMinutes} min")
-        DetailRow("Grace", "${envelope.graceMinutes} min")
-        DetailRow("Tier", envelope.tier)
+        DetailRow(stringResource(R.string.envelope_detail_starts), formatLocalTime(envelope.startEpochMillis))
+        DetailRow(stringResource(R.string.envelope_detail_expected_end), formatLocalTime(envelope.expectedEndEpochMillis))
+        DetailRow(stringResource(R.string.envelope_detail_checkin_every), stringResource(R.string.common_minutes, envelope.intervalMinutes))
+        DetailRow(stringResource(R.string.envelope_detail_grace), stringResource(R.string.common_minutes, envelope.graceMinutes))
+        DetailRow(stringResource(R.string.envelope_detail_tier), tierLabel(envelope.tier))
     }
     Spacer(modifier = Modifier.height(10.dp))
 
     GlassColumnCard {
-        Text("Buddy", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.envelope_detail_buddy), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(2.dp))
         if (buddyName != null) {
             Text(buddyName, color = TextSecondary, fontSize = 14.sp)
@@ -227,17 +260,17 @@ private fun DetailContent(
                 Text(buddyPhone, color = TextMuted, fontSize = 13.sp)
             }
         } else {
-            Text("No buddy assigned yet", color = TextMuted, fontSize = 14.sp)
+            Text(stringResource(R.string.home_no_buddy), color = TextMuted, fontSize = 14.sp)
         }
     }
     Spacer(modifier = Modifier.height(10.dp))
 
     GlassColumnCard {
-        DetailRow("Check-ins done", "$checkInCount")
+        DetailRow(stringResource(R.string.envelope_detail_checkins_done), "$checkInCount")
         if (envelope.status == EnvelopeLifecycle.LIVE) {
             val next = (lastCheckInEpochMillis ?: envelope.startEpochMillis) +
                 envelope.intervalMinutes * 60_000L
-            DetailRow("Next check-in", formatLocalTime(next))
+            DetailRow(stringResource(R.string.envelope_detail_next_checkin), formatLocalTime(next))
         }
     }
     Spacer(modifier = Modifier.height(10.dp))
@@ -249,16 +282,16 @@ private fun DetailContent(
                 .clickable(onClick = onOpenTimeline)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Timeline", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.envelope_detail_timeline), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.weight(1f))
-                Text("View full timeline →", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.envelope_detail_view_timeline), color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(modifier = Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 recentEvents.forEach { event ->
                     Row {
                         Text(
-                            event.type,
+                            eventTypeLabel(event.type),
                             color = TextPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
@@ -276,47 +309,154 @@ private fun DetailContent(
         Spacer(modifier = Modifier.height(10.dp))
     }
 
-    if (error != null) {
-        Text(error, color = Danger, fontSize = 13.sp)
+    val detailError = error
+    if (detailError != null) {
+        Text(detailError.resolve(), color = Danger, fontSize = 13.sp)
         Spacer(modifier = Modifier.height(8.dp))
     }
 
     when (envelope.status) {
         EnvelopeLifecycle.DRAFT -> {
-            GoldButton(text = "Propose to buddy", onClick = onPropose, enabled = !isBusy)
+            GoldButton(text = stringResource(R.string.envelope_detail_propose), onClick = onPropose, enabled = !isBusy)
         }
         EnvelopeLifecycle.PROPOSED -> {
-            GoldButton(text = "Mark live", onClick = onMarkLive, enabled = !isBusy)
+            GoldButton(text = stringResource(R.string.envelope_detail_mark_live), onClick = onMarkLive, enabled = !isBusy)
             Spacer(modifier = Modifier.height(10.dp))
-            GhostButton(text = "Close", onClick = onClose, enabled = !isBusy)
-        }
-        EnvelopeLifecycle.LIVE -> {
-            GoldButton(text = "Check in now", onClick = onCheckIn, enabled = !isBusy)
+            GhostButton(text = stringResource(R.string.envelope_detail_close), onClick = onClose, enabled = !isBusy)
             Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(modifier = Modifier.weight(1f)) {
-                    GhostButton(text = "Extend +30 min", onClick = onExtend, enabled = !isBusy)
+            when (proposalStatus) {
+                ProposalStatus.PENDING -> {
+                    GlassColumnCard {
+                        Text(
+                            stringResource(
+                                R.string.envelope_detail_waiting,
+                                proposalBuddyName ?: stringResource(R.string.envelope_detail_your_buddy)
+                            ),
+                            color = TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.envelope_detail_waiting_hint),
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        GhostButton(
+                            text = stringResource(R.string.envelope_detail_resend),
+                            onClick = onResendToBuddy,
+                            enabled = !isBusy && !sendingBuddy
+                        )
+                    }
                 }
-                Box(modifier = Modifier.weight(1f)) {
-                    GhostButton(text = "Close", onClick = onClose, enabled = !isBusy)
+                ProposalStatus.DECLINED -> {
+                    GlassColumnCard {
+                        Text(
+                            stringResource(R.string.envelope_detail_declined),
+                            color = TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.envelope_detail_declined_hint),
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        GhostButton(
+                            text = stringResource(R.string.envelope_detail_send_again),
+                            onClick = { showBuddyPicker = true },
+                            enabled = !isBusy && !sendingBuddy
+                        )
+                    }
+                }
+                ProposalStatus.ACCEPTED -> {
+                    GlassColumnCard {
+                        Text(
+                            stringResource(
+                            R.string.envelope_detail_accepted,
+                            proposalBuddyName ?: stringResource(R.string.envelope_detail_your_buddy)
+                        ),
+                            color = Success,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                else -> {
+                    GoldButton(
+                        text = stringResource(R.string.envelope_detail_send_to_buddy),
+                        onClick = { showBuddyPicker = true },
+                        enabled = !isBusy && !sendingBuddy
+                    )
                 }
             }
         }
+        EnvelopeLifecycle.LIVE -> {
+            GoldButton(text = stringResource(R.string.envelope_detail_check_in), onClick = onCheckIn, enabled = !isBusy)
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(modifier = Modifier.weight(1f)) {
+                    GhostButton(text = stringResource(R.string.envelope_detail_extend), onClick = onExtend, enabled = !isBusy)
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    GhostButton(text = stringResource(R.string.envelope_detail_close), onClick = onClose, enabled = !isBusy)
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            GhostButton(text = stringResource(R.string.envelope_detail_sos), onClick = onOpenSos, enabled = !isBusy)
+        }
     }
 
-    if (confirmation != null) {
+    val detailConfirmation = confirmation
+    if (detailConfirmation != null) {
         Spacer(modifier = Modifier.height(10.dp))
-        Text(confirmation, color = Success, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(detailConfirmation.resolve(), color = Success, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 
     Spacer(modifier = Modifier.height(16.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         TextButton(onClick = onReportChange) {
-            Text("Report a change", color = TextMuted, fontSize = 13.sp)
+            Text(stringResource(R.string.envelope_detail_report_change), color = TextMuted, fontSize = 13.sp)
         }
         TextButton(onClick = onReportIncident) {
-            Text("Report an incident", color = TextMuted, fontSize = 13.sp)
+            Text(stringResource(R.string.envelope_detail_report_incident), color = TextMuted, fontSize = 13.sp)
         }
+    }
+
+    if (showBuddyPicker) {
+        AlertDialog(
+            onDismissRequest = { showBuddyPicker = false },
+            title = { Text(stringResource(R.string.envelope_detail_send_to_buddy)) },
+            text = {
+                if (contacts.isEmpty()) {
+                    Text(stringResource(R.string.envelope_detail_no_contacts))
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        contacts.forEach { contact ->
+                            TextButton(
+                                onClick = {
+                                    showBuddyPicker = false
+                                    onSendToBuddy(contact)
+                                }
+                            ) {
+                                Text(
+                                    "${contact.name} · ${contact.phone}",
+                                    color = TextPrimary,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showBuddyPicker = false }) { Text(stringResource(R.string.common_cancel)) }
+            }
+        )
     }
 }
 
@@ -332,13 +472,13 @@ private fun DetailRow(label: String, value: String) {
 @Composable
 private fun StatusPill(status: String) {
     val (label, color) = when (status) {
-        "LIVE", "ACTIVE" -> "LIVE" to Success
-        "PROPOSED" -> "PROPOSED" to Gold
-        "ESCALATING" -> "ESCALATING" to Danger
-        "EXPIRED" -> "EXPIRED" to Danger
-        "CLOSED_SAFE" -> "CLOSED SAFE" to TextMuted
-        "CLOSED_SOS" -> "CLOSED · SOS" to TextMuted
-        else -> "DRAFT" to TextMuted
+        "LIVE", "ACTIVE" -> stringResource(R.string.status_live) to Success
+        "PROPOSED" -> stringResource(R.string.status_proposed) to Gold
+        "ESCALATING" -> stringResource(R.string.status_escalating) to Danger
+        "EXPIRED" -> stringResource(R.string.status_expired) to Danger
+        "CLOSED_SAFE" -> stringResource(R.string.status_closed_safe) to TextMuted
+        "CLOSED_SOS" -> stringResource(R.string.status_closed_sos) to TextMuted
+        else -> stringResource(R.string.status_draft) to TextMuted
     }
     Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.16f)) {
         Text(
