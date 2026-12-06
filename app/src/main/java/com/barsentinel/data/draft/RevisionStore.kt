@@ -27,7 +27,7 @@ class RevisionStore(context: Context) {
         prefs.edit().clear().apply()
     }
 
-    private companion object {
+    companion object {
         const val PREFS_NAME = "barsentinel_revision"
         const val KEY_ENVELOPE_ID = "envelope_id"
     }

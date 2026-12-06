@@ -33,8 +33,8 @@ class BarSentinelApp : Application(), Configuration.Provider {
         MissedCheckInScheduler.schedule(this)
     }
 
-    override fun getWorkManagerConfiguration(): Configuration =
-        Configuration.Builder()
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
             .setWorkerFactory(BuddyWorkerFactory(container))
             .build()
 

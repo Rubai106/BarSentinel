@@ -111,7 +111,7 @@ class CompileDraftStore(context: Context) {
         if (value != null) putString(key, value.name) else remove(key)
     }
 
-    private companion object {
+    companion object {
         const val PREFS_NAME = "compile_draft"
         const val KEY_TYPE = "type"
         const val KEY_VENUE = "venue"

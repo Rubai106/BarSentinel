@@ -398,11 +398,15 @@ fun InvalidationDiffScreen(
                             fontSize = 14.sp
                         )
                     } else {
+                        val changedLabels = mutableListOf<String>()
+                        for (field in diff.changedFields) {
+                            changedLabels.add(changedFieldLabel(field))
+                        }
                         GlassColumnCard {
                             Text(
                                 stringResource(
                                 R.string.invalidation_changed,
-                                diff.changedFields.joinToString(", ") { field -> changedFieldLabel(field) }
+                                changedLabels.joinToString(", ")
                             ),
                                 color = TextPrimary,
                                 fontSize = 15.sp,
