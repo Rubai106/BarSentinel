@@ -188,7 +188,7 @@ fun InvalidationDiffScreen(
     val viewModel: InvalidationDiffViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
         factory = InvalidationDiffViewModelFactory(app.container, envelopeId)
     )
-    val state by viewModel.state.collectAsState()
+    val state = viewModel.state.collectAsState().value
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {

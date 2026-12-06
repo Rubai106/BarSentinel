@@ -324,7 +324,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 Spacer(modifier = Modifier.height(10.dp))
                 IncidentTextField(
                     value = state.typeOther,
-                    onValueChange = { viewModel.update { it.copy(typeOther = it) } },
+                    onValueChange = { value -> viewModel.update { it.copy(typeOther = value) } },
                     label = "What kind of incident?",
                     placeholder = "Describe it in your own words",
                     singleLine = true
@@ -336,7 +336,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
             Spacer(modifier = Modifier.height(8.dp))
             IncidentTextField(
                 value = state.timeText,
-                onValueChange = { viewModel.update { it.copy(timeText = it) } },
+                onValueChange = { value -> viewModel.update { it.copy(timeText = value) } },
                 label = "When did it happen?",
                 placeholder = "e.g. Yesterday evening, around 9pm",
                 singleLine = true
@@ -347,7 +347,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
             Spacer(modifier = Modifier.height(8.dp))
             IncidentTextField(
                 value = state.location,
-                onValueChange = { viewModel.update { it.copy(location = it) } },
+                onValueChange = { value -> viewModel.update { it.copy(location = value) } },
                 label = "Broad location",
                 placeholder = "e.g. Bar area, Dhaka",
                 singleLine = true
@@ -375,7 +375,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 Spacer(modifier = Modifier.height(10.dp))
                 IncidentTextField(
                     value = state.impactOther,
-                    onValueChange = { viewModel.update { it.copy(impactOther = it) } },
+                    onValueChange = { value -> viewModel.update { it.copy(impactOther = value) } },
                     label = "Impact",
                     placeholder = "Describe it in your own words",
                     singleLine = true
@@ -387,7 +387,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
             Spacer(modifier = Modifier.height(8.dp))
             IncidentTextField(
                 value = state.description,
-                onValueChange = { viewModel.update { it.copy(description = it) } },
+                onValueChange = { value -> viewModel.update { it.copy(description = value) } },
                 label = "What happened?",
                 placeholder = "Write what happened, in your own words",
                 singleLine = false
@@ -445,7 +445,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
             Spacer(modifier = Modifier.height(8.dp))
             IncidentTextField(
                 value = state.followUp,
-                onValueChange = { viewModel.update { it.copy(followUp = it) } },
+                onValueChange = { value -> viewModel.update { it.copy(followUp = value) } },
                 label = "Follow-up needs",
                 placeholder = "e.g. Talk it through with my buddy, keep a copy for later",
                 singleLine = false
