@@ -231,6 +231,8 @@ fun InvalidationDiffScreen(
             else -> {
                 val edited = state.edited
                 val diff = state.diff
+                val originalResult = state.originalResult
+                val editedResult = state.editedResult
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -383,18 +385,18 @@ fun InvalidationDiffScreen(
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            if (diff.tierChanged && state.originalResult != null && state.editedResult != null) {
+                            if (diff.tierChanged && originalResult != null && editedResult != null) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    "Risk tier: ${state.originalResult.tier} → ${state.editedResult.tier}",
+                                    "Risk tier: ${originalResult.tier} → ${editedResult.tier}",
                                     color = TextSecondary,
                                     fontSize = 14.sp
                                 )
                             }
-                            if (diff.intervalChanged && state.originalResult != null && state.editedResult != null) {
+                            if (diff.intervalChanged && originalResult != null && editedResult != null) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    "Check-in interval: ${state.originalResult.intervalMinutes} min → ${state.editedResult.intervalMinutes} min",
+                                    "Check-in interval: ${originalResult.intervalMinutes} min → ${editedResult.intervalMinutes} min",
                                     color = TextSecondary,
                                     fontSize = 14.sp
                                 )
