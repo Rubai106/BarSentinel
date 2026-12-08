@@ -468,6 +468,16 @@ fun IncidentDetailScreen(
                 fontSize = 13.sp
             )
             Spacer(modifier = Modifier.height(20.dp))
+            // PDF labels: the helpers are composable (they read
+            // strings), so resolve them here in the composable body.
+            // Neither the click handler nor the coroutine below is a
+            // composable scope and neither can call them.
+            val pdfEnvelopeLine = if (state.envelopeType.isNotEmpty()) {
+                "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}"
+            } else {
+                ""
+            }
+            val pdfCategoryText = record?.let { incidentCategoryLabel(it.category) } ?: ""
             // PDF export: generated on this phone from the stored record
             // and shared through FileProvider.
             GoldButton(
@@ -476,16 +486,6 @@ fun IncidentDetailScreen(
                     val currentRecord = record ?: return@GoldButton
                     isPreparingPdf = true
                     pdfFailed = false
-                    // The label helpers are composable (they read
-                    // strings), so resolve them here — the coroutine
-                    // below is not a composable scope and cannot
-                    // call them.
-                    val envelopeLine = if (state.envelopeType.isNotEmpty()) {
-                        "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}"
-                    } else {
-                        ""
-                    }
-                    val categoryText = incidentCategoryLabel(currentRecord.category)
                     pdfScope.launch {
                         try {
                             val labels = IncidentPdfLabels(
@@ -505,8 +505,8 @@ fun IncidentDetailScreen(
                             val content = IncidentPdfContentBuilder.build(
                                 IncidentPdfRecord(
                                     envelopeId = currentRecord.envelopeId,
-                                    categoryLabel = categoryText,
-                                    envelopeLine = envelopeLine,
+                                    categoryLabel = pdfCategoryText,
+                                    envelopeLine = pdfEnvelopeLine,
                                     narrative = currentRecord.narrative,
                                     outcome = currentRecord.outcome,
                                     evidenceFileReferences = attachedItems.map { it.fileReference } + unknownIds
