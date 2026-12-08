@@ -476,6 +476,16 @@ fun IncidentDetailScreen(
                     val currentRecord = record ?: return@GoldButton
                     isPreparingPdf = true
                     pdfFailed = false
+                    // The label helpers are composable (they read
+                    // strings), so resolve them here — the coroutine
+                    // below is not a composable scope and cannot
+                    // call them.
+                    val envelopeLine = if (state.envelopeType.isNotEmpty()) {
+                        "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}"
+                    } else {
+                        ""
+                    }
+                    val categoryText = incidentCategoryLabel(currentRecord.category)
                     pdfScope.launch {
                         try {
                             val labels = IncidentPdfLabels(
@@ -492,15 +502,10 @@ fun IncidentDetailScreen(
                                 notRecorded = context.getString(R.string.incident_pdf_not_recorded),
                                 noneAttached = context.getString(R.string.incident_pdf_none_attached)
                             )
-                            val envelopeLine = if (state.envelopeType.isNotEmpty()) {
-                                "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}"
-                            } else {
-                                ""
-                            }
                             val content = IncidentPdfContentBuilder.build(
                                 IncidentPdfRecord(
                                     envelopeId = currentRecord.envelopeId,
-                                    categoryLabel = incidentCategoryLabel(currentRecord.category),
+                                    categoryLabel = categoryText,
                                     envelopeLine = envelopeLine,
                                     narrative = currentRecord.narrative,
                                     outcome = currentRecord.outcome,
