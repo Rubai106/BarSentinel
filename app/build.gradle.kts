@@ -65,7 +65,7 @@ dependencies {
     implementation(libs.androidx.camera.video)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
-    implementation(libs.guava.listenablefuture)
+    implementation(libs.guava)
     implementation(libs.androidx.appcompat)
 
     testImplementation(libs.junit)

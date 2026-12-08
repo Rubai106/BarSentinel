@@ -21,13 +21,18 @@ work-runtime-ktx = "2.9.0"
 # verified present on dl.google.com (200 on each POM). Same version
 # for all three. Do NOT raise one without the others.
 camera = "1.3.4"
-# Guava ListenableFuture, direct dependency (not transitive):
-# ProcessCameraProvider.getInstance() returns a ListenableFuture and
-# SosVideoRecorder calls addListener/get on it, so the class must be
-# on the app's own compile classpath. CameraX and WorkManager only
-# carry it transitively, which CI proved is not enough (run #23:
-# "Cannot access class ListenableFuture"). Verified on Maven Central.
-listenablefuture = "1.0"
+# Full Guava, direct dependency (not the listenablefuture-only
+# artifact): ProcessCameraProvider.getInstance() returns a
+# ListenableFuture and SosVideoRecorder calls addListener/get on it,
+# so the class must be on the app's own compile classpath. The
+# listenablefuture-only artifact does NOT work here: some other
+# dependency brings full Guava, which depends on
+# listenablefuture-9999.0-empty-to-avoid-conflict-with-guava, and
+# Gradle picks that empty jar over listenablefuture-1.0 (runs #23
+# and #25 both failed this way). Full Guava provides the class
+# itself and the empty jar keeps it duplicate-free. Verified on
+# Maven Central (pom + jar 200).
+guava = "32.1.2-android"
 appcompat = "1.7.0"
 google-services = "4.6.0"
 
@@ -57,7 +62,7 @@ androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx"
 androidx-camera-video = { group = "androidx.camera", name = "camera-video", version.ref = "camera" }
 androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camera" }
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camera" }
-guava-listenablefuture = { group = "com.google.guava", name = "listenablefuture", version.ref = "listenablefuture" }
+guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
 # Per-app locales (Settings language switch). AppCompatDelegate only; no AppCompat UI.
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidx-test" }

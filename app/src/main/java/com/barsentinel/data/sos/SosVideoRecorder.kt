@@ -3,6 +3,7 @@ package com.barsentinel.data.sos
 import android.content.Context
 import androidx.camera.core.CameraSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
@@ -76,7 +77,7 @@ class SosVideoRecorder {
                     .setQualitySelector(
                         QualitySelector.from(
                             Quality.SD,
-                            QualitySelector.FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)
+                            FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)
                         )
                     )
                     .build()
