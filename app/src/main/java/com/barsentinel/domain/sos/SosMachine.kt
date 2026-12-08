@@ -13,11 +13,16 @@ import java.time.format.DateTimeFormatter
  *   IDLE -> HOLDING (3-second continuous hold) -> AUTHENTICATING
  *     (device-auth gate) -> ARMED (cancel window) -> SENT or CANCELLED
  *
+ *   A single tap is an alternative way in, when the SOS confirmation
+ *   setting is "tap": IDLE -> AUTHENTICATING directly. The tap path
+ *   then runs the exact same device-auth gate, cancel window, sending
+ *   and recording as the hold path — only the way in differs.
+ *
  * Cancelling during the window sends nothing and records nothing: the
  * ViewModel only sends once the window expires while still ARMED, and
  * only [markSent] moves the machine to SENT. Sending is therefore
  * impossible from any phase except ARMED, and ARMED is only reachable
- * after the hold completed AND device auth succeeded.
+ * after the hold completed OR a single tap, AND device auth succeeded.
  *
  * Every transition takes the current time as a parameter instead of
  * reading a clock, so tests drive time exactly.
@@ -64,6 +69,20 @@ class SosMachine(
     /** HOLDING -> AUTHENTICATING, once the 3-second hold has completed. False otherwise. */
     fun completeHold(nowEpochMillis: Long): Boolean {
         if (!holdComplete(nowEpochMillis)) return false
+        phase = SosPhase.AUTHENTICATING
+        holdStartedAtMillis = null
+        return true
+    }
+
+    /**
+     * IDLE -> AUTHENTICATING, on a single tap (the SOS confirmation
+     * setting's "tap" mode). False from any other phase. From here the
+     * tap path is identical to the hold path: device auth must still
+     * succeed ([authSucceeded]) before the machine can arm, so a tap
+     * alone can never send anything.
+     */
+    fun tapToAuthenticate(nowEpochMillis: Long): Boolean {
+        if (phase != SosPhase.IDLE) return false
         phase = SosPhase.AUTHENTICATING
         holdStartedAtMillis = null
         return true

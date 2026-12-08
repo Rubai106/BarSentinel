@@ -52,11 +52,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -79,13 +81,17 @@ import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.settings.SettingsStore
 import com.barsentinel.data.sos.SosAudioRecorder
 import com.barsentinel.data.sos.SosSender
+import com.barsentinel.data.sos.SosVideoRecorder
 import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.buddy.PhoneNormalization
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
 import com.barsentinel.domain.evidence.EvidenceHash
+import com.barsentinel.domain.settings.SosConfirmationMode
 import com.barsentinel.domain.sos.AudioRecording
 import com.barsentinel.domain.sos.AudioStopReason
+import com.barsentinel.domain.sos.VideoRecording
+import com.barsentinel.domain.sos.VideoStopReason
 import com.barsentinel.domain.sos.SmsOutbox
 import com.barsentinel.domain.sos.SosMachine
 import com.barsentinel.domain.sos.SosPhase
@@ -112,6 +118,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
 
@@ -151,6 +158,16 @@ data class SosUiState(
     val audioUnavailable: Boolean = false,
     /** True once the SOS audio has been saved to the vault. */
     val audioSaved: Boolean = false,
+    /** Camera, for SOS video. Null until checked. */
+    val cameraPermissionGranted: Boolean? = null,
+    /** True while SOS video is recording. */
+    val isRecordingVideo: Boolean = false,
+    /** True when SOS fired but video could not be recorded. */
+    val videoUnavailable: Boolean = false,
+    /** True when SOS fired but the camera permission was denied. */
+    val videoPermissionDenied: Boolean = false,
+    /** True once the SOS video has been saved to the vault. */
+    val videoSaved: Boolean = false,
     /** True once the user has answered the permission request at least once. */
     val permissionRequested: Boolean = false,
     /** Per-recipient SMS outbox state for this envelope: queued / sent / failed. Empty until SOS has fired. */
@@ -195,6 +212,10 @@ class SosViewModel(
 
     private val machine = SosMachine(windowSeconds = settingsStore.sosWindowSeconds)
 
+    /** The SOS confirmation mode from Settings: "hold" (default) or "tap". Read live, so a change made in Settings applies the next time this screen opens. */
+    val sosConfirmationMode: String
+        get() = settingsStore.sosConfirmationMode
+
     private val _state = MutableStateFlow(SosUiState())
     val state: StateFlow<SosUiState> = _state.asStateFlow()
 
@@ -213,6 +234,20 @@ class SosViewModel(
     private var audioTempFile: File? = null
     private var audioRecordingId: String? = null
     private var audioEnvelopeId: String? = null
+
+    // SOS video (finish-everything build, job-list #13). Same shape as
+    // audio: the recorder writes to a temp file first; only a finished
+    // recording is copied into the vault through EvidenceStore, hashed
+    // at capture and logged exactly like other vault evidence. The
+    // video carries no audio track — the .m4a is the sound — so the two
+    // recorders never fight over the microphone. CameraX binds to the
+    // SOS screen's lifecycle, which the screen hands over once.
+    private val videoRecording = VideoRecording()
+    private val videoRecorder = SosVideoRecorder()
+    private var videoTempFile: File? = null
+    private var videoRecordingId: String? = null
+    private var videoEnvelopeId: String? = null
+    private var videoLifecycleOwner: LifecycleOwner? = null
 
     init {
         viewModelScope.launch {
@@ -269,24 +304,26 @@ class SosViewModel(
         _state.update { it.copy(lockState = lockState) }
     }
 
-    fun onPermissionsResult(smsGranted: Boolean, locationGranted: Boolean, audioGranted: Boolean) {
+    fun onPermissionsResult(smsGranted: Boolean, locationGranted: Boolean, audioGranted: Boolean, cameraGranted: Boolean) {
         _state.update {
             it.copy(
                 smsPermissionGranted = smsGranted,
                 locationPermissionGranted = locationGranted,
                 audioPermissionGranted = audioGranted,
+                cameraPermissionGranted = cameraGranted,
                 permissionRequested = true
             )
         }
     }
 
     /** The once-on-open check: records the state without counting as the user having answered. */
-    fun setInitialPermissions(smsGranted: Boolean, locationGranted: Boolean, audioGranted: Boolean) {
+    fun setInitialPermissions(smsGranted: Boolean, locationGranted: Boolean, audioGranted: Boolean, cameraGranted: Boolean) {
         _state.update {
             it.copy(
                 smsPermissionGranted = smsGranted,
                 locationPermissionGranted = locationGranted,
-                audioPermissionGranted = audioGranted
+                audioPermissionGranted = audioGranted,
+                cameraPermissionGranted = cameraGranted
             )
         }
     }
@@ -294,6 +331,16 @@ class SosViewModel(
     /** The microphone-only request answered: audio starts only from a confirmed SOS. */
     fun onAudioPermissionResult(granted: Boolean) {
         _state.update { it.copy(audioPermissionGranted = granted) }
+    }
+
+    /** The camera-only request answered: video starts only from a confirmed SOS. */
+    fun onCameraPermissionResult(granted: Boolean) {
+        _state.update { it.copy(cameraPermissionGranted = granted) }
+    }
+
+    /** The screen hands over its lifecycle so CameraX can bind video to it. */
+    fun setVideoLifecycleOwner(lifecycleOwner: LifecycleOwner) {
+        videoLifecycleOwner = lifecycleOwner
     }
 
     fun setCategory(category: String) {
@@ -338,6 +385,18 @@ class SosViewModel(
         if (machine.releaseHold()) {
             _state.update { it.copy(phase = SosPhase.IDLE, holdProgress = 0f) }
         }
+    }
+
+    /** A single tap starts SOS (the "tap" confirmation mode). Same guards as holdStarted, then straight to the device-auth gate — no hold, no ticker. From AUTHENTICATING on, the flow is identical to the hold path: authSucceeded() arms SOS and starts the cancel countdown. */
+    fun tapStarted() {
+        val currentState = _state.value
+        val currentEnvelope = currentState.envelope
+        if (currentEnvelope == null) return
+        if (currentState.lockState != LockState.READY) return
+        if (currentState.smsPermissionGranted != true) return
+        if (currentState.isBusy || currentState.phase != SosPhase.IDLE) return
+        if (!machine.tapToAuthenticate(System.currentTimeMillis())) return
+        _state.update { it.copy(phase = SosPhase.AUTHENTICATING, holdProgress = 0f, error = null, confirmation = null, authRequested = true) }
     }
 
     /** The screen has launched the biometric prompt; clear the request flag. */
@@ -392,6 +451,8 @@ class SosViewModel(
         // cannot be running while ARMED — but a recording that somehow is
         // running must stop, and a cancelled SOS discards its audio.
         stopAudioRecording(AudioStopReason.SOS_CANCELLED)
+        // Same for video: a cancelled SOS discards it.
+        stopVideoRecording(VideoStopReason.SOS_CANCELLED)
         _state.update {
             it.copy(
                 phase = SosPhase.CANCELLED,
@@ -477,7 +538,14 @@ class SosViewModel(
             }
             // Mirror, best effort: a Firestore failure never blocks the local record.
             runCatching {
-                val existingMirror = buddyRepository.observeMirror(currentEnvelope.id).first()
+                // The mirror read is bounded: offline with nothing cached
+                // the listener never emits, and without the timeout the
+                // send path would hang here and SOS audio/video (which
+                // start after this block) would never start. A timeout
+                // reads as "no mirror" — downstream already handles null,
+                // and the repo's null-filtered merge means a timeout
+                // false-null can no longer wipe mirror fields.
+                val existingMirror = withTimeoutOrNull(3_000L) { buddyRepository.observeMirror(currentEnvelope.id).first() }
                 val mirror = if (existingMirror != null) {
                     existingMirror.copy(
                         status = EnvelopeLifecycle.ESCALATING,
@@ -514,6 +582,8 @@ class SosViewModel(
             // SOS is confirmed: start audio recording. The 3-second hold
             // above is untouched — this only runs after SOS has fired.
             startAudioRecording(currentEnvelope.id)
+            // And video, same gate: only a confirmed SOS starts it.
+            startVideoRecording(currentEnvelope.id)
             val sentCount = result.sentCount
             val attemptedCount = result.attemptedCount
             val confirmation: UiMessage = when {
@@ -635,6 +705,100 @@ class SosViewModel(
         }
     }
 
+    /**
+     * Starts SOS video recording. Only called once SOS is confirmed
+     * (machine SENT): the VideoRecording state machine refuses to start
+     * from anything else, so video can never record outside SOS. Needs
+     * the camera permission; without it SOS still works, video just
+     * does not record, and the screen says so plainly. Suspends while
+     * CameraX binds and the recording starts. The video carries no
+     * audio track — the SOS audio recorder owns the microphone.
+     */
+    private suspend fun startVideoRecording(envelopeId: String) {
+        val lifecycleOwner = videoLifecycleOwner
+        if (_state.value.cameraPermissionGranted != true) {
+            _state.update { it.copy(videoPermissionDenied = true) }
+            return
+        }
+        if (lifecycleOwner == null) {
+            _state.update { it.copy(videoUnavailable = true) }
+            return
+        }
+        val now = System.currentTimeMillis()
+        val id = UUID.randomUUID().toString()
+        if (!videoRecording.start(
+                sosConfirmed = machine.phase == SosPhase.SENT,
+                envelopeId = envelopeId,
+                nowEpochMillis = now,
+                nonce = id.take(8)
+            )
+        ) {
+            _state.update { it.copy(videoUnavailable = true) }
+            return
+        }
+        val tempFile = File(appContext.cacheDir, videoRecording.fileName ?: "sos-video-$id.mp4")
+        if (!videoRecorder.start(lifecycleOwner, tempFile, appContext)) {
+            videoRecording.stop(VideoStopReason.SOS_CANCELLED)
+            videoRecording.reset()
+            _state.update { it.copy(videoUnavailable = true) }
+            return
+        }
+        videoTempFile = tempFile
+        videoRecordingId = id
+        videoEnvelopeId = envelopeId
+        _state.update { it.copy(isRecordingVideo = true, videoUnavailable = false, videoPermissionDenied = false) }
+    }
+
+    /**
+     * Stops SOS video. User stop and envelope close save the recording
+     * into the vault — same flow as other evidence: EvidenceStore file,
+     * SHA-256 at capture, access log, linked to the envelope. A cancelled
+     * SOS discards it. No-op when nothing is recording. The CameraX stop
+     * is asynchronous (it waits for the recording to finalize), so the
+     * save runs in the scope; the state machine stops synchronously so
+     * the indicator clears at once.
+     */
+    fun stopVideoRecording(reason: VideoStopReason) {
+        if (!videoRecording.stop(reason)) return
+        val tempFile = videoTempFile
+        videoTempFile = null
+        _state.update { it.copy(isRecordingVideo = false) }
+        viewModelScope.launch {
+            val recordedFile = videoRecorder.stop()
+            if (!videoRecording.shouldSave(reason) || tempFile == null || recordedFile == null) {
+                tempFile?.delete()
+                videoRecording.reset()
+                return@launch
+            }
+            val id = videoRecordingId ?: return@launch
+            val envelopeId = videoEnvelopeId ?: return@launch
+            runCatching {
+                val bytes = EvidenceStore.readBytes(tempFile)
+                if (bytes.isEmpty()) return@runCatching
+                val file = EvidenceStore.saveEvidenceFile(
+                    evidenceDir, id, bytes, VideoRecording.VIDEO_EXTENSION
+                )
+                val now = System.currentTimeMillis()
+                evidenceDao.insert(
+                    EvidenceItemEntity(
+                        id = id,
+                        envelopeId = envelopeId,
+                        type = "VIDEO",
+                        fileReference = file.name,
+                        sha256 = EvidenceHash.sha256Hex(bytes),
+                        capturedAtEpochMillis = now,
+                        accessLogReference = "Captured ${formatTime(now)} — SOS video"
+                    )
+                )
+                _state.update { it.copy(videoSaved = true) }
+            }.onFailure {
+                _state.update { it.copy(videoUnavailable = true) }
+            }
+            tempFile.delete()
+            videoRecording.reset()
+        }
+    }
+
     override fun onCleared() {
         // The screen is gone: never leave the microphone running. The
         // vault save needs a live scope, so a recording cut off here is
@@ -644,6 +808,13 @@ class SosViewModel(
             audioRecorder.release()
             audioTempFile?.delete()
             audioTempFile = null
+        }
+        // Same for the camera: never leave it recording after the screen
+        // is gone.
+        if (videoRecorder.isRecording) {
+            videoRecorder.release()
+            videoTempFile?.delete()
+            videoTempFile = null
         }
         super.onCleared()
     }
@@ -716,6 +887,7 @@ fun SosScreen(
     val lockState = stateValue.lockState
     val smsGranted = stateValue.smsPermissionGranted
     val authRequested = stateValue.authRequested
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -723,7 +895,8 @@ fun SosScreen(
         val smsResult = results[Manifest.permission.SEND_SMS] == true
         val locationResult = results[Manifest.permission.ACCESS_FINE_LOCATION] == true
         val audioResult = results[Manifest.permission.RECORD_AUDIO] == true
-        viewModel.onPermissionsResult(smsResult, locationResult, audioResult)
+        val cameraResult = results[Manifest.permission.CAMERA] == true
+        viewModel.onPermissionsResult(smsResult, locationResult, audioResult, cameraResult)
     }
 
     // Microphone on its own: asked when texting is already allowed but
@@ -734,10 +907,26 @@ fun SosScreen(
         viewModel.onAudioPermissionResult(granted)
     }
 
+    // Camera on its own: same pattern as the microphone, so SOS video
+    // is not silently missing when texting is already allowed.
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.onCameraPermissionResult(granted)
+    }
+
+    // CameraX binds video to this screen's lifecycle: hand it over once.
+    LaunchedEffect(lifecycleOwner) {
+        viewModel.setVideoLifecycleOwner(lifecycleOwner)
+    }
+
     // Leaving the screen closes the envelope for audio: stop the
     // recording and save it to the vault.
     DisposableEffect(Unit) {
-        onDispose { viewModel.stopAudioRecording(AudioStopReason.ENVELOPE_CLOSED) }
+        onDispose {
+            viewModel.stopAudioRecording(AudioStopReason.ENVELOPE_CLOSED)
+            viewModel.stopVideoRecording(VideoStopReason.ENVELOPE_CLOSED)
+        }
     }
 
     // Device-auth readiness, checked once when the screen opens.
@@ -765,7 +954,9 @@ fun SosScreen(
         ) == PackageManager.PERMISSION_GRANTED
         val audioCheck = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        viewModel.setInitialPermissions(smsCheck, locationCheck, audioCheck)
+        val cameraCheck = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        viewModel.setInitialPermissions(smsCheck, locationCheck, audioCheck, cameraCheck)
     }
 
     // The biometric prompt, launched when the hold completes and auth is due.
@@ -827,7 +1018,8 @@ fun SosScreen(
             arrayOf(
                 Manifest.permission.SEND_SMS,
                 Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.RECORD_AUDIO
+                Manifest.permission.RECORD_AUDIO,
+                Manifest.permission.CAMERA
             )
         )
     }
@@ -837,6 +1029,12 @@ fun SosScreen(
         smsGranted == true &&
         !stateValue.isBusy &&
         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
+
+    val tapEnabled = envelope != null &&
+        lockState == LockState.READY &&
+        smsGranted == true &&
+        !stateValue.isBusy &&
+        phase == SosPhase.IDLE
 
     Box(
         modifier = Modifier
@@ -996,6 +1194,32 @@ fun SosScreen(
                             GoldButton(
                                 text = stringResource(R.string.sos_audio_allow),
                                 onClick = { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    // Camera for SOS video: only asked for once texting
+                    // is sorted, so the request stays in context. Without
+                    // it SOS still texts — video just does not record.
+                    if (smsGranted == true && stateValue.cameraPermissionGranted == false) {
+                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                stringResource(R.string.sos_video_permission_title),
+                                color = TextPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                stringResource(R.string.sos_video_permission_body),
+                                color = TextSecondary,
+                                fontSize = 13.sp
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            GoldButton(
+                                text = stringResource(R.string.sos_video_allow),
+                                onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
                             )
                         }
                         Spacer(modifier = Modifier.height(14.dp))
@@ -1164,6 +1388,81 @@ fun SosScreen(
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
+                    // SOS video: a visible indicator while recording, with
+                    // a stop button. Recording started when SOS was
+                    // confirmed; stopping here saves it to the vault.
+                    // No camera preview: the indicator is the requirement,
+                    // and skipping PreviewView keeps the lifecycle simple.
+                    if (stateValue.isRecordingVideo) {
+                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(Danger)
+                                )
+                                Text(
+                                    stringResource(R.string.sos_video_recording),
+                                    color = TextPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Danger)
+                                    .clickable {
+                                        viewModel.stopVideoRecording(VideoStopReason.USER_STOP)
+                                    }
+                                    .padding(vertical = 15.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    stringResource(R.string.sos_video_stop),
+                                    color = TextPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    if (phase == SosPhase.SENT && stateValue.videoSaved) {
+                        Text(
+                            stringResource(R.string.sos_video_saved),
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    if (phase == SosPhase.SENT && stateValue.videoUnavailable) {
+                        Text(
+                            stringResource(R.string.sos_video_unavailable),
+                            color = DangerText,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    if (phase == SosPhase.SENT && stateValue.videoPermissionDenied) {
+                        Text(
+                            stringResource(R.string.sos_video_permission_denied),
+                            color = DangerText,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
                     val error = stateValue.error
                     if (error != null) {
                         Text(
@@ -1196,36 +1495,46 @@ fun SosScreen(
                         }
                         Spacer(modifier = Modifier.height(18.dp))
 
-                        // The hold control. No reusable hold button survives
-                        // in the codebase (the old one went with the demo
-                        // code), so the hold lives here: press and keep
-                        // holding for 3 seconds to arm SOS.
-                        val holdLabel = if (phase == SosPhase.HOLDING) {
+                        // The SOS button. Hold mode: press and keep holding
+                        // for 3 seconds to arm SOS. Tap mode: one tap starts
+                        // SOS — the device-auth gate and cancel window that
+                        // follow are exactly the same as the hold path.
+                        val isTapMode = viewModel.sosConfirmationMode == SosConfirmationMode.TAP
+                        val sosButtonLabel = if (phase == SosPhase.HOLDING) {
                             stringResource(R.string.sos_keep_holding, (stateValue.holdProgress * 100).toInt())
+                        } else if (isTapMode) {
+                            stringResource(R.string.sos_tap_to_arm)
                         } else {
                             stringResource(R.string.sos_hold_to_arm)
                         }
+                        val sosButtonEnabled = if (isTapMode) tapEnabled else holdEnabled
                         Box(
                             modifier = Modifier
                                 .size(220.dp)
                                 .align(Alignment.CenterHorizontally)
                                 .clip(CircleShape)
                                 .background(
-                                    if (holdEnabled) Danger else Navy500
+                                    if (sosButtonEnabled) Danger else Navy500
                                 )
-                                .pointerInput(holdEnabled) {
-                                    detectTapGestures(
-                                        onPress = {
-                                            viewModel.holdStarted()
-                                            tryAwaitRelease()
-                                            viewModel.holdReleased()
+                                .then(
+                                    if (isTapMode) {
+                                        Modifier.clickable(enabled = tapEnabled) { viewModel.tapStarted() }
+                                    } else {
+                                        Modifier.pointerInput(holdEnabled) {
+                                            detectTapGestures(
+                                                onPress = {
+                                                    viewModel.holdStarted()
+                                                    tryAwaitRelease()
+                                                    viewModel.holdReleased()
+                                                }
+                                            )
                                         }
-                                    )
-                                },
+                                    }
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                holdLabel,
+                                sosButtonLabel,
                                 color = TextPrimary,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -1234,11 +1543,15 @@ fun SosScreen(
                             )
                         }
                         Spacer(modifier = Modifier.height(12.dp))
-                        LinearProgressIndicator(
-                            progress = { stateValue.holdProgress },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(modifier = Modifier.height(18.dp))
+                        if (!isTapMode) {
+                            LinearProgressIndicator(
+                                progress = { stateValue.holdProgress },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(modifier = Modifier.height(18.dp))
+                        } else {
+                            Spacer(modifier = Modifier.height(18.dp))
+                        }
                     }
 
                     // The 999 dialler is always available: ACTION_DIAL

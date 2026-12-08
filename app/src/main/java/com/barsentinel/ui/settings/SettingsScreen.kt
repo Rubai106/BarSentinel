@@ -84,6 +84,7 @@ import com.barsentinel.domain.settings.ExportIncident
 import com.barsentinel.domain.settings.ExportSettings
 import com.barsentinel.domain.settings.ExportTimelineEvent
 import com.barsentinel.domain.settings.SettingsValidation
+import com.barsentinel.domain.settings.SosConfirmationMode
 import com.barsentinel.ui.components.GlassCard
 import com.barsentinel.ui.components.GlassColumnCard
 import com.barsentinel.ui.components.GoldButton
@@ -113,7 +114,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Settings (spec §11, screen 14): language, check-in default, SOS
- * window, own phone, trusted contacts, export, delete my data, sign out.
+ * window, SOS confirmation (hold or tap), own phone, trusted contacts,
+ * export, delete my data, sign out.
  * Everything here is real: values persist in [SettingsStore] and Room,
  * the check-in default feeds the compiler, and export/delete touch the
  * real database. The screen takes navigation callbacks — the NavGraph
@@ -123,6 +125,8 @@ data class SettingsUiState(
     val language: String = "en",
     val defaultIntervalMinutes: Int = 30,
     val sosWindowSeconds: Int = 5,
+    /** SOS confirmation mode: "hold" (default) or "tap". */
+    val sosConfirmationMode: String = SosConfirmationMode.HOLD,
     val ownPhone: String = "",
     val contacts: List<ContactEntity> = emptyList(),
     val isLoading: Boolean = true,
@@ -158,6 +162,7 @@ class SettingsViewModel(
             language = settingsStore.language,
             defaultIntervalMinutes = settingsStore.defaultIntervalMinutes,
             sosWindowSeconds = settingsStore.sosWindowSeconds,
+            sosConfirmationMode = settingsStore.sosConfirmationMode,
             ownPhone = settingsStore.ownPhone
         )
     )
@@ -215,6 +220,18 @@ class SettingsViewModel(
                     R.string.settings_sos_saved,
                     listOf(settingsStore.sosWindowSeconds)
                 ),
+                error = null
+            )
+        }
+    }
+
+    /** SOS confirmation: hold 3 seconds (recommended) or a single tap. Either way SOS still asks you to confirm it is you and still gives you time to cancel. */
+    fun setSosConfirmationMode(mode: String) {
+        settingsStore.sosConfirmationMode = mode
+        _state.update {
+            it.copy(
+                sosConfirmationMode = settingsStore.sosConfirmationMode,
+                message = UiMessage.Res(R.string.settings_sos_confirmation_saved),
                 error = null
             )
         }
@@ -587,6 +604,7 @@ fun SettingsScreen(
     val language = state.language
     val defaultInterval = state.defaultIntervalMinutes
     val sosWindow = state.sosWindowSeconds
+    val sosConfirmationMode = state.sosConfirmationMode
     val savedOwnPhone = state.ownPhone
     val contacts = state.contacts
     val isBusy = state.isBusy
@@ -742,6 +760,28 @@ fun SettingsScreen(
                             val seconds = value.toIntOrNull()
                             if (seconds != null) viewModel.setSosWindow(seconds)
                         }
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // SOS confirmation: hold 3 seconds (recommended) or one tap.
+                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    SectionTitle(stringResource(R.string.settings_sos_confirmation))
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.settings_sos_confirmation_hint),
+                        color = TextMuted,
+                        fontSize = 13.sp
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    ChoiceChips(
+                        options = listOf(
+                            SosConfirmationMode.HOLD to stringResource(R.string.settings_sos_confirmation_hold),
+                            SosConfirmationMode.TAP to stringResource(R.string.settings_sos_confirmation_tap)
+                        ),
+                        selected = sosConfirmationMode,
+                        enabled = !isBusy,
+                        onSelect = { mode -> viewModel.setSosConfirmationMode(mode) }
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))

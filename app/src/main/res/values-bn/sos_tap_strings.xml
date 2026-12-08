@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_sos_confirmation">SOS চালু করার উপায়</string>
+    <string name="settings_sos_confirmation_hint">SOS কীভাবে শুরু হবে। যেভাবেই হোক, আপনাকে নিজেকে প্রমাণ করতে হবে এবং কিছু পাঠানোর আগে বাতিল করার সময় পাবেন।</string>
+    <string name="settings_sos_confirmation_hold">৩ সেকেন্ড চেপে ধরুন (সুপারিশকৃত)</string>
+    <string name="settings_sos_confirmation_tap">একবার চাপ দিন</string>
+    <string name="settings_sos_confirmation_saved">SOS চালু করার উপায় সংরক্ষিত হয়েছে।</string>
+    <string name="sos_tap_to_arm">SOS প্রস্তুত করতে একবার চাপ দিন</string>
+</resources>

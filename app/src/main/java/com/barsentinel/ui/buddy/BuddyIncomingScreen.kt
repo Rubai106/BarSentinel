@@ -40,6 +40,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.data.buddy.BuddyResult
 import com.barsentinel.di.AppContainer
+import com.barsentinel.domain.buddy.BuddyListState
 import com.barsentinel.domain.buddy.PhoneNormalization
 import com.barsentinel.domain.buddy.Proposal
 import com.barsentinel.ui.components.GlassColumnCard
@@ -67,6 +68,13 @@ data class BuddyIncomingUiState(
     /** My own normalised phone number; blank when none is saved in my profile. */
     val myPhoneNormalized: String = "",
     val incoming: List<Proposal> = emptyList(),
+    /**
+     * True when the list could not be loaded at all — offline with
+     * nothing cached, or the listener failed. Distinct from an empty
+     * list: the screen says "couldn't load", never "no requests",
+     * for a list it never saw.
+     */
+    val listUnavailable: Boolean = false,
     /** Id of the proposal being answered right now; its buttons are disabled while set. */
     val workingProposalId: String? = null,
     val confirmation: UiMessage? = null,
@@ -95,10 +103,31 @@ class BuddyIncomingViewModel(container: AppContainer) : ViewModel() {
                 ""
             }
             val normalized = PhoneNormalization.normalize(rawPhone)
-            _state.update { it.copy(myPhoneNormalized = normalized, isLoading = false) }
-            if (normalized.isNotBlank()) {
-                buddyRepository.observeIncoming(normalized).collect { proposals ->
-                    _state.update { it.copy(incoming = proposals) }
+            if (normalized.isBlank()) {
+                _state.update { it.copy(myPhoneNormalized = normalized, isLoading = false) }
+            } else {
+                // Loading stays true until the list answers (Loaded or
+                // Unavailable): clearing it here would flash "no
+                // requests" for a list that has not arrived yet.
+                _state.update { it.copy(myPhoneNormalized = normalized) }
+                buddyRepository.observeIncoming(normalized).collect { update ->
+                    when (update) {
+                        BuddyListState.Loading -> {
+                            _state.update { it.copy(isLoading = true) }
+                        }
+                        is BuddyListState.Loaded -> {
+                            _state.update {
+                                it.copy(
+                                    isLoading = false,
+                                    incoming = update.proposals,
+                                    listUnavailable = false
+                                )
+                            }
+                        }
+                        BuddyListState.Unavailable -> {
+                            _state.update { it.copy(isLoading = false, listUnavailable = true) }
+                        }
+                    }
                 }
             }
         }
@@ -227,6 +256,21 @@ fun BuddyIncomingScreen(
                     )
                     Spacer(modifier = Modifier.height(14.dp))
                     GoldButton(text = stringResource(R.string.buddy_incoming_open_settings), onClick = onOpenSettings)
+                }
+            } else if (stateValue.listUnavailable) {
+                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        stringResource(R.string.buddy_incoming_unavailable),
+                        color = TextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        stringResource(R.string.buddy_incoming_unavailable_hint),
+                        color = TextSecondary,
+                        fontSize = 13.sp
+                    )
                 }
             } else if (stateValue.incoming.isEmpty()) {
                 GlassColumnCard(modifier = Modifier.fillMaxWidth()) {

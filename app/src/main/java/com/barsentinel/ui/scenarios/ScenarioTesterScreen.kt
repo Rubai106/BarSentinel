@@ -2,6 +2,7 @@ package com.barsentinel.ui.scenarios
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,6 +39,9 @@ import com.barsentinel.ui.theme.Danger
 import com.barsentinel.ui.theme.DangerGlass
 import com.barsentinel.ui.theme.GlassSurface
 import com.barsentinel.ui.theme.Gold
+import com.barsentinel.ui.theme.Navy700
+import com.barsentinel.ui.theme.Navy800
+import com.barsentinel.ui.theme.Navy900
 import com.barsentinel.ui.theme.Success
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
@@ -46,7 +51,7 @@ import com.barsentinel.ui.theme.TextSecondary
  * Scenario tester (spec §11, §17, Gate G1). Runs the same 33-case suite the
  * unit tests run — same definitions, same ruleset — and shows pass/fail per
  * case. A failing case blocks release; this screen exists so the suite can
- * be demonstrated on the device, in front of a marker, without a laptop.
+ * be run on the device, in front of a marker, without a laptop.
  */
 @Composable
 fun ScenarioTesterScreen(onBack: () -> Unit) {
@@ -56,7 +61,11 @@ fun ScenarioTesterScreen(onBack: () -> Unit) {
     val compileOutcomes = outcomes.take(ScenarioSuite.compileCases.size)
     val invalidationOutcomes = outcomes.drop(ScenarioSuite.compileCases.size)
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+    ) {
         IconButton(onClick = onBack) {
             Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }

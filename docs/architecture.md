@@ -7,13 +7,13 @@ says what exists in this repository today.
 
 | Layer | Choice | Built |
 |---|---|---|
-| Language / UI | Kotlin, Jetpack Compose, Material 3, Navigation Compose, single activity | Yes — Home, envelopes, vault, incidents, invalidation diff, privacy centre, placeholders |
+| Language / UI | Kotlin, Jetpack Compose, Material 3, Navigation Compose, single activity | Yes — Home, envelopes, vault, incidents, invalidation diff, privacy centre |
 | Architecture | MVVM, unidirectional data flow; domain use-cases for Compile, Propose, CheckIn, Escalate, VerifyChain | Partial — compiler + chain are pure domain code; use-cases land with their phases |
-| Local store | Room (envelopes, timeline, vault metadata, outbox), DataStore (preferences) | Room schema (13 entities) yes; DataStore Phase 7 |
-| Background | Foreground service (session location only); WorkManager (outbox drain, sync, retries); exact alarms only for local pre-due reminders | No — Phases 4–5 |
-| Location | Fused Location Provider, adaptive sampling by tier and battery | No — Phase 5 |
-| Push / SMS | Firebase Cloud Messaging; structured SMS with delivery-state tracking | No — Phase 4 |
-| Security | Android Keystore for local keys; EncryptedFile / encrypted Room fields for vault metadata; biometric gate for the vault | No — Phase 6 |
+| Local store | Room (envelopes, timeline, vault metadata, outbox), DataStore (preferences) | Room schema (13 entities) yes; preferences in SharedPreferences (SettingsStore), no DataStore |
+| Background | Foreground service (session location only); WorkManager (outbox drain, sync, retries); exact alarms only for local pre-due reminders | WorkManager yes (SMS retry drain, 15-minute location-sharing refresh, missed-check-in check); no foreground service, no exact alarms |
+| Location | Fused Location Provider, adaptive sampling by tier and battery | Partial — Fused Location Provider, one fresh high-accuracy fix at a time; live sharing refreshes every 15 minutes while on, SOS takes one fix; no adaptive sampling by tier or battery |
+| Push / SMS | Firebase Cloud Messaging; structured SMS with delivery-state tracking | Partial — SMS yes (structured SOS texts with a local outbox: queued / sent / failed, up to 5 tries with doubling backoff); FCM push no |
+| Security | Android Keystore for local keys; EncryptedFile / encrypted Room fields for vault metadata; biometric gate for the vault | Partial — vault files AES-GCM encrypted with a key held in Android Keystore; vault metadata in Room is not separately encrypted; biometric gate for the vault no |
 | DI / async | Explicit construction root (`di/AppContainer`) in Phase 1; Hilt from Phase 3 | AppContainer yes |
 
 ### Why no DI framework in Phase 1
@@ -50,23 +50,29 @@ fails Gate G3.
 - **Mirror store:** Firestore holds envelope metadata, acceptance, deadlines
   and escrowed fixes — the minimum for buddy-side escalation — under security
   rules that give the buddy status-only access until a release event.
-- **Scheduler:** a scheduled cloud function evaluates due envelopes and drives
-  escalation steps, sending FCM and triggering SMS. Its decisions are written
-  back as timeline events.
+- **Scheduler:** not built. A scheduled cloud function was the design; today the
+  buddy's phone checks for missed check-ins on a 15-minute WorkManager cadence
+  and posts a local notification. There is no cloud scheduler, no FCM and no
+  server-driven SMS, and its decisions are not written back as timeline events.
 - **No web dashboard.** Pilot review uses exported bundles and in-app views.
 
 ## Escrow model
 
-- Precise location is sampled only while an envelope is Active (or during
-  SOS), by a foreground service with a persistent, honest notification.
-- During a healthy envelope the buddy sees heartbeat and status only.
-- Only the latest fix is retained. It is released at escalation Step 2 or on
-  SOS, and the release is a timeline event the advocate can review.
-- On safe closure the escrowed location is deleted from the backend and the
-  deletion is logged.
-- Sampling adapts to tier and battery (e.g. 5 min at High, 10–15 min at
-  Standard), pausing precise fixes when stationary with low battery; the
-  active profile is shown on the envelope screen.
+- Precise location is taken only while a live envelope is running and the
+  advocate has switched live location sharing on, or once when SOS fires.
+  There is no foreground service: sharing refreshes on a 15-minute
+  WorkManager cadence, and every fix is one fresh high-accuracy fix, never a
+  cached one.
+- While the envelope is healthy and sharing is off, the buddy sees heartbeat
+  and status only.
+- Only the latest fix is retained. It is visible to the buddy while sharing
+  is on, or on SOS; a missed check-in shows the buddy a location only if
+  sharing was already on. The SOS event in the timeline records whether a
+  location went with the SOS.
+- On safe closure, or when sharing is switched off, the shared location is
+  deleted from the mirror.
+- Sampling does not adapt to tier or battery: the refresh is a fixed
+  15 minutes while sharing is on.
 
 ## Transport ladder
 
@@ -80,8 +86,8 @@ Room is the on-device source of truth; the UI always reads locally. Create,
 compile, check in, extend, close, capture evidence and view the plan all work
 offline. Conflicts resolve by version, never by overwrite. An offline device
 cannot guarantee delivery when neither data nor cellular service is available
-— that sentence appears on the envelope screen whenever the device has no
-connection.
+— an SOS text with no signal is kept in the on-device outbox and retried
+up to 5 times, and the SOS screen states the outcome per recipient.
 
 ## No simulated buddy
 
@@ -93,8 +99,8 @@ devices, not simulated.
 
 ## Permissions discipline
 
-Location is requested in context at first envelope activation; background
-location is never requested (foreground service instead). SMS permission is
-requested only when the ladder reaches SMS. Camera permission is requested
+Location is requested in context when live location sharing is switched on,
+or on the SOS screen. Background location is never requested. SMS permission
+is requested on the SOS screen before anything is sent. Camera permission is requested
 only when taking a photo for the vault. Denied permissions degrade
 gracefully with a clear statement of reduced protection — never a dead end.

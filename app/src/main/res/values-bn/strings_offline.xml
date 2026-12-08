@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Offline completeness (job-list #30). A list that could not be loaded is never shown as empty. -->
+    <string name="buddy_incoming_unavailable">বাডি অনুরোধ লোড করা যায়নি</string>
+    <string name="buddy_incoming_unavailable_hint">আপনি অফলাইনে আছেন, অথবা সংযোগ ব্যর্থ হয়েছে। কিছুই হারায়নি — অনলাইনে ফিরলে অনুরোধগুলো দেখা যাবে।</string>
+    <string name="buddy_watching_unavailable">আপনি যে খামগুলো দেখছেন সেগুলো লোড করা যায়নি</string>
+    <string name="buddy_watching_unavailable_hint">আপনি অফলাইনে আছেন, অথবা সংযোগ ব্যর্থ হয়েছে। কিছুই হারায়নি — অনলাইনে ফিরলে খামগুলো দেখা যাবে।</string>
+</resources>

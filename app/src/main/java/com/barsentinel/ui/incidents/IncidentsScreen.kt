@@ -238,11 +238,13 @@ fun IncidentsScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 if (state.envelopes.isEmpty()) {
-                    Text(
-                        stringResource(R.string.incidents_no_envelopes),
-                        color = TextSecondary,
-                        fontSize = 14.sp
-                    )
+                    GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            stringResource(R.string.incidents_no_envelopes),
+                            color = TextSecondary,
+                            fontSize = 14.sp
+                        )
+                    }
                 } else {
                     Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                         state.envelopes.forEach { envelope ->
@@ -298,11 +300,13 @@ fun IncidentsScreen(
                     CircularProgressIndicator(color = Gold)
                 }
             } else if (state.records.isEmpty()) {
-                Text(
-                    stringResource(R.string.incidents_none),
-                    color = TextSecondary,
-                    fontSize = 14.sp
-                )
+                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        stringResource(R.string.incidents_none),
+                        color = TextSecondary,
+                        fontSize = 14.sp
+                    )
+                }
             } else {
                 Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                     state.records.forEach { record ->
@@ -389,7 +393,9 @@ fun IncidentDetailScreen(
                 return@Column
             }
             if (record == null) {
-                Text(stringResource(R.string.incidents_no_report), color = TextSecondary, fontSize = 14.sp)
+                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.incidents_no_report), color = TextSecondary, fontSize = 14.sp)
+                }
                 return@Column
             }
             Text(

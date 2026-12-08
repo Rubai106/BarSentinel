@@ -16,6 +16,11 @@ firebase-firestore = "25.1.1"
 play-services-location = "21.3.0"
 biometric = "1.1.0"
 work-runtime-ktx = "2.9.0"
+# CameraX for SOS video (finish-everything build, job-list #13):
+# camera-video + camera-camera2 + camera-lifecycle, all 1.3.4 —
+# verified present on dl.google.com (200 on each POM). Same version
+# for all three. Do NOT raise one without the others.
+camera = "1.3.4"
 appcompat = "1.7.0"
 google-services = "4.6.0"
 
@@ -42,6 +47,9 @@ firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore
 play-services-location = { group = "com.google.android.gms", name = "play-services-location", version.ref = "play-services-location" }
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work-runtime-ktx" }
+androidx-camera-video = { group = "androidx.camera", name = "camera-video", version.ref = "camera" }
+androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camera" }
+androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camera" }
 # Per-app locales (Settings language switch). AppCompatDelegate only; no AppCompat UI.
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidx-test" }

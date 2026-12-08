@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Offline completeness (job-list #30). A list that could not be loaded is never shown as empty. -->
+    <string name="buddy_incoming_unavailable">Couldn\'t load buddy requests</string>
+    <string name="buddy_incoming_unavailable_hint">You\'re offline, or the connection failed. Nothing is lost — the requests will show when you\'re back online.</string>
+    <string name="buddy_watching_unavailable">Couldn\'t load the envelopes you watch</string>
+    <string name="buddy_watching_unavailable_hint">You\'re offline, or the connection failed. Nothing is lost — the envelopes will show when you\'re back online.</string>
+</resources>

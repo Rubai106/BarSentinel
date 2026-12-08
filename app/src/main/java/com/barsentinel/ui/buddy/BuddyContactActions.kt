@@ -83,10 +83,13 @@ fun BuddyContactActions(
                 )
             }
         } else {
-            TextButton(
-                onClick = {},
-                enabled = false,
-                modifier = Modifier.fillMaxWidth()
+            // No number to message: no button at all, just the plain note
+            // below — a button that cannot work never looks tappable.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 15.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     stringResource(R.string.buddy_contact_message),

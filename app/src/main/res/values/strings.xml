@@ -527,20 +527,20 @@
     <string name="more_settings_sub">Language, check-ins, SOS, contacts, my data</string>
 
     <!-- Privacy centre -->
-    <string name="privacy_intro">BarSentinel is built so you can check what it does. This screen states what the app does with your information today. Anything marked “planned” is not in this build yet.</string>
+    <string name="privacy_intro">BarSentinel is built so you can check what it does. This screen states what the app does with your information today.</string>
     <string name="privacy_who">Who sees what</string>
-    <string name="privacy_who_1">Your plans, drafts and timelines stay on this phone — no server copy, no buddy view yet, nobody else can see them.</string>
+    <string name="privacy_who_1">Your plans, drafts and timelines stay on this phone — no server copy, nobody else can see them. Your buddy sees only the envelopes you sent them and they accepted: status and check-in times, never your drafts or your full timeline.</string>
     <string name="privacy_who_2">One thing does leave the phone: sign-in. Your email and password are sent to Firebase (Google) to verify them and prevent abuse — along with the connection and device details Firebase collects automatically for sign-in: your IP address, user-agent and device information, and the Firebase app ID. Depending on the flow, a Play Integrity or reCAPTCHA token is also collected to check the sign-in is genuine. Firebase stores your password as a hash — the app never sees or stores it. That is everything that leaves the device for sign-in; your plans, drafts and timelines stay on the phone.</string>
-    <string name="privacy_who_3">Planned: when buddy sharing lands, your buddy will see status only — for example, “Checked in 12 minutes ago, on schedule” — with no map, no coordinates and no history. Your second contact will see nothing until the buddy has not acknowledged an escalation.</string>
-    <string name="privacy_location">Location — planned, not built</string>
-    <string name="privacy_location_body">BarSentinel does not collect your location yet. The design, when it lands, is: precise location collected only while an envelope is active or SOS has fired; only the latest fix kept, no history built; released to your buddy only when a check-in is missed or SOS fires, with the release written to your timeline; deleted on safe closure, with the deletion logged.</string>
+    <string name="privacy_who_3">Your buddy sees status only while things are on schedule — for example, “Checked in 12 minutes ago, on schedule”. Your location reaches your buddy only in two cases: you switched live location sharing on for that live envelope, or SOS fires. A missed check-in alerts your buddy, but shows them a location only if you were already sharing one. Your second contact sees nothing until the buddy has not acknowledged an escalation.</string>
+    <string name="privacy_location">Location</string>
+    <string name="privacy_location_body">Your location is collected only in two cases: while a live envelope is running and you have switched live location sharing on, or when SOS fires. Only the latest fix is kept — no history is built. It is shown to your buddy only in those cases. When SOS fires, the SOS event in your timeline records whether a location went with it. Switching sharing off, or closing the envelope safely, deletes the shared location.</string>
     <string name="privacy_cannot">What BarSentinel cannot do</string>
     <string name="privacy_cannot_1">It cannot guarantee an emergency-service response. SOS sends a text to your buddy and trusted contacts and opens the 999 dialler — the dialler does not call by itself, and the response is theirs, not the app’s. Text delivery is not guaranteed.</string>
-    <string name="privacy_cannot_2">Planned: with no data signal and no cellular service anywhere in the chain, delivery cannot be guaranteed. The app does not handle that case yet — offline delivery states, and the honest on-screen wording for them, arrive with the escalation ladder (Phase 4).</string>
+    <string name="privacy_cannot_2">With no data signal and no cellular service anywhere in the chain, delivery cannot be guaranteed. If there is no signal when SOS fires, the app keeps the text on this phone and tries again — up to 5 times, with the wait doubling each time up to an hour. If it still cannot send, the message is marked failed and the screen says so.</string>
     <string name="privacy_cannot_3">The timeline’s hash chain proves the stored events link together unchanged, and a separate record of the last event’s hash — kept apart from the database — catches events cut off the end. It does not prove the events themselves were true, it does not establish court admissibility, and it cannot rule out someone rewriting the database and that separate record together.</string>
     <string name="privacy_cannot_4">No identity is verified. BarSentinel does not check Bar Council membership or any professional credential.</string>
     <string name="privacy_permissions">Permissions, when they are asked</string>
-    <string name="privacy_permissions_body">The app asks for camera permission only when you take a photo for the vault, and it says what happens if you say no. Location, notifications and SMS will each be asked in context, with a plain-language explanation, when the feature that needs them arrives.</string>
+    <string name="privacy_permissions_body">The app asks for camera permission only when you take a photo for the vault, and it says what happens if you say no. Location is asked only when you switch live location sharing on, or on the SOS screen. Text-message permission is asked on the SOS screen before anything is sent. Notifications are asked when you open the buddy screens, so missed-check-in alerts can reach you.</string>
     <string name="privacy_data">Your data</string>
     <string name="privacy_data_1">No client names, case numbers or matter details are required by any screen, and the app discourages entering them.</string>
     <string name="privacy_data_2">Your data lives in the app’s on-device database, and the app does not back it up anywhere: Android backup is off, so your records stay on this phone.</string>
@@ -581,7 +581,4 @@
     <string name="timeline_verdict_incomplete">Record incomplete</string>
     <string name="timeline_valid_detail">Every event links to the one before it, and no event has changed since it was written.</string>
     <string name="timeline_empty_detail">No events recorded for this envelope yet. Saving a plan records its first event.</string>
-
-    <!-- Placeholder -->
-    <string name="placeholder_not_built">Not built yet.</string>
 </resources>

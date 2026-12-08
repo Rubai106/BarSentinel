@@ -1,6 +1,7 @@
 package com.barsentinel.data.settings
 
 import android.content.Context
+import com.barsentinel.domain.settings.SosConfirmationMode
 
 /**
  * App settings, kept in SharedPreferences (spec §11, screen 14).
@@ -34,6 +35,13 @@ class SettingsStore(context: Context) {
             prefs.edit().putInt(KEY_SOS_WINDOW, value.coerceIn(3, 10)).apply()
         }
 
+    /** SOS confirmation mode: "hold" (press and hold 3 seconds, the default) or "tap" (one tap). */
+    var sosConfirmationMode: String
+        get() = SosConfirmationMode.normalize(prefs.getString(KEY_SOS_CONFIRMATION, SosConfirmationMode.DEFAULT))
+        set(value) {
+            prefs.edit().putString(KEY_SOS_CONFIRMATION, SosConfirmationMode.normalize(value)).apply()
+        }
+
     /** The user's own phone number, as typed (the buddy match key is the normalised form). */
     var ownPhone: String
         get() = prefs.getString(KEY_OWN_PHONE, "") ?: ""
@@ -49,6 +57,7 @@ class SettingsStore(context: Context) {
         private const val KEY_LANGUAGE = "language"
         private const val KEY_INTERVAL = "default_interval_minutes"
         private const val KEY_SOS_WINDOW = "sos_window_seconds"
+        private const val KEY_SOS_CONFIRMATION = "sos_confirmation_mode"
         private const val KEY_OWN_PHONE = "own_phone"
     }
 }

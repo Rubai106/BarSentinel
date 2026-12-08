@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,6 +61,9 @@ import com.barsentinel.ui.theme.GlassSurface
 import com.barsentinel.ui.theme.Gold
 import com.barsentinel.ui.theme.GoldBorder
 import com.barsentinel.ui.theme.GoldGlass
+import com.barsentinel.ui.theme.Navy700
+import com.barsentinel.ui.theme.Navy800
+import com.barsentinel.ui.theme.Navy900
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
@@ -84,7 +89,11 @@ fun CompileFlowScreen(onExit: () -> Unit) {
         viewModel.back()
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
                 onClick = {

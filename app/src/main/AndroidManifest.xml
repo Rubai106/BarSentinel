@@ -9,7 +9,9 @@
          backed up to a cloud account. -->
 
     <!-- Camera arrives with the evidence vault (Feature 3): photos are
-         captured in context, requested only when the user taps "Take photo". -->
+         captured in context, requested only when the user taps "Take photo".
+         SOS video (finish-everything build, job-list #13) uses the same
+         permission: video records only while a confirmed SOS is running. -->
     <uses-permission android:name="android.permission.CAMERA" />
 
     <!-- SOS: one text to the buddy and trusted contacts, sent from this

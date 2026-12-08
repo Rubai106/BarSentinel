@@ -49,8 +49,7 @@ import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 
-/** One-tap dismissal reasons (spec §7). Dismissing is a recorded decision, never a silent skip. */
-/** Dismissal reasons: the stored key with its display label. The key is what is recorded. */
+/** One-tap dismissal reasons (spec §7). Dismissing is a recorded decision, never a silent skip. Dismissal reasons: the stored key with its display label. The key is what is recorded. */
 private val DISMISSAL_REASONS = listOf(
     "Already handled" to R.string.precautions_dismiss_already,
     "Not relevant here" to R.string.precautions_dismiss_not_relevant,

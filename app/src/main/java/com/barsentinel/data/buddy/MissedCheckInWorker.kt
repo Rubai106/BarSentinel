@@ -17,6 +17,7 @@ import androidx.work.WorkerFactory
 import com.barsentinel.MainActivity
 import com.barsentinel.R
 import com.barsentinel.di.AppContainer
+import com.barsentinel.domain.buddy.BuddyListState
 import com.barsentinel.domain.buddy.MissedCheckIn
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
@@ -41,12 +42,25 @@ class MissedCheckInWorker(
 
     override suspend fun doWork(): Result {
         val uid = container.authRepository.currentUser()?.uid ?: return Result.success()
-        val proposals = container.buddyRepository.observeWatching(uid).first()
+        // The list answers Loaded or Unavailable within the load bound
+        // (offline completeness): never wait on a listener that stays
+        // silent, and never read an empty list as "nothing watched".
+        // Unavailable means nothing is known to be missed this cycle;
+        // the next 15-minute run rechecks.
+        val listState = container.buddyRepository.observeWatching(uid)
+            .first { it is BuddyListState.Loaded || it is BuddyListState.Unavailable }
+        val proposals = when (listState) {
+            is BuddyListState.Loaded -> listState.proposals
+            else -> return Result.success()
+        }
         val now = System.currentTimeMillis()
         val notificationManager = applicationContext.getSystemService(
             Context.NOTIFICATION_SERVICE
         ) as NotificationManager
         proposals.forEach { proposal ->
+            // Bounded by the repository too: offline with nothing
+            // cached, the mirror answers "no mirror" within seconds
+            // instead of waiting forever.
             val mirror = container.buddyRepository.observeMirror(proposal.envelopeId).first()
                 ?: return@forEach
             val envelope = container.envelopeDao.getVersion(proposal.envelopeId, proposal.version)

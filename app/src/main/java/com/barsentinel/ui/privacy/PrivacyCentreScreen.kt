@@ -2,9 +2,11 @@ package com.barsentinel.ui.privacy
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -16,9 +18,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.barsentinel.ui.components.GlassColumnCard
+import com.barsentinel.ui.theme.Navy700
+import com.barsentinel.ui.theme.Navy800
+import com.barsentinel.ui.theme.Navy900
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
@@ -26,13 +33,16 @@ import com.barsentinel.ui.theme.TextSecondary
 /**
  * Privacy centre (spec §9, §15). Shown before the first envelope and always
  * reachable. Every statement here must match the shipped system — if a
- * behaviour changes, this screen changes in the same release. Anything
- * the app does not do yet is labelled "planned", never stated as if it
- * already ran.
+ * behaviour changes, this screen changes in the same release. What the app
+ * cannot do is stated as plainly as what it can.
  */
 @Composable
 fun PrivacyCentreScreen(onBack: () -> Unit) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+    ) {
         IconButton(onClick = onBack) {
             Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }
@@ -92,9 +102,11 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Spacer(modifier = Modifier.height(22.dp))
-    Text(title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-    Spacer(modifier = Modifier.height(6.dp))
-    content()
+    GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+        Text(title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(6.dp))
+        content()
+    }
 }
 
 @Composable

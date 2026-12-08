@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sos_video_recording">ভিডিও রেকর্ড হচ্ছে…</string>
+    <string name="sos_video_stop">ভিডিও রেকর্ডিং বন্ধ করুন</string>
+    <string name="sos_video_saved">SOS ভিডিও ভল্টে সংরক্ষিত হয়েছে।</string>
+    <string name="sos_video_unavailable">ভিডিও রেকর্ড করা যায়নি। ক্যামেরার অনুমতি দেখুন।</string>
+    <string name="sos_video_permission_denied">ক্যামেরার অনুমতি না দেওয়ায় ভিডিও বন্ধ আছে। SOS তবুও কাজ করবে — অডিও ও বার্তা ঠিক থাকবে।</string>
+    <string name="sos_video_permission_title">SOS ভিডিওর জন্য ক্যামেরা</string>
+    <string name="sos_video_permission_body">SOS নিশ্চিত হলে এই ফোন ভিডিও রেকর্ড করে, যাতে কী ঘটেছিল তার রেকর্ড থাকে। ভিডিও শুধু নিশ্চিত SOS চলাকালেই রেকর্ড হয়, অন্য কোনো সময় নয়, এবং প্রমাণ ভল্টে সংরক্ষিত হয়।</string>
+    <string name="sos_video_allow">ক্যামেরার অনুমতি দিন</string>
+</resources>

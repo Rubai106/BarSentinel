@@ -6,6 +6,7 @@ import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -69,6 +71,9 @@ import com.barsentinel.ui.theme.GlassSurface
 import com.barsentinel.ui.theme.Gold
 import com.barsentinel.ui.theme.GoldBorder
 import com.barsentinel.ui.theme.GoldGlass
+import com.barsentinel.ui.theme.Navy700
+import com.barsentinel.ui.theme.Navy800
+import com.barsentinel.ui.theme.Navy900
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
@@ -86,8 +91,9 @@ import kotlinx.coroutines.launch
  * editable in place, and live-diffs every edit against the original
  * compile: which fields changed, which precautions fell, which are
  * newly required, and whether the tier or interval moved. A material
- * change needs re-acceptance — recorded as pending only. There is no
- * server yet, so no buddy is notified.
+ * change needs re-acceptance — recorded as pending only. The buddy is
+ * not told automatically: the advocate sends the revised plan to the
+ * buddy again from the envelope screen.
  *
  * "Revise plan" writes the edited answers into the wizard's draft
  * store, records this envelope as the revise target, and opens the
@@ -209,7 +215,11 @@ fun InvalidationDiffScreen(
     )
     val state = viewModel.state.collectAsState().value
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)

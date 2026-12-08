@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_sos_confirmation">SOS confirmation</string>
+    <string name="settings_sos_confirmation_hint">How SOS starts. Either way, you still confirm it is you and still get time to cancel before anything is sent.</string>
+    <string name="settings_sos_confirmation_hold">Hold 3 seconds (recommended)</string>
+    <string name="settings_sos_confirmation_tap">Tap once</string>
+    <string name="settings_sos_confirmation_saved">SOS confirmation saved.</string>
+    <string name="sos_tap_to_arm">Tap once to arm SOS</string>
+</resources>

@@ -306,8 +306,9 @@ class CompileViewModel(
      * be loaded, the save fails and nothing is stored.
      *
      * Re-acceptance is recorded as pending only: the buddy accepted the
-     * previous version, not this one. There is no server yet, so no
-     * buddy is notified.
+     * previous version, not this one. The buddy is not told
+     * automatically — the advocate sends the revised plan to the buddy
+     * again from the envelope screen.
      */
     private fun saveRevisedPlan(
         current: CompileUiState,

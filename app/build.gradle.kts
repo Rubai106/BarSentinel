@@ -62,6 +62,9 @@ dependencies {
     implementation(libs.play.services.location)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.camera.video)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.appcompat)
 
     testImplementation(libs.junit)

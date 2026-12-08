@@ -399,11 +399,13 @@ fun VaultScreen(
                 if (state.isLoading) {
                     Text(stringResource(R.string.common_loading), color = TextMuted, fontSize = 14.sp)
                 } else if (state.items.isEmpty()) {
-                    Text(
-                        stringResource(R.string.vault_empty),
-                        color = TextMuted,
-                        fontSize = 14.sp
-                    )
+                    GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            stringResource(R.string.vault_empty),
+                            color = TextMuted,
+                            fontSize = 14.sp
+                        )
+                    }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         state.items.forEach { item ->

@@ -1,5 +1,6 @@
 package com.barsentinel.data.buddy
 
+import com.barsentinel.domain.buddy.BuddyListState
 import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.buddy.Proposal
 import kotlinx.coroutines.flow.Flow
@@ -37,8 +38,15 @@ interface BuddyRepository {
     /** Sends a proposal for one exact envelope version. */
     suspend fun sendProposal(proposal: Proposal): BuddyResult
 
-    /** Pending proposals addressed to this normalised phone number, newest first. */
-    fun observeIncoming(buddyPhoneNormalized: String): Flow<List<Proposal>>
+    /**
+     * Pending proposals addressed to this normalised phone number, newest first.
+     * The state — not just the list — because offline the list may never
+     * arrive: [BuddyListState.Loading] while waiting, [BuddyListState.Loaded]
+     * with the proposals (empty when there really are none), and
+     * [BuddyListState.Unavailable] when the load failed or timed out, so
+     * the screen never claims "no requests" for a list it could not load.
+     */
+    fun observeIncoming(buddyPhoneNormalized: String): Flow<BuddyListState>
 
     /** One proposal, live — follows accept/decline as it happens. */
     fun observeProposal(proposalId: String): Flow<Proposal?>
@@ -49,8 +57,12 @@ interface BuddyRepository {
     /** Declines a pending proposal. */
     suspend fun declineProposal(proposalId: String): BuddyResult
 
-    /** Envelopes this buddy accepted and is watching, newest first. */
-    fun observeWatching(buddyUid: String): Flow<List<Proposal>>
+    /**
+     * Envelopes this buddy accepted and is watching, newest first.
+     * Same states as [observeIncoming]: the screen must tell "could not
+     * load" apart from "watching nothing".
+     */
+    fun observeWatching(buddyUid: String): Flow<BuddyListState>
 
     /** The live status mirror of one envelope. */
     fun observeMirror(envelopeId: String): Flow<EnvelopeMirror?>

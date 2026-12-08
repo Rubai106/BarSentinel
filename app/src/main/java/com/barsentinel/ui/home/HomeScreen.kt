@@ -67,8 +67,8 @@ import java.util.Locale
 
 /**
  * Home screen (spec §11), from real Room data only: one status, one clear
- * action. No demo data, no preview switcher. SOS lives on the live
- * envelope's detail screen, not on Home, so it always acts on a live plan.
+ * action. SOS lives on the live envelope's detail screen, not on Home, so
+ * it always acts on a live plan.
  */
 @Composable
 fun HomeScreen(

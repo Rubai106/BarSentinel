@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sos_video_recording">Recording video…</string>
+    <string name="sos_video_stop">Stop video recording</string>
+    <string name="sos_video_saved">SOS video saved to the vault.</string>
+    <string name="sos_video_unavailable">Video could not be recorded. Check camera permission.</string>
+    <string name="sos_video_permission_denied">Video is off because camera permission was denied. SOS still works — audio and texts are unaffected.</string>
+    <string name="sos_video_permission_title">Camera for SOS video</string>
+    <string name="sos_video_permission_body">When SOS is confirmed, this phone records video so there is a record of what happened. Video is only recorded during a confirmed SOS, never at any other time, and is saved in the evidence vault.</string>
+    <string name="sos_video_allow">Allow camera</string>
+</resources>

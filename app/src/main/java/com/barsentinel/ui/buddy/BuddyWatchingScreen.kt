@@ -52,6 +52,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.di.AppContainer
+import com.barsentinel.domain.buddy.BuddyListState
 import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.buddy.MissedCheckIn
 import com.barsentinel.domain.buddy.Proposal
@@ -89,6 +90,13 @@ data class WatchingItem(
 data class BuddyWatchingUiState(
     val isLoading: Boolean = true,
     val items: List<WatchingItem> = emptyList(),
+    /**
+     * True when the list could not be loaded at all — offline with
+     * nothing cached, or the listener failed. Distinct from watching
+     * nothing: the screen says "couldn't load", never "you watch
+     * nothing", for a list it never saw.
+     */
+    val listUnavailable: Boolean = false,
     val nowEpochMillis: Long = System.currentTimeMillis(),
     val error: UiMessage? = null
 )
@@ -117,8 +125,21 @@ class BuddyWatchingViewModel(container: AppContainer) : ViewModel() {
                 }
                 return@launch
             }
-            buddyRepository.observeWatching(uid).collect { proposals ->
-                val currentProposals = proposals
+            buddyRepository.observeWatching(uid).collect { update ->
+                val currentProposals = when (update) {
+                    BuddyListState.Loading -> {
+                        _state.update { it.copy(isLoading = true) }
+                        return@collect
+                    }
+                    is BuddyListState.Loaded -> {
+                        _state.update { it.copy(listUnavailable = false) }
+                        update.proposals
+                    }
+                    BuddyListState.Unavailable -> {
+                        _state.update { it.copy(isLoading = false, listUnavailable = true) }
+                        return@collect
+                    }
+                }
                 val currentIds = currentProposals.map { proposal -> proposal.envelopeId }.toSet()
                 val staleIds = mirrorJobs.keys - currentIds
                 staleIds.forEach { staleId ->
@@ -288,6 +309,21 @@ fun BuddyWatchingScreen(
 
             if (stateValue.isLoading) {
                 Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
+            } else if (stateValue.listUnavailable) {
+                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        stringResource(R.string.buddy_watching_unavailable),
+                        color = TextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        stringResource(R.string.buddy_watching_unavailable_hint),
+                        color = TextSecondary,
+                        fontSize = 13.sp
+                    )
+                }
             } else if (stateValue.items.isEmpty()) {
                 GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
                     Text(

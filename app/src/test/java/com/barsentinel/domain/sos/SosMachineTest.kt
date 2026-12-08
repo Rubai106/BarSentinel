@@ -163,6 +163,66 @@ class SosMachineTest {
     }
 
     @Test
+    fun tapFromIdleReachesAuthenticating() {
+        val machine = SosMachine()
+        assertTrue(machine.tapToAuthenticate(t0))
+        assertEquals(SosPhase.AUTHENTICATING, machine.phase)
+    }
+
+    @Test
+    fun tapOnlyFromIdle() {
+        val machine = SosMachine()
+        machine.startHold(t0)
+        assertFalse(machine.tapToAuthenticate(t0 + 100L))
+        assertEquals(SosPhase.HOLDING, machine.phase)
+        machine.completeHold(t0 + 3_000L)
+        assertFalse(machine.tapToAuthenticate(t0 + 3_100L))
+        assertEquals(SosPhase.AUTHENTICATING, machine.phase)
+        machine.authSucceeded(t0 + 3_200L)
+        assertFalse(machine.tapToAuthenticate(t0 + 3_300L))
+        assertEquals(SosPhase.ARMED, machine.phase)
+        machine.cancel()
+        assertFalse(machine.tapToAuthenticate(t0 + 3_400L))
+        assertEquals(SosPhase.CANCELLED, machine.phase)
+    }
+
+    @Test
+    fun tapThenAuthArmsAndSendsExactlyLikeTheHoldPath() {
+        val machine = SosMachine()
+        assertTrue(machine.tapToAuthenticate(t0))
+        // A tap alone cannot send: auth must still succeed first.
+        assertFalse(machine.markSent())
+        assertTrue(machine.authSucceeded(t0 + 100L))
+        assertEquals(SosPhase.ARMED, machine.phase)
+        assertEquals(5_000L, machine.cancelWindowRemainingMillis(t0 + 100L))
+        assertTrue(machine.windowExpired(t0 + 5_100L))
+        assertTrue(machine.markSent())
+        assertEquals(SosPhase.SENT, machine.phase)
+        assertTrue(machine.reset())
+        assertEquals(SosPhase.IDLE, machine.phase)
+    }
+
+    @Test
+    fun tapThenCancelDuringWindowSendsAndRecordsNothing() {
+        val machine = SosMachine()
+        machine.tapToAuthenticate(t0)
+        machine.authSucceeded(t0 + 100L)
+        assertTrue(machine.cancel())
+        assertEquals(SosPhase.CANCELLED, machine.phase)
+        assertFalse(machine.markSent())
+        assertFalse(machine.windowExpired(t0 + 100_000L))
+    }
+
+    @Test
+    fun tapThenAuthFailedReturnsToIdle() {
+        val machine = SosMachine()
+        machine.tapToAuthenticate(t0)
+        assertTrue(machine.authFailed())
+        assertEquals(SosPhase.IDLE, machine.phase)
+        assertTrue(machine.tapToAuthenticate(t0 + 1_000L))
+    }
+
+    @Test
     fun sosTimelineEventTypeFollowsTheExistingPattern() {
         assertEquals("SOS", TimelineChain.SOS)
     }

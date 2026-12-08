@@ -143,11 +143,13 @@ fun EvidenceDetailScreen(
 
             when {
                 state.isLoading -> Text(stringResource(R.string.common_loading), color = TextMuted, fontSize = 14.sp)
-                item == null -> Text(
-                    stringResource(R.string.vault_item_not_found),
-                    color = TextMuted,
-                    fontSize = 14.sp
-                )
+                item == null -> GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        stringResource(R.string.vault_item_not_found),
+                        color = TextMuted,
+                        fontSize = 14.sp
+                    )
+                }
                 else -> GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
                     DetailRow(stringResource(R.string.vault_type), evidenceTypeLabel(item.type))
                     DetailRow(stringResource(R.string.vault_captured), formatTime(item.capturedAtEpochMillis))

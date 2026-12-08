@@ -11,6 +11,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -43,6 +44,30 @@ class LocationMirrorWriter(context: Context) {
     private fun db(): FirebaseFirestore = FirebaseFirestore.getInstance()
 
     /**
+     * Runs one Firestore write with a hard bound. A write Task
+     * completes only on the server acknowledgement, so a connection
+     * that drops mid-run would otherwise hang the worker forever;
+     * the worker only runs while online, but "online" can end between
+     * the fix and the write. False on timeout or failure — the caller
+     * reports that honestly, and the periodic worker tries again on
+     * the next cadence.
+     */
+    private suspend fun write(block: suspend () -> Unit): Boolean {
+        return try {
+            var done = false
+            withTimeoutOrNull(WRITE_TIMEOUT_MILLIS) {
+                block()
+                done = true
+            }
+            done
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            false
+        }
+    }
+
+    /**
      * Gets one fresh fix and writes it as the latest fix, with
      * sharingOn=true. Returns false when Firebase is not set up, when
      * no fresh fix could be had in time, or when the write failed —
@@ -60,18 +85,16 @@ class LocationMirrorWriter(context: Context) {
         if (!isConfigured) return false
         val fix = currentFix() ?: return false
         val payload = LocationSharing.publishPayload(fix)
-        return runCatching {
-            db().collection("envelopeMirrors").document(envelopeId)
-                .update(payload)
-                .awaitTask()
-            true
-        }.getOrElse {
-            runCatching {
+        if (write {
                 db().collection("envelopeMirrors").document(envelopeId)
-                    .set(payload, SetOptions.merge())
+                    .update(payload)
                     .awaitTask()
-                true
-            }.getOrElse { false }
+            }
+        ) return true
+        return write {
+            db().collection("envelopeMirrors").document(envelopeId)
+                .set(payload, SetOptions.merge())
+                .awaitTask()
         }
     }
 
@@ -83,7 +106,7 @@ class LocationMirrorWriter(context: Context) {
      */
     suspend fun clear(envelopeId: String): Boolean {
         if (!isConfigured) return false
-        return runCatching {
+        return write {
             val payload = LocationSharing.clearPayload(System.currentTimeMillis())
                 .toMutableMap()
             // A null would write a null field; a delete removes it.
@@ -92,8 +115,7 @@ class LocationMirrorWriter(context: Context) {
             db().collection("envelopeMirrors").document(envelopeId)
                 .update(payload)
                 .awaitTask()
-            true
-        }.getOrElse { false }
+        }
     }
 
     /**
@@ -134,5 +156,12 @@ class LocationMirrorWriter(context: Context) {
     companion object {
         /** How long to wait for a fresh location fix before giving up. */
         const val LOCATION_TIMEOUT_MILLIS = 10_000L
+
+        /**
+         * How long one Firestore write may take. Same bound as the
+         * buddy repository's writes: a healthy write answers in a
+         * second or two.
+         */
+        const val WRITE_TIMEOUT_MILLIS = 20_000L
     }
 }

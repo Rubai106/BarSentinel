@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 /**
  * Home states from spec §11, from real Room data only: no envelope,
  * proposed-not-live, live. Escalating arrives with the escalation
- * engine (Phase 4). There is no demo data anywhere on Home.
+ * engine (Phase 4).
  */
 sealed interface HomeUiState {
     data object Loading : HomeUiState
