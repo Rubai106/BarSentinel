@@ -42,6 +42,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,24 +64,35 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.withTransaction
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.data.buddy.BuddyRepository
+import com.barsentinel.data.evidence.EvidenceStore
 import com.barsentinel.data.local.BarSentinelDatabase
 import com.barsentinel.data.local.ChainHeadAnchor
 import com.barsentinel.data.local.ContactDao
 import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EnvelopeEntity
+import com.barsentinel.data.local.EvidenceDao
+import com.barsentinel.data.local.EvidenceItemEntity
+import com.barsentinel.data.local.OutboxDao
 import com.barsentinel.data.local.TimelineWriter
 import com.barsentinel.data.local.UserDao
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.settings.SettingsStore
+import com.barsentinel.data.sos.SosAudioRecorder
 import com.barsentinel.data.sos.SosSender
 import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.buddy.EnvelopeMirror
+import com.barsentinel.domain.buddy.PhoneNormalization
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
+import com.barsentinel.domain.evidence.EvidenceHash
+import com.barsentinel.domain.sos.AudioRecording
+import com.barsentinel.domain.sos.AudioStopReason
+import com.barsentinel.domain.sos.SmsOutbox
 import com.barsentinel.domain.sos.SosMachine
 import com.barsentinel.domain.sos.SosPhase
 import com.barsentinel.domain.sos.SosRecipient
 import com.barsentinel.domain.sos.resolveSosRecipients
 import com.barsentinel.domain.timeline.TimelineChain
+import com.barsentinel.ui.vault.formatTime
 import com.barsentinel.ui.components.GlassColumnCard
 import com.barsentinel.ui.components.GoldButton
 import com.barsentinel.ui.theme.Danger
@@ -100,6 +112,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
+import java.util.UUID
 
 /** Device-auth readiness, checked on the screen with BiometricManager. */
 enum class LockState {
@@ -129,8 +143,18 @@ data class SosUiState(
     /** Null until the permission state has been checked. */
     val smsPermissionGranted: Boolean? = null,
     val locationPermissionGranted: Boolean? = null,
+    /** Microphone, for SOS audio. Null until checked. */
+    val audioPermissionGranted: Boolean? = null,
+    /** True while SOS audio is recording. */
+    val isRecordingAudio: Boolean = false,
+    /** True when SOS fired but audio could not be recorded. */
+    val audioUnavailable: Boolean = false,
+    /** True once the SOS audio has been saved to the vault. */
+    val audioSaved: Boolean = false,
     /** True once the user has answered the permission request at least once. */
     val permissionRequested: Boolean = false,
+    /** Per-recipient SMS outbox state for this envelope: queued / sent / failed. Empty until SOS has fired. */
+    val smsQueue: List<SmsQueueItem> = emptyList(),
     /** True while the biometric prompt should be showing. */
     val authRequested: Boolean = false,
     val isBusy: Boolean = false,
@@ -138,6 +162,9 @@ data class SosUiState(
     val error: UiMessage? = null,
     val isLoading: Boolean = true
 )
+
+/** One SOS text in the outbox: queued is never shown as sent. */
+data class SmsQueueItem(val recipientPhone: String, val state: String, val attempts: Int)
 
 /**
  * SOS (Feature 2). The flow is: hold 3 seconds -> device-auth gate ->
@@ -155,12 +182,15 @@ class SosViewModel(
     private val envelopeDao: EnvelopeDao,
     private val contactDao: ContactDao,
     private val userDao: UserDao,
+    private val evidenceDao: EvidenceDao,
+    private val appContext: Context,
     private val timelineWriter: TimelineWriter,
     private val chainHeadAnchor: ChainHeadAnchor?,
     private val buddyRepository: BuddyRepository,
     private val authRepository: AuthRepository,
     private val settingsStore: SettingsStore,
-    private val sosSender: SosSender
+    private val sosSender: SosSender,
+    private val outboxDao: OutboxDao
 ) : ViewModel() {
 
     private val machine = SosMachine(windowSeconds = settingsStore.sosWindowSeconds)
@@ -171,6 +201,18 @@ class SosViewModel(
     private var holdJob: Job? = null
     private var holdTickerJob: Job? = null
     private var countdownJob: Job? = null
+    private var queueJob: Job? = null
+
+    // SOS audio (completion build, job-list #13). The recorder writes to a
+    // temp file first; only a finished recording is copied into the vault
+    // through EvidenceStore, hashed at capture and logged exactly like
+    // other vault evidence.
+    private val audioRecording = AudioRecording()
+    private val audioRecorder = SosAudioRecorder()
+    private val evidenceDir = File(appContext.filesDir, "evidence")
+    private var audioTempFile: File? = null
+    private var audioRecordingId: String? = null
+    private var audioEnvelopeId: String? = null
 
     init {
         viewModelScope.launch {
@@ -187,6 +229,7 @@ class SosViewModel(
                     _state.update { it.copy(envelope = live, isLoading = false) }
                     if (live.id != currentEnvelope?.id) {
                         loadBuddy(live)
+                        observeQueue(live.id)
                     }
                 } else {
                     _state.update { it.copy(isLoading = false) }
@@ -202,28 +245,55 @@ class SosViewModel(
         }
     }
 
+    /** Watches this envelope's SMS outbox rows, so queued / sent / failed is visible on screen. */
+    private fun observeQueue(envelopeId: String) {
+        queueJob?.cancel()
+        queueJob = viewModelScope.launch {
+            outboxDao.observeByEnvelope(envelopeId).collect { rows ->
+                _state.update { state ->
+                    state.copy(
+                        smsQueue = rows.map { row ->
+                            SmsQueueItem(
+                                recipientPhone = row.recipientPhone,
+                                state = row.state,
+                                attempts = row.channelAttempts
+                            )
+                        }
+                    )
+                }
+            }
+        }
+    }
+
     fun setLockState(lockState: LockState) {
         _state.update { it.copy(lockState = lockState) }
     }
 
-    fun onPermissionsResult(smsGranted: Boolean, locationGranted: Boolean) {
+    fun onPermissionsResult(smsGranted: Boolean, locationGranted: Boolean, audioGranted: Boolean) {
         _state.update {
             it.copy(
                 smsPermissionGranted = smsGranted,
                 locationPermissionGranted = locationGranted,
+                audioPermissionGranted = audioGranted,
                 permissionRequested = true
             )
         }
     }
 
     /** The once-on-open check: records the state without counting as the user having answered. */
-    fun setInitialPermissions(smsGranted: Boolean, locationGranted: Boolean) {
+    fun setInitialPermissions(smsGranted: Boolean, locationGranted: Boolean, audioGranted: Boolean) {
         _state.update {
             it.copy(
                 smsPermissionGranted = smsGranted,
-                locationPermissionGranted = locationGranted
+                locationPermissionGranted = locationGranted,
+                audioPermissionGranted = audioGranted
             )
         }
+    }
+
+    /** The microphone-only request answered: audio starts only from a confirmed SOS. */
+    fun onAudioPermissionResult(granted: Boolean) {
+        _state.update { it.copy(audioPermissionGranted = granted) }
     }
 
     fun setCategory(category: String) {
@@ -318,6 +388,10 @@ class SosViewModel(
     fun cancelSos() {
         countdownJob?.cancel()
         if (!machine.cancel()) return
+        // Defensive: recording only starts once SOS is confirmed, so it
+        // cannot be running while ARMED — but a recording that somehow is
+        // running must stop, and a cancelled SOS discards its audio.
+        stopAudioRecording(AudioStopReason.SOS_CANCELLED)
         _state.update {
             it.copy(
                 phase = SosPhase.CANCELLED,
@@ -364,7 +438,7 @@ class SosViewModel(
             val recipients = resolveSosRecipients(buddy?.name, buddy?.phone, trustedRecipients)
             val category = _state.value.category
             val result = runCatching {
-                sosSender.sendSos(advocateName, category, recipients)
+                sosSender.sendSos(advocateName, category, recipients, envelopeId = currentEnvelope.id)
             }.getOrElse { error ->
                 // The send itself failed: leave ARMED, or the screen would
                 // sit on "Sending in 0 seconds" with no countdown running.
@@ -423,12 +497,23 @@ class SosViewModel(
                         sosCategory = category,
                         lastKnownLat = result.location?.latitude,
                         lastKnownLng = result.location?.longitude,
+                        advocatePhone = signedInUser?.let { userDao.getById(it.uid)?.phone }
+                            ?.takeIf { it.isNotBlank() },
+                        trustedContactPhone = trustedContacts
+                            .filter { it.phone.isNotBlank() }
+                            .firstOrNull { contact ->
+                                PhoneNormalization.normalize(contact.phone) !=
+                                    PhoneNormalization.normalize(buddy?.phone ?: "")
+                            }?.phone,
                         updatedAtEpochMillis = now
                     )
                 }
                 buddyRepository.updateMirror(mirror)
             }
             machine.markSent()
+            // SOS is confirmed: start audio recording. The 3-second hold
+            // above is untouched — this only runs after SOS has fired.
+            startAudioRecording(currentEnvelope.id)
             val sentCount = result.sentCount
             val attemptedCount = result.attemptedCount
             val confirmation: UiMessage = when {
@@ -437,6 +522,10 @@ class SosViewModel(
                 sentCount == attemptedCount -> UiMessage.Res(
                     R.string.sos_alert_sent_many,
                     listOf(sentCount)
+                )
+                sentCount == 0 && result.queuedCount > 0 -> UiMessage.Res(
+                    R.string.smsqueue_queued_count,
+                    listOf(result.queuedCount, result.attemptedCount)
                 )
                 sentCount == 0 -> UiMessage.Res(R.string.sos_alert_failed)
                 else -> UiMessage.Res(
@@ -460,6 +549,103 @@ class SosViewModel(
                 )
             }
         }
+    }
+
+    /**
+     * Starts SOS audio recording. Only called once SOS is confirmed
+     * (machine SENT): the AudioRecording state machine refuses to start
+     * from anything else, so audio can never record outside SOS. Needs
+     * the microphone permission; without it SOS still works, audio just
+     * does not record, and the screen says so.
+     */
+    private fun startAudioRecording(envelopeId: String) {
+        if (_state.value.audioPermissionGranted != true) {
+            _state.update { it.copy(audioUnavailable = true) }
+            return
+        }
+        val now = System.currentTimeMillis()
+        val id = UUID.randomUUID().toString()
+        if (!audioRecording.start(
+                sosConfirmed = machine.phase == SosPhase.SENT,
+                envelopeId = envelopeId,
+                nowEpochMillis = now,
+                nonce = id.take(8)
+            )
+        ) {
+            _state.update { it.copy(audioUnavailable = true) }
+            return
+        }
+        val tempFile = File(appContext.cacheDir, audioRecording.fileName ?: "sos-audio-$id.m4a")
+        if (!audioRecorder.start(tempFile)) {
+            audioRecording.stop(AudioStopReason.SOS_CANCELLED)
+            audioRecording.reset()
+            _state.update { it.copy(audioUnavailable = true) }
+            return
+        }
+        audioTempFile = tempFile
+        audioRecordingId = id
+        audioEnvelopeId = envelopeId
+        _state.update { it.copy(isRecordingAudio = true, audioUnavailable = false) }
+    }
+
+    /**
+     * Stops SOS audio. User stop and envelope close save the recording
+     * into the vault — same flow as other evidence: EvidenceStore file,
+     * SHA-256 at capture, access log, linked to the envelope. A cancelled
+     * SOS discards it. No-op when nothing is recording.
+     */
+    fun stopAudioRecording(reason: AudioStopReason) {
+        if (!audioRecording.stop(reason)) return
+        val tempFile = audioTempFile
+        audioTempFile = null
+        val recordedFile = audioRecorder.stop()
+        _state.update { it.copy(isRecordingAudio = false) }
+        if (!audioRecording.shouldSave(reason) || tempFile == null || recordedFile == null) {
+            tempFile?.delete()
+            audioRecording.reset()
+            return
+        }
+        val id = audioRecordingId ?: return
+        val envelopeId = audioEnvelopeId ?: return
+        viewModelScope.launch {
+            runCatching {
+                val bytes = EvidenceStore.readBytes(tempFile)
+                if (bytes.isEmpty()) return@runCatching
+                val file = EvidenceStore.saveEvidenceFile(
+                    evidenceDir, id, bytes, AudioRecording.AUDIO_EXTENSION
+                )
+                val now = System.currentTimeMillis()
+                evidenceDao.insert(
+                    EvidenceItemEntity(
+                        id = id,
+                        envelopeId = envelopeId,
+                        type = "AUDIO",
+                        fileReference = file.name,
+                        sha256 = EvidenceHash.sha256Hex(bytes),
+                        capturedAtEpochMillis = now,
+                        accessLogReference = "Captured ${formatTime(now)} — SOS audio"
+                    )
+                )
+                _state.update { it.copy(audioSaved = true) }
+            }.onFailure {
+                _state.update { it.copy(audioUnavailable = true) }
+            }
+            tempFile.delete()
+            audioRecording.reset()
+        }
+    }
+
+    override fun onCleared() {
+        // The screen is gone: never leave the microphone running. The
+        // vault save needs a live scope, so a recording cut off here is
+        // discarded, not saved — leaving the screen normally stops and
+        // saves it first (see the screen's DisposableEffect).
+        if (audioRecorder.isRecording) {
+            audioRecorder.release()
+            audioTempFile?.delete()
+            audioTempFile = null
+        }
+        super.onCleared()
     }
 
     /** After SENT or CANCELLED, allow a fresh SOS. */
@@ -491,12 +677,15 @@ class SosViewModelFactory(
             envelopeDao = container.envelopeDao,
             contactDao = container.contactDao,
             userDao = container.userDao,
+            evidenceDao = container.evidenceDao,
+            appContext = appContext,
             timelineWriter = TimelineWriter(container.timelineDao),
             chainHeadAnchor = container.chainHeadAnchor,
             buddyRepository = container.buddyRepository,
             authRepository = container.authRepository,
             settingsStore = container.settingsStore,
-            sosSender = SosSender(appContext)
+            sosSender = SosSender(appContext, container.outboxDao),
+            outboxDao = container.outboxDao
         ) as T
     }
 }
@@ -533,7 +722,22 @@ fun SosScreen(
     ) { results ->
         val smsResult = results[Manifest.permission.SEND_SMS] == true
         val locationResult = results[Manifest.permission.ACCESS_FINE_LOCATION] == true
-        viewModel.onPermissionsResult(smsResult, locationResult)
+        val audioResult = results[Manifest.permission.RECORD_AUDIO] == true
+        viewModel.onPermissionsResult(smsResult, locationResult, audioResult)
+    }
+
+    // Microphone on its own: asked when texting is already allowed but
+    // the mic is not, so SOS audio is not silently missing.
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.onAudioPermissionResult(granted)
+    }
+
+    // Leaving the screen closes the envelope for audio: stop the
+    // recording and save it to the vault.
+    DisposableEffect(Unit) {
+        onDispose { viewModel.stopAudioRecording(AudioStopReason.ENVELOPE_CLOSED) }
     }
 
     // Device-auth readiness, checked once when the screen opens.
@@ -559,7 +763,9 @@ fun SosScreen(
         val locationCheck = ContextCompat.checkSelfPermission(
             context, Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
-        viewModel.setInitialPermissions(smsCheck, locationCheck)
+        val audioCheck = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        viewModel.setInitialPermissions(smsCheck, locationCheck, audioCheck)
     }
 
     // The biometric prompt, launched when the hold completes and auth is due.
@@ -620,7 +826,8 @@ fun SosScreen(
         permissionLauncher.launch(
             arrayOf(
                 Manifest.permission.SEND_SMS,
-                Manifest.permission.ACCESS_FINE_LOCATION
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.RECORD_AUDIO
             )
         )
     }
@@ -768,6 +975,32 @@ fun SosScreen(
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
+                    // Microphone for SOS audio: only asked for once texting
+                    // is sorted, so the request stays in context. Without
+                    // it SOS still texts — audio just does not record.
+                    if (smsGranted == true && stateValue.audioPermissionGranted == false) {
+                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                stringResource(R.string.sos_audio_permission_title),
+                                color = TextPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                stringResource(R.string.sos_audio_permission_body),
+                                color = TextSecondary,
+                                fontSize = 13.sp
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            GoldButton(
+                                text = stringResource(R.string.sos_audio_allow),
+                                onClick = { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
                     if (phase == SosPhase.ARMED) {
                         GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
@@ -823,6 +1056,111 @@ fun SosScreen(
                             Spacer(modifier = Modifier.height(14.dp))
                             GoldButton(text = stringResource(R.string.common_back), onClick = onBack)
                         }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    // SMS outbox: queued / sent / failed per recipient.
+                    // Queued is never shown as sent.
+                    if (phase == SosPhase.SENT && stateValue.smsQueue.isNotEmpty()) {
+                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                stringResource(R.string.smsqueue_title),
+                                color = TextPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            for (item in stateValue.smsQueue) {
+                                Row(modifier = Modifier.fillMaxWidth()) {
+                                    Text(item.recipientPhone, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                    Text(
+                                        stringResource(
+                                            when (item.state) {
+                                                SmsOutbox.STATE_SENT, SmsOutbox.STATE_DELIVERED -> R.string.smsqueue_sent
+                                                SmsOutbox.STATE_FAILED -> R.string.smsqueue_failed
+                                                else -> R.string.smsqueue_queued
+                                            }
+                                        ),
+                                        color = TextPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                            }
+                            if (stateValue.smsQueue.any { it.state == SmsOutbox.STATE_QUEUED }) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(stringResource(R.string.smsqueue_offline_note), color = TextSecondary, fontSize = 13.sp)
+                            }
+                            if (stateValue.smsQueue.any { it.state == SmsOutbox.STATE_FAILED }) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(stringResource(R.string.smsqueue_failed_note), color = DangerText, fontSize = 13.sp)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    // SOS audio: a visible indicator while recording, with
+                    // a stop button. Recording started when SOS was
+                    // confirmed; stopping here saves it to the vault.
+                    if (stateValue.isRecordingAudio) {
+                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(Danger)
+                                )
+                                Text(
+                                    stringResource(R.string.sos_audio_recording),
+                                    color = TextPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Danger)
+                                    .clickable {
+                                        viewModel.stopAudioRecording(AudioStopReason.USER_STOP)
+                                    }
+                                    .padding(vertical = 15.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    stringResource(R.string.sos_audio_stop),
+                                    color = TextPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    if (phase == SosPhase.SENT && stateValue.audioSaved) {
+                        Text(
+                            stringResource(R.string.sos_audio_saved),
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    if (phase == SosPhase.SENT && stateValue.audioUnavailable) {
+                        Text(
+                            stringResource(R.string.sos_audio_unavailable),
+                            color = DangerText,
+                            fontSize = 13.sp
+                        )
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 

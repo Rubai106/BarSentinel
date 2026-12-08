@@ -67,6 +67,10 @@ data class OutboxMessageEntity(
     @androidx.room.PrimaryKey val id: String,
     val envelopeId: String,
     val kind: String,
+    /** E.164 phone number this message goes to (item 7: added for the offline SMS queue). */
+    val recipientPhone: String,
+    /** The exact text to send (item 7: added for the offline SMS queue). */
+    val body: String,
     val channelAttempts: Int,
     /** QUEUED, SENT, DELIVERED, FAILED */
     val state: String,

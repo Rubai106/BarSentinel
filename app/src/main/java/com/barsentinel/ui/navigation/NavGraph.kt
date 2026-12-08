@@ -23,7 +23,9 @@ import com.barsentinel.ui.incidents.IncidentFormScreen
 import com.barsentinel.ui.incidents.IncidentsScreen
 import com.barsentinel.ui.invalidation.InvalidationDiffScreen
 import com.barsentinel.ui.more.MoreScreen
+import com.barsentinel.ui.profile.ProfileScreen
 import com.barsentinel.ui.settings.SettingsScreen
+import com.barsentinel.ui.sos.SosHistoryScreen
 import com.barsentinel.ui.sos.SosScreen
 import com.barsentinel.ui.privacy.PrivacyCentreScreen
 import com.barsentinel.ui.scenarios.ScenarioTesterScreen
@@ -103,14 +105,22 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                 }
                 composable(Routes.MORE) {
                     MoreScreen(
+                        onOpenProfile = { navController.navigate(Routes.PROFILE) },
                         onOpenEnvelopes = { navController.navigate(Routes.ENVELOPES) },
                         onOpenVault = { navController.navigate(Routes.VAULT) },
                         onOpenIncidents = { navController.navigate(Routes.INCIDENTS) },
                         onOpenScenarios = { navController.navigate(Routes.SCENARIO_TESTER) },
                         onOpenPrivacy = { navController.navigate(Routes.PRIVACY_CENTRE) },
                         onOpenSettings = { navController.navigate(Routes.SETTINGS) },
-                        onOpenBuddy = { navController.navigate(Routes.BUDDY_INCOMING) }
+                        onOpenBuddy = { navController.navigate(Routes.BUDDY_INCOMING) },
+                        onOpenSosHistory = { navController.navigate(Routes.SOS_HISTORY) }
                     )
+                }
+                composable(Routes.PROFILE) {
+                    ProfileScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Routes.SOS_HISTORY) {
+                    SosHistoryScreen(onBack = { navController.popBackStack() })
                 }
                 composable(Routes.INCIDENTS) {
                     IncidentsScreen(

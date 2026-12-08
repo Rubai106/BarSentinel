@@ -6,9 +6,14 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import androidx.work.Configuration
+import androidx.work.ListenableWorker
+import androidx.work.WorkerFactory
+import androidx.work.WorkerParameters
 import com.barsentinel.data.buddy.BuddyWorkerFactory
+import com.barsentinel.data.buddy.LocationSharingScheduler
 import com.barsentinel.data.buddy.MissedCheckInScheduler
 import com.barsentinel.data.buddy.MissedCheckInWorker
+import com.barsentinel.data.sos.SmsRetryWorkerFactory
 import com.barsentinel.di.AppContainer
 
 /**
@@ -31,11 +36,12 @@ class BarSentinelApp : Application(), Configuration.Provider {
         container = AppContainer(applicationContext)
         createMissedCheckInChannel()
         MissedCheckInScheduler.schedule(this)
+        LocationSharingScheduler.schedule(this)
     }
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
-            .setWorkerFactory(BuddyWorkerFactory(container))
+            .setWorkerFactory(AppWorkerFactory(container))
             .build()
 
     private fun createMissedCheckInChannel() {
@@ -51,4 +57,24 @@ class BarSentinelApp : Application(), Configuration.Provider {
             manager.createNotificationChannel(channel)
         }
     }
+}
+
+/**
+ * One WorkManager factory for every worker in the app: the buddy
+ * workers (missed check-in + live location sharing, via
+ * [BuddyWorkerFactory]) and the offline SMS retry worker. Each
+ * delegate answers only for the worker class names it owns and
+ * returns null otherwise, so an unknown worker is never built.
+ */
+class AppWorkerFactory(private val container: AppContainer) : WorkerFactory() {
+    private val buddy = BuddyWorkerFactory(container)
+    private val smsRetry = SmsRetryWorkerFactory(container)
+
+    override fun createWorker(
+        appContext: Context,
+        workerClassName: String,
+        workerParameters: WorkerParameters
+    ): ListenableWorker? =
+        buddy.createWorker(appContext, workerClassName, workerParameters)
+            ?: smsRetry.createWorker(appContext, workerClassName, workerParameters)
 }

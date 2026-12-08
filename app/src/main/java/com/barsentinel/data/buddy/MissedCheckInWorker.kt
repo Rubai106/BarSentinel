@@ -101,7 +101,7 @@ object MissedCheckInScheduler {
     }
 }
 
-/** Builds [MissedCheckInWorker] with the app container; every other worker falls through to null. */
+/** Builds the buddy-side workers with the app container; every other worker falls through to null. */
 class BuddyWorkerFactory(
     private val container: AppContainer
 ) : WorkerFactory() {
@@ -112,6 +112,8 @@ class BuddyWorkerFactory(
     ): ListenableWorker? {
         return if (workerClassName == MissedCheckInWorker::class.java.name) {
             MissedCheckInWorker(appContext, workerParameters, container)
+        } else if (workerClassName == LocationSharingWorker::class.java.name) {
+            LocationSharingWorker(appContext, workerParameters, container)
         } else {
             null
         }

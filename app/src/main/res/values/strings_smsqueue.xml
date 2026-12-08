@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Offline SMS queue (audit gap #10). Queued is never shown as sent. -->
+    <string name="smsqueue_title">SOS message status</string>
+    <string name="smsqueue_queued">Queued — will send when signal returns</string>
+    <string name="smsqueue_sent">Sent</string>
+    <string name="smsqueue_failed">Failed to send</string>
+    <string name="smsqueue_retrying">Retrying…</string>
+    <string name="smsqueue_offline_note">No signal. Your SOS text is queued on this phone and will send automatically when signal returns — it has not been sent yet.</string>
+    <string name="smsqueue_queued_count">%1$d of %2$d texts queued — they will send when signal returns</string>
+    <string name="smsqueue_failed_note">This text could not be sent after several tries. Try again when you have signal, or call 999.</string>
+</resources>

@@ -4,5 +4,8 @@
     <!-- Settings export: the export JSON is written to cacheDir and shared
          through this provider path. Cache files are private to the app;
          the share grants one-time read access to the chosen app only. -->
+    <!-- Incident PDF export: the generated PDF is also written to
+         cacheDir (incident-report-<envelopeId>.pdf) and shared through
+         this same cache path — no separate path is needed. -->
     <cache-path name="export" path="." />
 </paths>

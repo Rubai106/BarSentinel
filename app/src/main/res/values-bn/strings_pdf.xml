@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Incident PDF export: the PDF is generated from the stored record
+         on this phone, and labelled only as such. -->
+    <string name="incident_pdf_title">ঘটনার রিপোর্ট</string>
+    <string name="incident_pdf_source_note">এই ফোনে সংরক্ষিত রেকর্ড থেকে তৈরি। কোথাও জমা দেওয়া হয়নি।</string>
+    <string name="incident_pdf_share">PDF শেয়ার করুন — সংরক্ষিত রেকর্ড থেকে</string>
+    <string name="incident_pdf_share_title">ঘটনার রিপোর্ট শেয়ার করুন</string>
+    <string name="incident_pdf_preparing">PDF তৈরি হচ্ছে…</string>
+    <string name="incident_pdf_failed">PDF তৈরি করা যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="incident_pdf_details">বিস্তারিত</string>
+    <string name="incident_pdf_category">ধরন</string>
+    <string name="incident_pdf_time">সময়</string>
+    <string name="incident_pdf_location">সাধারণ অবস্থান</string>
+    <string name="incident_pdf_impact">প্রভাব</string>
+    <string name="incident_pdf_what_happened">যা ঘটেছিল</string>
+    <string name="incident_pdf_follow_up">ফলো-আপ</string>
+    <string name="incident_pdf_evidence">সংযুক্ত প্রমাণ</string>
+    <string name="incident_pdf_not_recorded">রেকর্ড করা হয়নি</string>
+    <string name="incident_pdf_none_attached">কিছু সংযুক্ত নেই।</string>
+</resources>

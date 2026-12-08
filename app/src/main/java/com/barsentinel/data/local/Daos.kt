@@ -91,6 +91,32 @@ interface OutboxDao {
     @Query("UPDATE outbox_messages SET state = :state, channelAttempts = :attempts WHERE id = :id")
     suspend fun updateState(id: String, state: String, attempts: Int)
 
+    /**
+     * One retry step: new state, attempt count, and when the next retry
+     * is due (null once the row is SENT or FAILED). Used by SmsRetryWorker.
+     */
+    @Query(
+        "UPDATE outbox_messages SET state = :state, channelAttempts = :attempts, " +
+            "nextRetryAtEpochMillis = :nextRetryAtEpochMillis WHERE id = :id"
+    )
+    suspend fun updateRetry(
+        id: String,
+        state: String,
+        attempts: Int,
+        nextRetryAtEpochMillis: Long?
+    )
+
+    /** Every outbox row for one envelope, oldest retry-due first: the SOS screen's queue state. */
+    @Query("SELECT * FROM outbox_messages WHERE envelopeId = :envelopeId ORDER BY nextRetryAtEpochMillis ASC")
+    fun observeByEnvelope(envelopeId: String): Flow<List<OutboxMessageEntity>>
+
+    /** One-shot list of the queued rows for one envelope, oldest first. */
+    @Query(
+        "SELECT * FROM outbox_messages WHERE envelopeId = :envelopeId AND state = 'QUEUED' " +
+            "ORDER BY nextRetryAtEpochMillis ASC"
+    )
+    suspend fun getQueuedByEnvelope(envelopeId: String): List<OutboxMessageEntity>
+
     @Query("DELETE FROM outbox_messages WHERE id = :id")
     suspend fun delete(id: String)
 }

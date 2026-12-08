@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="buddy_contact_call">Call advocate</string>
+    <string name="buddy_contact_message">Message trusted contact</string>
+    <string name="buddy_contact_no_advocate_number">No number saved for the advocate</string>
+    <string name="buddy_contact_no_trusted_number">No trusted contact number saved</string>
+</resources>

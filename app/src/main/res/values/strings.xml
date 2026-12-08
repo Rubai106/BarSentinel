@@ -288,9 +288,6 @@
     <string name="buddy_watching_last_location">Last known location: %1$s, %2$s</string>
     <string name="buddy_watching_open_maps">Open in Maps</string>
     <string name="buddy_watching_location_unavailable">Last known location unavailable</string>
-    <string name="buddy_watching_call">Call advocate</string>
-    <string name="buddy_watching_message">Message advocate</string>
-    <string name="buddy_watching_no_number">No number saved for the advocate</string>
     <string name="buddy_watching_status_sos">SOS</string>
     <string name="buddy_watching_status_missed">MISSED CHECK-IN</string>
     <string name="buddy_watching_status_waiting">WAITING</string>

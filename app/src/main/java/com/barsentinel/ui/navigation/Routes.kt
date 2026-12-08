@@ -24,6 +24,8 @@ object Routes {
     const val INCIDENT_FORM = "incident/form/{envelopeId}"
     const val INCIDENT_DETAIL = "incident/{envelopeId}"
     const val EVIDENCE_DETAIL = "vault/evidence/{evidenceId}"
+    const val PROFILE = "profile"
+    const val SOS_HISTORY = "sos_history"
 
     fun envelopeDetail(envelopeId: String) = "envelope/$envelopeId"
     fun invalidationDiff(envelopeId: String) = "invalidation/$envelopeId"

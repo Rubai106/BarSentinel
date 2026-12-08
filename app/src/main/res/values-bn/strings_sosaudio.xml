@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sos_audio_recording">অডিও রেকর্ড হচ্ছে…</string>
+    <string name="sos_audio_stop">রেকর্ডিং বন্ধ করুন</string>
+    <string name="sos_audio_saved">SOS অডিও ভল্টে সংরক্ষিত হয়েছে।</string>
+    <string name="sos_audio_unavailable">অডিও রেকর্ড করা যায়নি। মাইক্রোফোনের অনুমতি দেখুন।</string>
+    <string name="sos_audio_permission_title">SOS অডিওর জন্য মাইক্রোফোন</string>
+    <string name="sos_audio_permission_body">SOS নিশ্চিত হলে এই ফোন অডিও রেকর্ড করে, যাতে কী ঘটেছিল তার রেকর্ড থাকে। অডিও শুধু নিশ্চিত SOS চলাকালেই রেকর্ড হয়, অন্য কোনো সময় নয়, এবং প্রমাণ ভল্টে সংরক্ষিত হয়।</string>
+    <string name="sos_audio_allow">মাইক্রোফোনের অনুমতি দিন</string>
+</resources>

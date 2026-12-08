@@ -53,6 +53,27 @@ class FirestoreBuddyRepository(context: Context) : BuddyRepository {
         }.getOrElse { e -> failure(e as? Exception ?: Exception(e.toString())) }
     }
 
+    /**
+     * Mirrors the advocate's profile (display name + own phone) to
+     * users/{uid}, so buddy lookups and other screens can find the
+     * advocate by uid. Merge only: nothing else on the record is
+     * touched. This is the record the Profile screen keeps up to date.
+     */
+    suspend fun saveUserRecord(uid: String, displayName: String, phone: String): BuddyResult {
+        if (!isConfigured) return notConfigured
+        return runCatching {
+            db().collection("users").document(uid).set(
+                mapOf(
+                    "displayName" to displayName,
+                    "phone" to phone,
+                    "updatedAt" to System.currentTimeMillis()
+                ),
+                SetOptions.merge()
+            ).awaitTask()
+            BuddyResult.Ok
+        }.getOrElse { e -> failure(e as? Exception ?: Exception(e.toString())) }
+    }
+
     override suspend fun sendProposal(proposal: Proposal): BuddyResult {
         if (!isConfigured) return notConfigured
         return runCatching {
@@ -213,6 +234,8 @@ private fun EnvelopeMirror.toMap(): Map<String, Any?> = mapOf(
     "sosCategory" to sosCategory,
     "lastKnownLat" to lastKnownLat,
     "lastKnownLng" to lastKnownLng,
+    "advocatePhone" to advocatePhone,
+    "trustedContactPhone" to trustedContactPhone,
     "updatedAt" to updatedAtEpochMillis
 )
 
@@ -251,6 +274,8 @@ private fun DocumentSnapshot.toMirror(): EnvelopeMirror? {
         sosCategory = data["sosCategory"] as? String,
         lastKnownLat = data["lastKnownLat"] as? Double,
         lastKnownLng = data["lastKnownLng"] as? Double,
+        advocatePhone = data["advocatePhone"] as? String,
+        trustedContactPhone = data["trustedContactPhone"] as? String,
         updatedAtEpochMillis = data.long("updatedAt") ?: 0L
     )
 }

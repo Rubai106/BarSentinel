@@ -32,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -201,14 +200,21 @@ class BuddyWatchingViewModelFactory(
  * proposals I accepted, each with its live status mirror.
  *
  * While healthy the screen shows status only — no map, no location.
- * Location appears only when a check-in is missed or SOS fired, and
- * only from the mirror, which carries it solely in those states.
+ * Location appears in two cases, and only from the mirror:
+ * - a check-in is missed or SOS fired (the existing rule), or
+ * - the advocate is sharing live location for this live envelope.
+ * The mirror carries no sharingOn field in the app model, so the
+ * sharing case is read as LIVE status with coordinates present: the
+ * Firestore rules only allow coordinates while LIVE when sharingOn
+ * is true, so a LIVE mirror with coordinates can only be a live
+ * share. Stopping sharing clears the coordinates, so the live
+ * position disappears with it.
  *
- * Call / Message to the advocate are disabled with a plain note: the
- * advocate's phone number is not stored anywhere the buddy can read —
- * the proposal carries no phone number for the advocate, and the
- * advocate's saved number (users/{uid}) is not readable by the buddy.
- * No number is invented here.
+ * Call / Message use only numbers the users typed themselves: the
+ * advocate's phone from their profile and the advocate's first
+ * trusted contact other than the buddy, both carried on the envelope
+ * mirror the accepted buddy already reads. A button stays off with
+ * a plain note when its number is missing. No number is invented here.
  */
 @Composable
 fun BuddyWatchingScreen(
@@ -336,6 +342,11 @@ private fun WatchingCard(
     val showLocation = isSos || isMissed
     val lastLat = mirror?.lastKnownLat
     val lastLng = mirror?.lastKnownLng
+    // Live sharing: LIVE with coordinates present. The rules only
+    // allow coordinates while LIVE when sharingOn is true, so this
+    // can only be an explicit live share — never a healthy envelope
+    // that is not sharing.
+    val isSharingLive = mirror?.status == "LIVE" && lastLat != null && lastLng != null && !showLocation
 
     GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -379,7 +390,32 @@ private fun WatchingCard(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        if (!showLocation) {
+        if (isSharingLive && lastLat != null && lastLng != null) {
+            Text(
+                stringResource(R.string.buddy_watching_live_sharing),
+                color = Success,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.buddy_watching_live_location, lastLat, lastLng),
+                color = TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.buddy_watching_sharing_cadence),
+                color = TextMuted,
+                fontSize = 13.sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            GoldButton(
+                text = stringResource(R.string.buddy_watching_open_maps),
+                onClick = { onOpenInMaps(lastLat, lastLng) }
+            )
+        } else if (!showLocation) {
             Text(
                 stringResource(R.string.buddy_watching_no_map),
                 color = TextMuted,
@@ -408,24 +444,10 @@ private fun WatchingCard(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        TextButton(
-            onClick = {},
-            enabled = false,
+        BuddyContactActions(
+            advocatePhone = mirror?.advocatePhone,
+            trustedContactPhone = mirror?.trustedContactPhone,
             modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.buddy_watching_call), color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        }
-        TextButton(
-            onClick = {},
-            enabled = false,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.buddy_watching_message), color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        }
-        Text(
-            stringResource(R.string.buddy_watching_no_number),
-            color = TextMuted,
-            fontSize = 13.sp
         )
     }
 }

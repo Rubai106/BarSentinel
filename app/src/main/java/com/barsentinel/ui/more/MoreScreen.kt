@@ -21,10 +21,12 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,13 +49,15 @@ import com.barsentinel.ui.theme.TextSecondary
  */
 @Composable
 fun MoreScreen(
+    onOpenProfile: () -> Unit,
     onOpenEnvelopes: () -> Unit,
     onOpenVault: () -> Unit,
     onOpenIncidents: () -> Unit,
     onOpenScenarios: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenBuddy: () -> Unit
+    onOpenBuddy: () -> Unit,
+    onOpenSosHistory: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -69,6 +73,13 @@ fun MoreScreen(
             fontWeight = FontWeight.ExtraBold
         )
         Spacer(modifier = Modifier.height(16.dp))
+        MenuRow(
+            icon = Icons.Filled.Person,
+            title = stringResource(R.string.profile_title),
+            subtitle = stringResource(R.string.profile_more_sub),
+            onClick = onOpenProfile
+        )
+        Spacer(modifier = Modifier.height(10.dp))
         MenuRow(
             icon = Icons.Filled.History,
             title = stringResource(R.string.home_envelopes_title),
@@ -109,6 +120,13 @@ fun MoreScreen(
             title = stringResource(R.string.more_buddy),
             subtitle = stringResource(R.string.more_buddy_sub),
             onClick = onOpenBuddy
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        MenuRow(
+            icon = Icons.Filled.WarningAmber,
+            title = stringResource(R.string.soshistory_title),
+            subtitle = stringResource(R.string.soshistory_more_sub),
+            onClick = onOpenSosHistory
         )
         Spacer(modifier = Modifier.height(10.dp))
         MenuRow(

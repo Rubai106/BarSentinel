@@ -22,7 +22,10 @@ rules_version = '2';
 //   details, so a mistyped phone number exposes nothing sensitive.
 // - A mirror can only be written by its advocate. Location fields
 //   (lastKnownLat/lastKnownLng) may only be present while the envelope
-//   is escalating or SOS has fired — never while healthy.
+//   is escalating, while SOS has fired, or while the envelope is LIVE
+//   and the advocate is sharing live location for that session
+//   (sharingOn == true) — never while healthy and not sharing.
+//   Stopping sharing, or the envelope closing, clears the fields.
 // - Mirrors are readable by the advocate and by the buddy who
 //   accepted the proposal (buddyUid set on accept).
 // - No deletes anywhere: proposals and mirrors are records.
@@ -70,12 +73,23 @@ service cloud.firestore {
         resource.data.buddyUid == request.auth.uid
       );
       allow write: if signedIn()
-        && request.resource.data.advocateUid == request.auth.uid
-        // Location only while escalating or SOS has fired, never healthy.
-        && (request.resource.data.status == 'ESCALATING'
-          || request.resource.data.sosAt != null
-          || (request.resource.data.lastKnownLat == null
-            && request.resource.data.lastKnownLng == null));
+        && request.resource.data.get('advocateUid', '') == request.auth.uid
+        // Location only while escalating, while SOS has fired, or while
+        // the envelope is LIVE and the advocate is sharing live
+        // location for this session (sharingOn == true). Never while
+        // healthy and not sharing.
+        //
+        // All reads use .get(key, default): the mirror is written with
+        // field-level updates as well as full maps, so a field may be
+        // absent from the document — dot access on a missing field
+        // errors and would deny the write. .get() treats a missing
+        // field as its default instead.
+        && (request.resource.data.get('status', '') == 'ESCALATING'
+          || request.resource.data.get('sosAt', null) != null
+          || (request.resource.data.get('status', '') == 'LIVE'
+            && request.resource.data.get('sharingOn', false) == true)
+          || (request.resource.data.get('lastKnownLat', null) == null
+            && request.resource.data.get('lastKnownLng', null) == null));
       allow delete: if false;
     }
   }

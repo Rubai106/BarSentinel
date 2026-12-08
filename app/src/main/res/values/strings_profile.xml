@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Profile -->
+    <string name="profile_title">My profile</string>
+    <string name="profile_subtitle">What buddies see about you. Practice details are what you write here — nothing is checked against any register.</string>
+    <string name="profile_more_sub">Your name, photo and practice details</string>
+    <string name="profile_photo">Photo</string>
+    <string name="profile_photo_hint">A photo helps your buddy recognise you. It stays on this phone.</string>
+    <string name="profile_take_photo">Take a photo</string>
+    <string name="profile_choose_gallery">Choose from gallery</string>
+    <string name="profile_remove_photo">Remove photo</string>
+    <string name="profile_photo_not_saved">That photo was not saved. Try again.</string>
+    <string name="profile_photo_not_taken">No photo was taken.</string>
+    <string name="profile_gallery_read_failed">That photo could not be read. Try another one.</string>
+    <string name="profile_camera_off">The camera is off, so no photo was taken. You can turn it on in your phone settings.</string>
+    <string name="profile_name_label">Name</string>
+    <string name="profile_name_placeholder">Your full name</string>
+    <string name="profile_phone_label">My phone number</string>
+    <string name="profile_phone_placeholder">01XXXXXXXXX</string>
+    <string name="profile_phone_hint">Your own number, so buddies can reach you. Leave it blank if you prefer not to share it here.</string>
+    <string name="profile_email_label">Email</string>
+    <string name="profile_email_hint">This is the email you signed in with. It cannot be changed here.</string>
+    <string name="profile_chamber_label">Chamber</string>
+    <string name="profile_chamber_placeholder">Where you practise, for example Dhaka Bar Association</string>
+    <string name="profile_areas_label">Practice areas</string>
+    <string name="profile_areas_placeholder">For example criminal, family, land</string>
+    <string name="profile_year_label">Enrolment year</string>
+    <string name="profile_year_placeholder">For example 2018</string>
+    <string name="profile_save">Save profile</string>
+    <string name="profile_saved">Your profile is saved.</string>
+    <string name="profile_saved_local_only">Saved on this phone, but the copy for buddies could not be updated (%1$s). Check your connection and save again.</string>
+    <string name="profile_save_failed">Your profile could not be saved. Try again.</string>
+    <string name="profile_not_signed_in">You are not signed in, so there is no profile to show.</string>
+
+</resources>

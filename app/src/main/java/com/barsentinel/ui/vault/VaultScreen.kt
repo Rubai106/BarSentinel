@@ -140,7 +140,13 @@ class VaultViewModel(
                 showMessage(UiMessage.Res(R.string.vault_photo_not_saved))
                 return@launch
             }
-            insertItem(id, "PHOTO", file.name, EvidenceStore.readBytes(file))
+            // The camera wrote the JPEG straight to disk, bypassing the
+            // vault: re-save it through EvidenceStore so the stored file
+            // is the encrypted envelope. The hash is computed from the
+            // plaintext bytes first, so it is unaffected.
+            val bytes = EvidenceStore.readBytes(file)
+            EvidenceStore.saveEvidenceFile(evidenceDir, id, bytes, "jpg")
+            insertItem(id, "PHOTO", file.name, bytes)
         }
     }
 

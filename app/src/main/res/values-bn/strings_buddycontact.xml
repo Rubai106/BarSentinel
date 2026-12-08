@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="buddy_contact_call">আইনজীবীকে কল করুন</string>
+    <string name="buddy_contact_message">বিশ্বস্ত যোগাযোগকে মেসেজ করুন</string>
+    <string name="buddy_contact_no_advocate_number">আইনজীবীর কোনো নম্বর সংরক্ষিত নেই</string>
+    <string name="buddy_contact_no_trusted_number">বিশ্বস্ত যোগাযোগের কোনো নম্বর সংরক্ষিত নেই</string>
+</resources>

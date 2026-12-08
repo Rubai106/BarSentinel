@@ -8,6 +8,23 @@ import com.barsentinel.ui.UiMessage
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.content.ContextCompat
+import com.barsentinel.data.buddy.LocationMirrorWriter
+import com.barsentinel.data.buddy.LocationSharingScheduler
+import com.barsentinel.data.local.LocationSharingStore
+import com.barsentinel.ui.theme.GlassSurface
+import com.barsentinel.ui.theme.GoldGlass
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +105,46 @@ fun EnvelopeDetailScreen(
     var showGoLiveWarning by remember { mutableStateOf(false) }
     val envelope = state.envelope
 
+    // Live location sharing (feature-list #9): a per-envelope switch,
+    // default off, stored locally in LocationSharingStore. Enabling
+    // writes one fresh fix to the mirror at once and schedules the
+    // 15-minute refresher; disabling clears the mirror.
+    val scope = rememberCoroutineScope()
+    val sharingStore = remember { LocationSharingStore(context.applicationContext) }
+    val mirrorWriter = remember { LocationMirrorWriter(context.applicationContext) }
+    var sharingOn by remember { mutableStateOf(false) }
+    var pendingEnableSharing by remember { mutableStateOf(false) }
+
+    fun enableSharing() {
+        sharingStore.setSharing(envelopeId, true)
+        sharingOn = true
+        scope.launch {
+            mirrorWriter.publish(envelopeId)
+            LocationSharingScheduler.schedule(context)
+        }
+    }
+
+    fun disableSharing() {
+        sharingStore.setSharing(envelopeId, false)
+        sharingOn = false
+        scope.launch { mirrorWriter.clear(envelopeId) }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted && pendingEnableSharing) {
+            pendingEnableSharing = false
+            enableSharing()
+        } else {
+            pendingEnableSharing = false
+        }
+    }
+
+    LaunchedEffect(envelopeId) {
+        sharingOn = sharingStore.isSharingOn(envelopeId)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -146,9 +203,51 @@ fun EnvelopeDetailScreen(
                             if (state.hasAcceptance) viewModel.markLive()
                             else showGoLiveWarning = true
                         },
-                        onCheckIn = { viewModel.checkIn() },
+                        onCheckIn = {
+                            viewModel.checkIn()
+                            // While sharing is on, a check-in also refreshes
+                            // the mirror fix at once. The short delay lets
+                            // the ViewModel's own status-mirror write land
+                            // first — it carries no location, so an earlier
+                            // fix write could otherwise be overwritten by
+                            // it. The 15-minute worker refreshes anyway.
+                            if (sharingOn) {
+                                scope.launch {
+                                    delay(2000L)
+                                    mirrorWriter.publish(envelopeId)
+                                }
+                            }
+                        },
                         onExtend = { viewModel.extend() },
-                        onClose = { viewModel.close() },
+                        onClose = {
+                            viewModel.close()
+                            // Closing ends the live session, so sharing
+                            // stops with it: switch off locally and clear
+                            // the mirror once the close mirror write lands.
+                            if (sharingOn) {
+                                sharingStore.setSharing(envelopeId, false)
+                                sharingOn = false
+                                scope.launch {
+                                    delay(1000L)
+                                    mirrorWriter.clear(envelopeId)
+                                }
+                            }
+                        },
+                        sharingOn = sharingOn,
+                        onSharingChange = { enabled ->
+                            if (enabled) {
+                                if (hasLocationPermission(context)) {
+                                    enableSharing()
+                                } else {
+                                    pendingEnableSharing = true
+                                    locationPermissionLauncher.launch(
+                                        Manifest.permission.ACCESS_FINE_LOCATION
+                                    )
+                                }
+                            } else {
+                                disableSharing()
+                            }
+                        },
                         onOpenTimeline = { onOpenTimeline(envelopeId) },
                         onReportChange = { onReportChange(envelopeId) },
                         onReportIncident = { onReportIncident(envelopeId) },
@@ -202,6 +301,8 @@ private fun DetailContent(
     onCheckIn: () -> Unit,
     onExtend: () -> Unit,
     onClose: () -> Unit,
+    sharingOn: Boolean,
+    onSharingChange: (Boolean) -> Unit,
     onOpenTimeline: () -> Unit,
     onReportChange: () -> Unit,
     onReportIncident: () -> Unit,
@@ -407,6 +508,57 @@ private fun DetailContent(
             }
             Spacer(modifier = Modifier.height(10.dp))
             GhostButton(text = stringResource(R.string.envelope_detail_sos), onClick = onOpenSos, enabled = !isBusy)
+            Spacer(modifier = Modifier.height(10.dp))
+            // Live location sharing: per-envelope switch, on only while
+            // LIVE and only with an accepted buddy to share with. Off
+            // by default; turning it on writes one fresh fix to the
+            // mirror at once, and the worker refreshes it every
+            // 15 minutes until the envelope closes or it is switched off.
+            GlassColumnCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.location_sharing_title),
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = sharingOn,
+                        onCheckedChange = onSharingChange,
+                        enabled = !isBusy && hasAcceptance,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Gold,
+                            checkedTrackColor = GoldGlass,
+                            uncheckedThumbColor = TextMuted,
+                            uncheckedTrackColor = GlassSurface
+                        )
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.location_sharing_explain),
+                    color = TextSecondary,
+                    fontSize = 13.sp
+                )
+                if (!hasAcceptance) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.location_sharing_needs_buddy),
+                        color = TextMuted,
+                        fontSize = 13.sp
+                    )
+                }
+                if (sharingOn) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.location_sharing_on),
+                        color = Success,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
     }
 
@@ -505,6 +657,12 @@ private fun GhostButton(text: String, onClick: () -> Unit, enabled: Boolean = tr
 }
 
 private val timeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
+
+private fun hasLocationPermission(context: android.content.Context): Boolean =
+    ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_FINE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
 
 private fun formatLocalTime(epochMillis: Long): String =
     Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(timeFormatter)

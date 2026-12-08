@@ -6,7 +6,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Room database (spec §13): all 13 entities, version 2. Schema export is
+ * Room database (spec §13): all 13 entities, version 3. Schema export is
  * off for Phase 1; from the first release onward, migrations are tested and
  * the timeline and vault must survive every upgrade intact.
  */
@@ -26,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         OutboxMessageEntity::class,
         IncidentRecordEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class BarSentinelDatabase : RoomDatabase() {
@@ -52,6 +52,25 @@ abstract class BarSentinelDatabase : RoomDatabase() {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /**
+         * v2 -> v3 (Dec 2026, profile + outbox): the profile row gains the
+         * self-declared practice fields and the local photo path, and the
+         * outbox gains the recipient phone and message body it needs to
+         * send queued SMS. Existing rows get empty values. No other table
+         * changes. The database builder must register this migration
+         * (AppContainer.addMigrations) or Room will refuse the upgrade.
+         */
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE users ADD COLUMN chamber TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE users ADD COLUMN practiceAreas TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE users ADD COLUMN enrolmentYear TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE users ADD COLUMN photoPath TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE outbox_messages ADD COLUMN recipientPhone TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE outbox_messages ADD COLUMN body TEXT NOT NULL DEFAULT ''")
             }
         }
     }

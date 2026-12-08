@@ -288,9 +288,6 @@
     <string name="buddy_watching_last_location">শেষ জানা অবস্থান: %1$s, %2$s</string>
     <string name="buddy_watching_open_maps">ম্যাপে খুলুন</string>
     <string name="buddy_watching_location_unavailable">শেষ জানা অবস্থান পাওয়া যায়নি</string>
-    <string name="buddy_watching_call">আইনজীবীকে কল করুন</string>
-    <string name="buddy_watching_message">আইনজীবীকে মেসেজ করুন</string>
-    <string name="buddy_watching_no_number">আইনজীবীর কোনো নম্বর সংরক্ষিত নেই</string>
     <string name="buddy_watching_status_sos">SOS</string>
     <string name="buddy_watching_status_missed">চেক-ইন মিস হয়েছে</string>
     <string name="buddy_watching_status_waiting">অপেক্ষমাণ</string>

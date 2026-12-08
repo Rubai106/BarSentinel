@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sos_audio_recording">Recording audio…</string>
+    <string name="sos_audio_stop">Stop recording</string>
+    <string name="sos_audio_saved">SOS audio saved to the vault.</string>
+    <string name="sos_audio_unavailable">Audio could not be recorded. Check microphone permission.</string>
+    <string name="sos_audio_permission_title">Microphone for SOS audio</string>
+    <string name="sos_audio_permission_body">When SOS is confirmed, this phone records audio so there is a record of what happened. Audio is only recorded during a confirmed SOS, never at any other time, and is saved in the evidence vault.</string>
+    <string name="sos_audio_allow">Allow microphone</string>
+</resources>

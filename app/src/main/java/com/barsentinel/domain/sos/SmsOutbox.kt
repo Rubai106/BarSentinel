@@ -1,0 +1,129 @@
+package com.barsentinel.domain.sos
+
+/**
+ * Offline SMS queue (audit gap #10). Pure Kotlin — no Android imports —
+ * so the queue rules run as plain unit tests, the same way SosMachine
+ * does.
+ *
+ * The rule that matters most: a queued message is NEVER shown as sent.
+ * Only SENT or DELIVERED counts as sent; QUEUED and FAILED do not.
+ * The screen and the timeline both read state through [isShownAsSent],
+ * so a message sitting in the outbox can never be mistaken for one
+ * that reached a phone.
+ *
+ * Flow: [SosSender] enqueues one row per recipient when there is no
+ * connectivity or a send throws; [SmsRetryWorker] drains QUEUED rows
+ * when connectivity returns, oldest first, and marks a row FAILED
+ * after [MAX_ATTEMPTS] attempts instead of retrying forever.
+ */
+object SmsOutbox {
+
+    /** Outbox kind for SOS texts (matches the `kind` column). */
+    const val KIND_SOS_SMS = "SOS_SMS"
+
+    /**
+     * Attempts before a row is marked FAILED. Five: enough to ride out
+     * a dead zone or a restart, short enough that a permanently
+     * undeliverable number stops being retried and is shown as failed.
+     */
+    const val MAX_ATTEMPTS = 5
+
+    const val STATE_QUEUED = "QUEUED"
+    const val STATE_SENT = "SENT"
+    const val STATE_DELIVERED = "DELIVERED"
+    const val STATE_FAILED = "FAILED"
+
+    /** Backoff between retries: 1 minute, doubling each attempt, capped at 1 hour. */
+    fun nextRetryAtMillis(nowEpochMillis: Long, attempts: Int): Long {
+        val shift = (attempts - 1).coerceIn(0, 6)
+        val delayMillis = 60_000L shl shift
+        return nowEpochMillis + delayMillis.coerceAtMost(3_600_000L)
+    }
+
+    /**
+     * True only for SENT or DELIVERED. QUEUED is never shown as sent —
+     * a message waiting for signal is "queued", full stop — and neither
+     * is FAILED.
+     */
+    fun isShownAsSent(state: String): Boolean =
+        state == STATE_SENT || state == STATE_DELIVERED
+
+    /**
+     * Rows due for a retry right now, oldest first: QUEUED rows whose
+     * retry time has arrived (or was never set), ordered by retry time
+     * ascending so the longest-waiting message goes first.
+     */
+    fun dueForRetry(entries: List<QueuedSms>, nowEpochMillis: Long): List<QueuedSms> {
+        return entries
+            .filter { entry ->
+                entry.state == STATE_QUEUED &&
+                    (entry.nextRetryAtEpochMillis == null ||
+                        entry.nextRetryAtEpochMillis <= nowEpochMillis)
+            }
+            .sortedBy { entry -> entry.nextRetryAtEpochMillis ?: Long.MIN_VALUE }
+    }
+
+    /**
+     * One new outbox row for a message that could not be sent now:
+     * QUEUED, zero attempts, due immediately so the retry worker picks
+     * it up as soon as connectivity returns.
+     */
+    fun enqueue(
+        id: String,
+        envelopeId: String,
+        recipientPhone: String,
+        body: String,
+        nowEpochMillis: Long
+    ): QueuedSms {
+        return QueuedSms(
+            id = id,
+            envelopeId = envelopeId,
+            recipientPhone = recipientPhone,
+            body = body,
+            attempts = 0,
+            state = STATE_QUEUED,
+            nextRetryAtEpochMillis = nowEpochMillis
+        )
+    }
+
+    /**
+     * Applies one send attempt's outcome to a queued row. A success
+     * marks it SENT with no further retry. A failure counts the attempt:
+     * at [MAX_ATTEMPTS] the row becomes FAILED (shown as failed, never
+     * retried again); before that it stays QUEUED with the next retry
+     * pushed out by the backoff.
+     */
+    fun recordAttempt(entry: QueuedSms, sent: Boolean, nowEpochMillis: Long): QueuedSms {
+        if (sent) {
+            return entry.copy(state = STATE_SENT, nextRetryAtEpochMillis = null)
+        }
+        val attempts = entry.attempts + 1
+        return if (attempts >= MAX_ATTEMPTS) {
+            entry.copy(
+                attempts = attempts,
+                state = STATE_FAILED,
+                nextRetryAtEpochMillis = null
+            )
+        } else {
+            entry.copy(
+                attempts = attempts,
+                state = STATE_QUEUED,
+                nextRetryAtEpochMillis = nextRetryAtMillis(nowEpochMillis, attempts)
+            )
+        }
+    }
+}
+
+/**
+ * One queued SMS, mirroring [com.barsentinel.data.local.OutboxMessageEntity]
+ * without the Room dependency so the queue rules stay unit-testable.
+ */
+data class QueuedSms(
+    val id: String,
+    val envelopeId: String,
+    val recipientPhone: String,
+    val body: String,
+    val attempts: Int = 0,
+    val state: String = SmsOutbox.STATE_QUEUED,
+    val nextRetryAtEpochMillis: Long? = null
+)

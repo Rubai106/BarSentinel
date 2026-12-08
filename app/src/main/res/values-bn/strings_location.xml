@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- লাইভ সেশন অবস্থান (ফিচার তালিকা #৯) -->
+    <string name="location_sharing_title">লাইভ অবস্থান শেয়ার করুন</string>
+    <string name="location_sharing_explain">এই এনভেলপটি লাইভ থাকা অবস্থায়ই শুধু আপনার গৃহীত বন্ধুর সঙ্গে আপনার লাইভ অবস্থান শেয়ার করবে। এনভেলপ বন্ধ হলে বা আপনি বন্ধ করলে এটি থেমে যাবে।</string>
+    <string name="location_sharing_needs_buddy">লাইভ অবস্থান শেয়ার করার আগে আপনার বন্ধুকে প্রথমে গ্রহণ করতে হবে।</string>
+    <string name="location_sharing_on">লাইভ অবস্থান শেয়ার চালু আছে</string>
+    <string name="buddy_watching_live_sharing">আপনার বন্ধু আপনার সঙ্গে তাদের লাইভ অবস্থান শেয়ার করছেন।</string>
+    <string name="buddy_watching_live_location">লাইভ অবস্থান: %1$s, %2$s</string>
+    <string name="buddy_watching_sharing_cadence">লাইভ অবস্থান, প্রায় প্রতি ১৫ মিনিটে আপডেট হয়।</string>
+</resources>

@@ -6,6 +6,8 @@ import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.auth.FirebaseAuthRepository
 import com.barsentinel.data.buddy.BuddyRepository
 import com.barsentinel.data.buddy.FirestoreBuddyRepository
+import com.barsentinel.data.evidence.EvidenceStore
+import com.barsentinel.data.evidence.VaultKeyProvider
 import com.barsentinel.data.settings.SettingsStore
 import com.barsentinel.data.local.BarSentinelDatabase
 import com.barsentinel.data.local.ChainHeadAnchor
@@ -21,7 +23,17 @@ class AppContainer(context: Context) {
         context.applicationContext,
         BarSentinelDatabase::class.java,
         BarSentinelDatabase.NAME
-    ).addMigrations(BarSentinelDatabase.MIGRATION_1_2).build()
+    ).addMigrations(
+        BarSentinelDatabase.MIGRATION_1_2,
+        BarSentinelDatabase.MIGRATION_2_3
+    ).build()
+
+    init {
+        // Vault encryption (completion build, item 8): the vault key
+        // comes from the Android Keystore. Without this, EvidenceStore
+        // falls back to plaintext — so this is required, not optional.
+        EvidenceStore.configureKeyProvider { VaultKeyProvider.getOrCreateKey() }
+    }
 
     val envelopeDao get() = database.envelopeDao()
     val compilerDao get() = database.compilerDao()

@@ -30,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,16 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
+import android.content.Intent
+import androidx.core.content.FileProvider
+import com.barsentinel.data.pdf.IncidentPdfRenderer
+import com.barsentinel.domain.incident.IncidentPdfContentBuilder
+import com.barsentinel.domain.incident.IncidentPdfLabels
+import com.barsentinel.domain.incident.IncidentPdfRecord
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.EvidenceDao
@@ -347,6 +358,9 @@ fun IncidentDetailScreen(
     val attachedIds = record?.let { evidenceIdsFromCsv(it.evidenceIdsCsv) } ?: emptyList()
     val attachedItems = state.evidenceItems.filter { it.id in attachedIds }
     val unknownIds = attachedIds.filter { id -> attachedItems.none { it.id == id } }
+    val pdfScope = rememberCoroutineScope()
+    var isPreparingPdf by remember { mutableStateOf(false) }
+    var pdfFailed by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -453,6 +467,89 @@ fun IncidentDetailScreen(
                 color = TextMuted,
                 fontSize = 13.sp
             )
+            Spacer(modifier = Modifier.height(20.dp))
+            // PDF export: generated on this phone from the stored record
+            // and shared through FileProvider.
+            GoldButton(
+                text = if (isPreparingPdf) stringResource(R.string.incident_pdf_preparing) else stringResource(R.string.incident_pdf_share),
+                onClick = {
+                    val currentRecord = record ?: return@GoldButton
+                    isPreparingPdf = true
+                    pdfFailed = false
+                    pdfScope.launch {
+                        try {
+                            val labels = IncidentPdfLabels(
+                                title = context.getString(R.string.incident_pdf_title),
+                                sourceNote = context.getString(R.string.incident_pdf_source_note),
+                                detailsHeading = context.getString(R.string.incident_pdf_details),
+                                categoryLabel = context.getString(R.string.incident_pdf_category),
+                                timeLabel = context.getString(R.string.incident_pdf_time),
+                                locationLabel = context.getString(R.string.incident_pdf_location),
+                                impactLabel = context.getString(R.string.incident_pdf_impact),
+                                whatHappenedLabel = context.getString(R.string.incident_pdf_what_happened),
+                                followUpHeading = context.getString(R.string.incident_pdf_follow_up),
+                                evidenceHeading = context.getString(R.string.incident_pdf_evidence),
+                                notRecorded = context.getString(R.string.incident_pdf_not_recorded),
+                                noneAttached = context.getString(R.string.incident_pdf_none_attached)
+                            )
+                            val envelopeLine = if (state.envelopeType.isNotEmpty()) {
+                                "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}"
+                            } else {
+                                ""
+                            }
+                            val content = IncidentPdfContentBuilder.build(
+                                IncidentPdfRecord(
+                                    envelopeId = currentRecord.envelopeId,
+                                    categoryLabel = incidentCategoryLabel(currentRecord.category),
+                                    envelopeLine = envelopeLine,
+                                    narrative = currentRecord.narrative,
+                                    outcome = currentRecord.outcome,
+                                    evidenceFileReferences = attachedItems.map { it.fileReference } + unknownIds
+                                ),
+                                labels
+                            )
+                            val file = withContext(Dispatchers.IO) {
+                                IncidentPdfRenderer.render(
+                                    content,
+                                    File(context.cacheDir, IncidentPdfRenderer.fileNameFor(currentRecord.envelopeId))
+                                )
+                            }
+                            val uri = FileProvider.getUriForFile(
+                                context,
+                                "com.barsentinel.fileprovider",
+                                file
+                            )
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/pdf"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(
+                                Intent.createChooser(shareIntent, context.getString(R.string.incident_pdf_share_title))
+                            )
+                        } catch (e: Exception) {
+                            pdfFailed = true
+                        } finally {
+                            isPreparingPdf = false
+                        }
+                    }
+                },
+                enabled = !isPreparingPdf
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.incident_pdf_source_note),
+                color = TextMuted,
+                fontSize = 13.sp
+            )
+            if (pdfFailed) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.incident_pdf_failed),
+                    color = TextSecondary,
+                    fontSize = 14.sp
+                )
+            }
         }
     }
 }

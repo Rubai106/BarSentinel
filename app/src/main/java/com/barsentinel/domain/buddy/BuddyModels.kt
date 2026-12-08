@@ -59,7 +59,13 @@ object ProposalTransitions {
  * buddy's phone can watch it without the advocate's phone. Written by
  * the advocate's app on propose, check-in, extend, close and SOS.
  * [lastKnownLat]/[lastKnownLng] are null unless the envelope is
- * escalating or SOS has fired — never while healthy.
+ * escalating, SOS has fired, or the advocate is sharing live location
+ * for a live envelope — never while healthy and not sharing.
+ * [advocatePhone] is the advocate's own number from their profile and
+ * [trustedContactPhone] is the advocate's first trusted contact other
+ * than the buddy: the accepted buddy reads them from this mirror to
+ * call / message, so no number is ever invented. Both are null until
+ * the advocate's app has written them.
  */
 data class EnvelopeMirror(
     val envelopeId: String,
@@ -74,6 +80,10 @@ data class EnvelopeMirror(
     val sosCategory: String? = null,
     val lastKnownLat: Double? = null,
     val lastKnownLng: Double? = null,
+    /** The advocate's own phone, from their profile. Null when not set. */
+    val advocatePhone: String? = null,
+    /** The advocate's first trusted contact other than the buddy. Null when none. */
+    val trustedContactPhone: String? = null,
     val updatedAtEpochMillis: Long
 )
 

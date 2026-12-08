@@ -23,7 +23,14 @@ data class UserEntity(
     /** Kept for compatibility with the earlier phone sign-in; empty for email accounts. */
     val phone: String,
     val language: String,
-    val createdAtEpochMillis: Long
+    val createdAtEpochMillis: Long,
+    /** Self-declared practice details, typed by the advocate on the Profile screen. */
+    val chamber: String = "",
+    val practiceAreas: String = "",
+    /** Four-digit year, as typed by the advocate. Empty when not given. */
+    val enrolmentYear: String = "",
+    /** Local file path of the profile photo in internal storage, never a URL. */
+    val photoPath: String = ""
 )
 
 /** A buddy candidate. Entered explicitly in-app or from contacts with permission; never uploaded wholesale. */

@@ -21,6 +21,7 @@ import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.TimelineEventEntity
 import com.barsentinel.data.local.TimelineWriter
+import com.barsentinel.data.local.UserDao
 import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.buddy.PhoneNormalization
@@ -32,6 +33,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -93,6 +95,7 @@ class EnvelopeDetailViewModel(
     private val contactDao: ContactDao,
     private val checkInDao: CheckInDao,
     private val acceptanceDao: AcceptanceDao,
+    private val userDao: UserDao,
     private val authRepository: AuthRepository,
     private val buddyRepository: BuddyRepository,
     private val chainHeadAnchor: ChainHeadAnchor? = null
@@ -100,6 +103,9 @@ class EnvelopeDetailViewModel(
 
     private val _state = MutableStateFlow(EnvelopeDetailUiState())
     val state: StateFlow<EnvelopeDetailUiState> = _state.asStateFlow()
+
+    /** The advocate's own phone from their profile; null until it loads or is not set. */
+    private var advocatePhone: String? = null
 
     /** (id, version, buddyId) of the last envelope version buddy/acceptance were loaded for. */
     private var loadedBuddyKey: Triple<String, Int, String?>? = null
@@ -144,6 +150,14 @@ class EnvelopeDetailViewModel(
             contactDao.getAll().collect { contacts ->
                 _state.update { it.copy(contacts = contacts) }
             }
+        }
+        viewModelScope.launch {
+            // The advocate's own phone, for the buddy-call fields on the
+            // mirror. Loaded once; a profile edit afterwards is picked
+            // up the next time the mirror is written.
+            val uid = authRepository.currentUser()?.uid
+            advocatePhone = uid?.let { userDao.getById(it)?.phone }
+                ?.takeIf { it.isNotBlank() }
         }
     }
 
@@ -476,7 +490,14 @@ class EnvelopeDetailViewModel(
 
     /**
      * Builds the status mirror for one envelope. SOS and location fields
-     * stay null here — only SOS writes those.
+     * stay null here — only SOS and the location writer write those —
+     * and [pushMirror] merges with the mirror already in Firestore, so
+     * a status write never wipes them. The phone fields are filled
+     * from the profile and the trusted contacts, so the accepted buddy
+     * can call / message without any number being invented: the
+     * trusted contact is the first stored contact other than the
+     * buddy this envelope was sent to (messaging the buddy themselves
+     * would be messaging their own phone).
      */
     private fun mirrorFor(
         envelope: EnvelopeEntity,
@@ -494,12 +515,48 @@ class EnvelopeDetailViewModel(
         sosCategory = null,
         lastKnownLat = null,
         lastKnownLng = null,
+        advocatePhone = advocatePhone,
+        trustedContactPhone = _state.value.contacts
+            .filter { it.phone.isNotBlank() }
+            .firstOrNull { contact ->
+                PhoneNormalization.normalize(contact.phone) !=
+                    PhoneNormalization.normalize(_state.value.proposalBuddyPhone ?: "")
+            }?.phone,
         updatedAtEpochMillis = System.currentTimeMillis()
     )
 
-    /** Best-effort mirror write: failures are swallowed — Room is the truth, never the mirror. */
+    /**
+     * Best-effort mirror write: failures are swallowed — Room is the
+     * truth, never the mirror. Before writing, merges with the mirror
+     * already in Firestore: fields this write does not set (SOS time
+     * and category, live location, phone numbers, buddy uid) fall back
+     * to what is already stored, so a check-in or close never wipes
+     * them. A closed envelope clears the live location instead —
+     * sharing ends when the envelope does.
+     */
     private suspend fun pushMirror(mirror: EnvelopeMirror) {
-        runCatching { buddyRepository.updateMirror(mirror) }
+        runCatching {
+            val existing = runCatching {
+                buddyRepository.observeMirror(mirror.envelopeId).first()
+            }.getOrNull()
+            val isClosed = mirror.status == EnvelopeLifecycle.CLOSED_SAFE ||
+                mirror.status == EnvelopeLifecycle.CLOSED_SOS ||
+                mirror.status == EnvelopeLifecycle.EXPIRED
+            val merged = if (existing != null) {
+                mirror.copy(
+                    buddyUid = mirror.buddyUid ?: existing.buddyUid,
+                    sosAtEpochMillis = mirror.sosAtEpochMillis ?: existing.sosAtEpochMillis,
+                    sosCategory = mirror.sosCategory ?: existing.sosCategory,
+                    lastKnownLat = if (isClosed) null else (mirror.lastKnownLat ?: existing.lastKnownLat),
+                    lastKnownLng = if (isClosed) null else (mirror.lastKnownLng ?: existing.lastKnownLng),
+                    advocatePhone = mirror.advocatePhone ?: existing.advocatePhone,
+                    trustedContactPhone = mirror.trustedContactPhone ?: existing.trustedContactPhone
+                )
+            } else {
+                mirror
+            }
+            buddyRepository.updateMirror(merged)
+        }
     }
 
     /**
@@ -553,6 +610,7 @@ class EnvelopeDetailViewModelFactory(
             contactDao = container.database.contactDao(),
             checkInDao = container.database.checkInDao(),
             acceptanceDao = container.database.acceptanceDao(),
+            userDao = container.database.userDao(),
             authRepository = container.authRepository,
             buddyRepository = container.buddyRepository,
             chainHeadAnchor = container.chainHeadAnchor

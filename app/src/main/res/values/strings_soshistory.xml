@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SOS history (completion build, job-list #17) -->
+    <string name="soshistory_title">SOS history</string>
+    <string name="soshistory_intro">Every SOS from your timeline, newest first. This is a record of what happened — nothing here can be changed.</string>
+    <string name="soshistory_empty">No SOS yet. If you ever send an SOS, it will be listed here.</string>
+    <string name="soshistory_outcome_fired">SOS sent</string>
+    <string name="soshistory_outcome_cancelled">SOS cancelled</string>
+    <string name="soshistory_outcome_closed">Closed after SOS</string>
+    <string name="soshistory_category_unknown">Category not recorded</string>
+    <string name="soshistory_note">A cancelled SOS is not recorded, so cancelled alerts do not appear here.</string>
+    <string name="soshistory_more_sub">Past SOS alerts, newest first</string>
+</resources>

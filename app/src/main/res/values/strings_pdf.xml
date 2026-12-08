@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Incident PDF export: the PDF is generated from the stored record
+         on this phone, and labelled only as such. -->
+    <string name="incident_pdf_title">Incident report</string>
+    <string name="incident_pdf_source_note">Generated from the stored record on this phone. Not submitted anywhere.</string>
+    <string name="incident_pdf_share">Share PDF — from the stored record</string>
+    <string name="incident_pdf_share_title">Share incident report</string>
+    <string name="incident_pdf_preparing">Preparing PDF…</string>
+    <string name="incident_pdf_failed">Could not make the PDF. Try again.</string>
+    <string name="incident_pdf_details">Details</string>
+    <string name="incident_pdf_category">Type</string>
+    <string name="incident_pdf_time">Time</string>
+    <string name="incident_pdf_location">Broad location</string>
+    <string name="incident_pdf_impact">Impact</string>
+    <string name="incident_pdf_what_happened">What happened</string>
+    <string name="incident_pdf_follow_up">Follow-up</string>
+    <string name="incident_pdf_evidence">Attached evidence</string>
+    <string name="incident_pdf_not_recorded">Not recorded</string>
+    <string name="incident_pdf_none_attached">None attached.</string>
+</resources>

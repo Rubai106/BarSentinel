@@ -15,10 +15,17 @@
     <!-- SOS: one text to the buddy and trusted contacts, sent from this
          phone. Requested only when SOS is armed, with a plain explanation. -->
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- Offline SMS queue: SosSender checks connectivity before sending, and
+         SmsRetryWorker only runs when the phone is back online. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- SOS location: a fix is read only when SOS fires, never in the
          background and never while an envelope is healthy. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- SOS audio: the microphone records only while a confirmed SOS is
+         running, never at any other time. Requested in context on the SOS
+         screen, with a plain explanation. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Missed check-in alert: the buddy's phone posts a local
          notification. Android 13+ asks for this at runtime. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
