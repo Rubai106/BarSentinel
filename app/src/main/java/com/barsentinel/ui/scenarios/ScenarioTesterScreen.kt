@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -71,7 +72,12 @@ fun ScenarioTesterScreen(onBack: () -> Unit) {
         }
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                // weight(1f), not fillMaxSize(): a fillMaxSize child of this
+                // Column measures a full screen tall, so the bottom ~48dp of
+                // the case list (below the back button) could never be
+                // scrolled into view.
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
                 .padding(bottom = 32.dp)
@@ -96,9 +102,11 @@ fun ScenarioTesterScreen(onBack: () -> Unit) {
                         stringResource(R.string.scenario_passed, passed, outcomes.size),
                         color = if (passed == outcomes.size) Success else Danger,
                         fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.ExtraBold,
+                        // Weighted so a long count (Bangla, large font scale)
+                        // wraps instead of pushing "Run again" off-screen.
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.weight(1f))
                     TextButton(onClick = { runId++ }) {
                         Text(stringResource(R.string.scenario_run_again), color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -72,7 +73,12 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
         }
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                // weight(1f), not fillMaxSize(): a fillMaxSize child of this
+                // Column measures a full screen tall, so the bottom ~48dp of
+                // the event list (below the back button) could never be
+                // scrolled into view.
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
                 .padding(bottom = 32.dp)
@@ -97,9 +103,13 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
                         verdictTitle(state.verdict, state.events.size),
                         color = verdictColor(state.verdict),
                         fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.ExtraBold,
+                        // Weighted: in Bangla the verdict ("চেইন অক্ষত · ১২টি
+                        // ইভেন্ট") is long enough at 360dp to push the
+                        // "Re-verify" button off-screen; it must wrap
+                        // instead of clipping the action.
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.weight(1f))
                     TextButton(onClick = { viewModel.reverify() }) {
                         Text(stringResource(R.string.timeline_reverify), color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }

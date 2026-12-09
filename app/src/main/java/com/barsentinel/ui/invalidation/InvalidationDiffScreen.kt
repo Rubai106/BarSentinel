@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -220,7 +221,15 @@ fun InvalidationDiffScreen(
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                // Wide screens (600dp+): keep the header aligned with the
+                // content below instead of stretching edge to edge.
+                .widthIn(max = 560.dp)
+                .align(Alignment.CenterHorizontally)
+        ) {
             IconButton(onClick = onBack) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
             }
@@ -228,11 +237,20 @@ fun InvalidationDiffScreen(
                 text = stringResource(R.string.invalidation_title),
                 color = TextPrimary,
                 fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.ExtraBold,
+                // The title takes the flexible share so it wraps inside
+                // its own space at large font scales instead of pushing
+                // the version label off the right edge.
+                modifier = Modifier.weight(1f)
             )
-            Spacer(modifier = Modifier.weight(1f))
             state.version?.let { version ->
-                Text(stringResource(R.string.invalidation_version, version), color = TextMuted, fontSize = 13.sp)
+                Text(
+                    stringResource(R.string.invalidation_version, version),
+                    color = TextMuted,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    modifier = Modifier.padding(end = 16.dp)
+                )
             }
         }
 
@@ -265,6 +283,11 @@ fun InvalidationDiffScreen(
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .fillMaxWidth()
+                        // Wide screens (600dp+): keep the form at a
+                        // readable width instead of stretching edge to edge.
+                        .widthIn(max = 560.dp)
+                        .align(Alignment.CenterHorizontally)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 22.dp)
                 ) {
@@ -487,7 +510,13 @@ fun InvalidationDiffScreen(
                     Spacer(modifier = Modifier.height(24.dp))
                 }
 
-                Column(modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 560.dp)
+                        .align(Alignment.CenterHorizontally)
+                        .padding(horizontal = 22.dp, vertical = 16.dp)
+                ) {
                     GoldButton(
                         text = stringResource(R.string.invalidation_revise),
                         enabled = diff?.changedFields?.isNotEmpty() == true,

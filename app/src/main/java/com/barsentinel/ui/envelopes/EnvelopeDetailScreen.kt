@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -58,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -160,6 +163,10 @@ fun EnvelopeDetailScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp)
                     .padding(bottom = 24.dp)
+                    // Wide screens (600dp+): keep the detail at a readable
+                    // width instead of stretching the cards edge to edge.
+                    .widthIn(max = 560.dp)
+                    .align(Alignment.CenterHorizontally)
             ) {
                 if (state.isLoading) {
                     Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
@@ -383,8 +390,15 @@ private fun DetailContent(
                 .clickable(onClick = onOpenTimeline)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.envelope_detail_timeline), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    stringResource(R.string.envelope_detail_timeline),
+                    color = TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    // Wraps inside its share so the link on the right is
+                    // never squeezed at large font scales.
+                    modifier = Modifier.weight(1f)
+                )
                 Text(stringResource(R.string.envelope_detail_view_timeline), color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -395,9 +409,12 @@ private fun DetailContent(
                             eventTypeLabel(event.type),
                             color = TextPrimary,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            // The label wraps inside its share so a long
+                            // Bangla event name can never squeeze the time
+                            // off the right edge.
+                            modifier = Modifier.weight(1f)
                         )
-                        Spacer(modifier = Modifier.weight(1f))
                         Text(
                             formatLocalTime(event.timestampEpochMillis),
                             color = TextMuted,
@@ -569,12 +586,32 @@ private fun DetailContent(
     }
 
     Spacer(modifier = Modifier.height(16.dp))
+    // Both actions share the row equally: with no weights the first
+    // button took its full intrinsic width and the second was squeezed
+    // off the edge at larger font scales (and in Bangla). Each button
+    // now wraps its own label inside its half and stays fully visible.
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        TextButton(onClick = onReportChange) {
-            Text(stringResource(R.string.envelope_detail_report_change), color = TextMuted, fontSize = 13.sp)
+        TextButton(
+            onClick = onReportChange,
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                stringResource(R.string.envelope_detail_report_change),
+                color = TextMuted,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
+            )
         }
-        TextButton(onClick = onReportIncident) {
-            Text(stringResource(R.string.envelope_detail_report_incident), color = TextMuted, fontSize = 13.sp)
+        TextButton(
+            onClick = onReportIncident,
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                stringResource(R.string.envelope_detail_report_incident),
+                color = TextMuted,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
+            )
         }
     }
 
@@ -615,9 +652,23 @@ private fun DetailContent(
 @Composable
 private fun DetailRow(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth()) {
-        Text(label, color = TextMuted, fontSize = 14.sp)
-        Spacer(modifier = Modifier.weight(1f))
-        Text(value, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        // The label takes the flexible share and the value keeps its
+        // own width, right-aligned: a long Bangla label and a long date
+        // can no longer crowd each other into a wrap or a clip.
+        Text(
+            label,
+            color = TextMuted,
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            value,
+            color = TextPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.End
+        )
     }
 }
 

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -75,6 +76,10 @@ fun EnvelopesScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
                 .padding(top = 14.dp, bottom = 24.dp)
+                // Wide screens (600dp+): keep the list at a readable
+                // width instead of stretching the cards edge to edge.
+                .widthIn(max = 560.dp)
+                .align(Alignment.TopCenter)
         ) {
             Text(
                 stringResource(R.string.envelopes_title),

@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barsentinel.ui.navigation.Routes
@@ -50,9 +52,22 @@ fun BarSentinelBottomBar(
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // The Scaffold places the bottom bar flush with the screen bottom and
+    // expects the bar itself to handle the navigation-bar inset (M3 docs:
+    // "the scaffold expects topBar/bottomBar to handle insets instead").
+    // Without navigationBarsPadding the pill sits inside the gesture zone,
+    // its bottom edge touching the gesture handle. Scaffold content padding
+    // grows with the bar, so content stays clear of it.
+    // At 200% font scale the labels ("Envelopes" at 21sp) are wider than
+    // their item and overlap the neighbours — NavigationBarItem measures
+    // labels with loose constraints and does not ellipsize — so large text
+    // gets icons only. The icon keeps the label as its content description,
+    // so screen readers still announce the destination.
+    val showLabels = LocalDensity.current.fontScale <= 1.3f
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
             .padding(horizontal = 22.dp, vertical = 12.dp),
         shape = RoundedCornerShape(50),
         color = GlassSurfaceStrong,
@@ -69,7 +84,11 @@ fun BarSentinelBottomBar(
                     selected = selected,
                     onClick = { onNavigate(item.route) },
                     icon = { Icon(item.icon, contentDescription = stringResource(item.labelRes)) },
-                    label = { Text(stringResource(item.labelRes), fontSize = 10.5.sp) },
+                    label = if (showLabels) {
+                        { Text(stringResource(item.labelRes), fontSize = 10.5.sp) }
+                    } else {
+                        null
+                    },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = Gold,
                         selectedTextColor = Gold,

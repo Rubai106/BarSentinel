@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -63,13 +66,21 @@ import com.barsentinel.ui.theme.TextSecondary
 fun AuthScreen(viewModel: AuthViewModel) {
     val state by viewModel.state.collectAsState()
 
+    // Auth runs outside the Scaffold, so it owns its own insets: without
+    // these, edge-to-edge draws the form under the status bar and the
+    // keyboard covers the lower fields and the button with no way for the
+    // form to scroll above it. The top/bottom padding shrinks to match
+    // (the bars now supply the rest), so the spacing looks the same.
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp)
-            .padding(top = 48.dp, bottom = 32.dp)
+            .padding(top = 24.dp, bottom = 24.dp)
     ) {
         Text(
             "BarSentinel",
@@ -178,7 +189,8 @@ fun AuthScreen(viewModel: AuthViewModel) {
             Surface(
                 shape = BarSentinelShapes.medium,
                 color = DangerGlass,
-                border = BorderStroke(1.dp, DangerBorder)
+                border = BorderStroke(1.dp, DangerBorder),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     error.resolve(),
@@ -194,7 +206,8 @@ fun AuthScreen(viewModel: AuthViewModel) {
             Surface(
                 shape = BarSentinelShapes.medium,
                 color = GoldGlass,
-                border = BorderStroke(1.dp, GoldBorder)
+                border = BorderStroke(1.dp, GoldBorder),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     notice.resolve(),

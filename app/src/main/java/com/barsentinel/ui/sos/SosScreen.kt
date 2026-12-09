@@ -25,7 +25,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -51,7 +54,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -870,6 +875,7 @@ class SosViewModelFactory(
  * the dialler and does not call by itself, and no emergency-service
  * response is promised.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SosScreen(
     onBack: () -> Unit,
@@ -1041,13 +1047,18 @@ fun SosScreen(
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            IconButton(onClick = onBack) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
             }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .widthIn(max = 560.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp)
                     .padding(bottom = 24.dp)
@@ -1176,7 +1187,9 @@ fun SosScreen(
                     // Microphone for SOS audio: only asked for once texting
                     // is sorted, so the request stays in context. Without
                     // it SOS still texts — audio just does not record.
-                    if (smsGranted == true && stateValue.audioPermissionGranted == false) {
+                    if (smsGranted == true && stateValue.audioPermissionGranted == false &&
+                        (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
+                    ) {
                         GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 stringResource(R.string.sos_audio_permission_title),
@@ -1202,7 +1215,9 @@ fun SosScreen(
                     // Camera for SOS video: only asked for once texting
                     // is sorted, so the request stays in context. Without
                     // it SOS still texts — video just does not record.
-                    if (smsGranted == true && stateValue.cameraPermissionGranted == false) {
+                    if (smsGranted == true && stateValue.cameraPermissionGranted == false &&
+                        (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
+                    ) {
                         GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 stringResource(R.string.sos_video_permission_title),
@@ -1343,7 +1358,8 @@ fun SosScreen(
                                     stringResource(R.string.sos_audio_recording),
                                     color = TextPrimary,
                                     fontSize = 16.sp,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                             Spacer(modifier = Modifier.height(14.dp))
@@ -1409,7 +1425,8 @@ fun SosScreen(
                                     stringResource(R.string.sos_video_recording),
                                     color = TextPrimary,
                                     fontSize = 16.sp,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                             Spacer(modifier = Modifier.height(14.dp))
@@ -1480,8 +1497,9 @@ fun SosScreen(
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             for ((category, categoryRes) in SOS_CATEGORIES) {
                                 val selectedCategory = stateValue.category == category
@@ -1508,9 +1526,19 @@ fun SosScreen(
                             stringResource(R.string.sos_hold_to_arm)
                         }
                         val sosButtonEnabled = if (isTapMode) tapEnabled else holdEnabled
+                        // Responsive hold button: 220dp at normal scale, but
+                        // it must never be cut off on a narrow phone or
+                        // clipped by its own label at a large font scale, so
+                        // it grows with the font scale (capped) and shrinks
+                        // to fit the available width.
+                        val sosButtonSize = minOf(
+                            220.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.4f),
+                            ((LocalConfiguration.current.screenWidthDp.dp - 44.dp) * 0.8f)
+                                .coerceAtLeast(160.dp)
+                        ).coerceAtLeast(160.dp)
                         Box(
                             modifier = Modifier
-                                .size(220.dp)
+                                .size(sosButtonSize)
                                 .align(Alignment.CenterHorizontally)
                                 .clip(CircleShape)
                                 .background(

@@ -106,9 +106,11 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                 text = if (state.step == CompileStep.REVIEW) stringResource(R.string.compile_your_precautions) else stringResource(R.string.compile_new_envelope),
                 color = TextPrimary,
                 fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.ExtraBold,
+                // Weighted so a long title (Bangla, large font scale) wraps
+                // instead of pushing "Clear answers" off the screen.
+                modifier = Modifier.weight(1f)
             )
-            Spacer(modifier = Modifier.weight(1f))
             if (state.step != CompileStep.REVIEW) {
                 TextButton(onClick = { viewModel.clearAnswers() }) {
                     Text(stringResource(R.string.compile_clear_answers), color = TextMuted, fontSize = 13.sp)
@@ -159,14 +161,20 @@ fun CompileFlowScreen(onExit: () -> Unit) {
         }
 
         if (state.step == CompileStep.REVIEW) {
-            PrecautionsReviewScreen(
-                state = state,
-                onDismiss = viewModel::dismissPrecaution,
-                onRestore = viewModel::restorePrecaution,
-                onSave = viewModel::savePlan,
-                onEditAnswers = { viewModel.goTo(CompileStep.TRAVEL) },
-                onExit = onExit
-            )
+            // The review screen scrolls, so it must take exactly the
+            // remaining height: as a bare fillMaxSize() child of this Column
+            // it measured a full screen tall and its bottom ~56dp of content
+            // (the Save button) could never be scrolled into view.
+            Box(modifier = Modifier.weight(1f)) {
+                PrecautionsReviewScreen(
+                    state = state,
+                    onDismiss = viewModel::dismissPrecaution,
+                    onRestore = viewModel::restorePrecaution,
+                    onSave = viewModel::savePlan,
+                    onEditAnswers = { viewModel.goTo(CompileStep.TRAVEL) },
+                    onExit = onExit
+                )
+            }
         } else {
             Column(
                 modifier = Modifier
@@ -401,7 +409,10 @@ private fun TimeStep(
     Spacer(modifier = Modifier.height(8.dp))
     val durations = listOf(30, 60, 90, 120, 180, 240)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        durations.chunked(3).forEach { row ->
+        // Two across, not three: the 90-minute label ("1 hour 30 minutes" /
+        // "১ ঘণ্টা ৩০ মিনিট") wraps to two lines in a three-across chip at
+        // 360dp, leaving one chip taller than its row-mates.
+        durations.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { minutes ->
                     val label = if (minutes >= 60) {

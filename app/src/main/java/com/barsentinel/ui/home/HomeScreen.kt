@@ -6,7 +6,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -84,6 +88,7 @@ fun HomeScreen(
     val state by viewModel.state.collectAsState()
     val vaultCount by viewModel.vaultCount.collectAsState()
     val envelopeCount by viewModel.envelopeCount.collectAsState()
+    val fontScale = LocalDensity.current.fontScale
 
     Box(
         modifier = Modifier
@@ -132,34 +137,48 @@ fun HomeScreen(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                InfoCard(
-                    icon = Icons.Filled.Lock,
-                    title = stringResource(R.string.home_vault_title),
-                    subtitle = stringResource(R.string.home_vault_items, vaultCount),
-                    onClick = onOpenVault,
-                    modifier = Modifier.weight(1f)
-                )
-                InfoCard(
-                    icon = Icons.Filled.History,
-                    title = stringResource(R.string.home_envelopes_title),
-                    subtitle = stringResource(R.string.home_envelopes_saved, envelopeCount),
-                    onClick = onOpenEnvelopes,
-                    modifier = Modifier.weight(1f)
-                )
+            // Side by side only when the text column fits: below ~500dp the
+            // titles clip — "Envelopes" is wider than its ~55dp column at
+            // 400dp — so the cards stack. Large text stacks at any width.
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                if (maxWidth < 500.dp || fontScale > 1.3f) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        InfoCard(
+                            icon = Icons.Filled.Lock,
+                            title = stringResource(R.string.home_vault_title),
+                            subtitle = stringResource(R.string.home_vault_items, vaultCount),
+                            onClick = onOpenVault,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        InfoCard(
+                            icon = Icons.Filled.History,
+                            title = stringResource(R.string.home_envelopes_title),
+                            subtitle = stringResource(R.string.home_envelopes_saved, envelopeCount),
+                            onClick = onOpenEnvelopes,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        InfoCard(
+                            icon = Icons.Filled.Lock,
+                            title = stringResource(R.string.home_vault_title),
+                            subtitle = stringResource(R.string.home_vault_items, vaultCount),
+                            onClick = onOpenVault,
+                            modifier = Modifier.weight(1f)
+                        )
+                        InfoCard(
+                            icon = Icons.Filled.History,
+                            title = stringResource(R.string.home_envelopes_title),
+                            subtitle = stringResource(R.string.home_envelopes_saved, envelopeCount),
+                            onClick = onOpenEnvelopes,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                TextButton(onClick = onOpenPrivacy) {
-                    Text(stringResource(R.string.home_privacy), color = TextMuted, fontSize = 14.sp)
-                }
-                TextButton(onClick = onSignOut) {
-                    Text(stringResource(R.string.home_sign_out), color = TextMuted, fontSize = 14.sp)
-                }
-            }
+            HomeFooter(onOpenPrivacy = onOpenPrivacy, onSignOut = onSignOut)
         }
     }
 }
@@ -275,6 +294,24 @@ private fun ProposedContent(
     GoldButton(text = stringResource(R.string.home_open_envelope), onClick = onOpenEnvelope)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HomeFooter(onOpenPrivacy: () -> Unit, onSignOut: () -> Unit) {
+    // FlowRow, not Row: at 200% font scale the two buttons are wider than
+    // the screen and a Row clips them; here they wrap onto two centred lines.
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center
+    ) {
+        TextButton(onClick = onOpenPrivacy) {
+            Text(stringResource(R.string.home_privacy), color = TextMuted, fontSize = 14.sp)
+        }
+        TextButton(onClick = onSignOut) {
+            Text(stringResource(R.string.home_sign_out), color = TextMuted, fontSize = 14.sp)
+        }
+    }
+}
+
 @Composable
 private fun LiveContent(
     envelope: EnvelopeEntity,
@@ -285,41 +322,40 @@ private fun LiveContent(
     buddyLabel: String?,
     onOpenEnvelope: () -> Unit
 ) {
+    val fontScale = LocalDensity.current.fontScale
     Spacer(modifier = Modifier.height(16.dp))
-    GlassCard(modifier = Modifier.fillMaxWidth()) {
-        CountdownRing(
-            minutesLeft = minutesLeft,
-            fractionLeft = fractionLeft
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                stringResource(R.string.home_envelope_live),
-                color = TextPrimary,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.ExtraBold
+    if (fontScale > 1.3f) {
+        // At 200% font scale the title alone ("Envelope" at 48sp) is wider
+        // than the text column beside the ring, so it clips. Stack the ring
+        // above the text and give the text the full card width.
+        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+            CountdownRing(
+                minutesLeft = minutesLeft,
+                fractionLeft = fractionLeft,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
-                color = TextSecondary,
-                fontSize = 12.5.sp
+            Spacer(modifier = Modifier.height(12.dp))
+            LiveCardText(
+                envelope = envelope,
+                checkInCurrent = checkInCurrent,
+                checkInTotal = checkInTotal,
+                buddyLabel = buddyLabel,
+                modifier = Modifier.fillMaxWidth()
             )
-            Text(
-                stringResource(R.string.home_checkin_progress, checkInCurrent, checkInTotal, envelope.intervalMinutes),
-                color = TextSecondary,
-                fontSize = 12.5.sp
+        }
+    } else {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            CountdownRing(
+                minutesLeft = minutesLeft,
+                fractionLeft = fractionLeft
             )
-            Spacer(modifier = Modifier.height(10.dp))
-            CheckInDots(
-                total = checkInTotal,
-                current = checkInCurrent
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.home_buddy, buddyLabel ?: stringResource(R.string.home_no_buddy)),
-                color = TextMuted,
-                fontSize = 12.5.sp
+            Spacer(modifier = Modifier.width(16.dp))
+            LiveCardText(
+                envelope = envelope,
+                checkInCurrent = checkInCurrent,
+                checkInTotal = checkInTotal,
+                buddyLabel = buddyLabel,
+                modifier = Modifier.weight(1f)
             )
         }
     }
@@ -328,8 +364,54 @@ private fun LiveContent(
 }
 
 @Composable
+private fun LiveCardText(
+    envelope: EnvelopeEntity,
+    checkInCurrent: Int,
+    checkInTotal: Int,
+    buddyLabel: String?,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Text(
+            stringResource(R.string.home_envelope_live),
+            color = TextPrimary,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
+            color = TextSecondary,
+            fontSize = 12.5.sp
+        )
+        Text(
+            stringResource(R.string.home_checkin_progress, checkInCurrent, checkInTotal, envelope.intervalMinutes),
+            color = TextSecondary,
+            fontSize = 12.5.sp
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        CheckInDots(
+            total = checkInTotal,
+            current = checkInCurrent
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.home_buddy, buddyLabel ?: stringResource(R.string.home_no_buddy)),
+            color = TextMuted,
+            fontSize = 12.5.sp
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun CheckInDots(total: Int, current: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+    // FlowRow, not Row: the dot count is duration / interval and unbounded
+    // (16 dots need 521dp); a Row spills past the card on every width.
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
         repeat(total) { index ->
             val color = when {
                 index < current - 1 -> Success
