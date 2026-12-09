@@ -210,7 +210,7 @@ fun IncidentsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900))),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
@@ -372,7 +372,7 @@ fun IncidentDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900))),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {

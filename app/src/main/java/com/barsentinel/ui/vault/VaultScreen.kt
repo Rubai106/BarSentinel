@@ -296,7 +296,7 @@ fun VaultScreen(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
