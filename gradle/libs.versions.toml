@@ -2,7 +2,7 @@
 agp = "8.5.2"
 kotlin = "2.0.20"
 ksp = "2.0.20-1.0.24"
-compose-bom = "2024.09.00"
+compose-bom = "2024.12.01"
 navigation = "2.7.7"
 lifecycle = "2.8.5"
 room = "2.6.1"
@@ -16,11 +16,16 @@ firebase-firestore = "25.1.1"
 play-services-location = "21.3.0"
 biometric = "1.1.0"
 work-runtime-ktx = "2.9.0"
-# CameraX for SOS video (finish-everything build, job-list #13):
-# camera-video + camera-camera2 + camera-lifecycle, all 1.3.4 —
-# verified present on dl.google.com (200 on each POM). Same version
-# for all three. Do NOT raise one without the others.
-camera = "1.3.4"
+# CameraX for SOS video + QR scanning: camera-video, camera-camera2,
+# camera-lifecycle, camera-view, camera-core — all the same version.
+# 1.4.2 (raised from 1.3.4 on 12 Dec 2026): ships 16 KB page-size
+# aligned native libs (libimage_processing_util_jni.so), fixing the
+# Android 16 emulator compatibility dialog. Compose BOM 2024.12.01
+# (UI 1.7.6) does the same for libandroidx.graphics.path.so.
+# Verified on dl.google.com (200 on each POM). Do NOT raise one
+# camera artifact without the others; do NOT go to CameraX 1.5.x
+# without checking compileSdk (35 here).
+camera = "1.4.2"
 # Full Guava, direct dependency (not the listenablefuture-only
 # artifact): ProcessCameraProvider.getInstance() returns a
 # ListenableFuture and SosVideoRecorder calls addListener/get on it,
@@ -65,9 +70,8 @@ androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx"
 androidx-camera-video = { group = "androidx.camera", name = "camera-video", version.ref = "camera" }
 androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camera" }
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camera" }
-# CameraX view/core at the same 1.3.4 as video/camera2/lifecycle:
-# PreviewView + ImageAnalysis for QR scanning. Verified on
-# dl.google.com (pom 200 each). Do NOT raise one without the others.
+# CameraX view/core at the same version as video/camera2/lifecycle:
+# PreviewView + ImageAnalysis for QR scanning.
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camera" }
 androidx-camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "camera" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
