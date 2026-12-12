@@ -20,13 +20,12 @@ import androidx.core.content.ContextCompat
 import com.barsentinel.data.buddy.LocationMirrorWriter
 import com.barsentinel.data.buddy.LocationSharingScheduler
 import com.barsentinel.data.local.LocationSharingStore
-import com.barsentinel.ui.theme.GlassSurface
-import com.barsentinel.ui.theme.GoldGlass
+import com.barsentinel.ui.theme.BentoSurfaceMuted
+import com.barsentinel.ui.theme.BentoTealSoft
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,9 +43,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,7 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -71,14 +70,21 @@ import com.barsentinel.data.local.TimelineEventEntity
 import com.barsentinel.domain.buddy.PhoneNormalization
 import com.barsentinel.domain.buddy.ProposalStatus
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
-import com.barsentinel.ui.components.GlassColumnCard
-import com.barsentinel.ui.components.GoldButton
-import com.barsentinel.ui.theme.Danger
-import com.barsentinel.ui.theme.Gold
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
-import com.barsentinel.ui.theme.Success
+import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoBorder
+import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoBrickSoft
+import com.barsentinel.ui.theme.BentoMustard
+import com.barsentinel.ui.theme.BentoMustardInk
+import com.barsentinel.ui.theme.BentoMustardSoft
+import com.barsentinel.ui.theme.BentoSlate
+import com.barsentinel.ui.theme.BentoSos
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoTealDeep
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
@@ -88,7 +94,9 @@ import java.time.format.DateTimeFormatter
 
 /**
  * Envelope detail (Feature 1). Real data only, from Room: latest version,
- * buddy, check-ins, recent timeline. Buttons follow the envelope status.
+ * buddy, check-ins, recent timeline. A status-led focal tile heads the
+ * screen; schedule, buddy, check-ins, timeline, location and actions sit
+ * in grouped white tiles below. Buttons follow the envelope status.
  */
 @Composable
 fun EnvelopeDetailScreen(
@@ -151,7 +159,7 @@ fun EnvelopeDetailScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .background(BentoBackground)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             IconButton(onClick = onBack) {
@@ -171,7 +179,7 @@ fun EnvelopeDetailScreen(
                 if (state.isLoading) {
                     Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
                 } else if (envelope == null) {
-                    GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             stringResource(R.string.envelope_detail_not_found),
                             color = TextPrimary,
@@ -185,7 +193,7 @@ fun EnvelopeDetailScreen(
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(14.dp))
-                        GoldButton(text = stringResource(R.string.common_back), onClick = onBack)
+                        BentoButton(text = stringResource(R.string.common_back), onClick = onBack)
                     }
                 } else {
                     DetailContent(
@@ -322,27 +330,106 @@ private fun DetailContent(
         }?.name
     }
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        StatusPill(status = envelope.status)
-        Spacer(modifier = Modifier.weight(1f))
-        Text(stringResource(R.string.common_version, envelope.version), color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    // Status-led focal tile: teal live, white proposed, slate closed,
+    // brick escalating. Saturated red stays reserved for the SOS action.
+    val statusLabel = when (envelope.status) {
+        "LIVE", "ACTIVE" -> stringResource(R.string.status_live)
+        "PROPOSED" -> stringResource(R.string.status_proposed)
+        "ESCALATING" -> stringResource(R.string.status_escalating)
+        "EXPIRED" -> stringResource(R.string.status_expired)
+        "CLOSED_SAFE" -> stringResource(R.string.status_closed_safe)
+        "CLOSED_SOS" -> stringResource(R.string.status_closed_sos)
+        else -> stringResource(R.string.status_draft)
+    }
+    val focalColor: Color
+    val focalTitleColor: Color
+    val focalSecondaryColor: Color
+    val pillContainerColor: Color
+    val pillContentColor: Color
+    when (envelope.status) {
+        EnvelopeLifecycle.LIVE, EnvelopeLifecycle.ACTIVE -> {
+            focalColor = BentoTeal
+            focalTitleColor = Color.White
+            focalSecondaryColor = Color.White.copy(alpha = 0.85f)
+            pillContainerColor = BentoMustard
+            pillContentColor = BentoMustardInk
+        }
+        EnvelopeLifecycle.ESCALATING -> {
+            focalColor = BentoBrick
+            focalTitleColor = Color.White
+            focalSecondaryColor = Color.White.copy(alpha = 0.85f)
+            pillContainerColor = BentoSurface
+            pillContentColor = BentoBrick
+        }
+        EnvelopeLifecycle.PROPOSED -> {
+            focalColor = BentoSurface
+            focalTitleColor = TextPrimary
+            focalSecondaryColor = TextSecondary
+            pillContainerColor = BentoMustardSoft
+            pillContentColor = BentoMustardInk
+        }
+        EnvelopeLifecycle.CLOSED_SAFE,
+        EnvelopeLifecycle.CLOSED_SOS,
+        EnvelopeLifecycle.EXPIRED -> {
+            focalColor = BentoSlate
+            focalTitleColor = Color.White
+            focalSecondaryColor = Color.White.copy(alpha = 0.85f)
+            pillContainerColor = BentoSurface
+            pillContentColor = BentoSlate
+        }
+        else -> {
+            focalColor = BentoSurface
+            focalTitleColor = TextPrimary
+            focalSecondaryColor = TextSecondary
+            pillContainerColor = BentoSurfaceMuted
+            pillContentColor = TextMuted
+        }
+    }
+    BentoColumnCard(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = focalColor,
+        contentColor = focalTitleColor
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BentoPill(
+                text = statusLabel,
+                containerColor = pillContainerColor,
+                contentColor = pillContentColor
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                stringResource(R.string.common_version, envelope.version),
+                color = focalSecondaryColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
+            color = focalTitleColor,
+            fontSize = 24.sp,
+            lineHeight = 30.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            venueLabel(envelope.venueCategory),
+            color = focalSecondaryColor,
+            fontSize = 14.sp
+        )
     }
     Spacer(modifier = Modifier.height(10.dp))
-    Text(
-        "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
-        color = TextPrimary,
-        fontSize = 24.sp,
-        fontWeight = FontWeight.ExtraBold
-    )
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(venueLabel(envelope.venueCategory), color = TextSecondary, fontSize = 14.sp)
-    Spacer(modifier = Modifier.height(16.dp))
 
     if (envelope.status == EnvelopeLifecycle.LIVE && !hasAcceptance) {
-        GlassColumnCard {
+        BentoColumnCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = BentoBrickSoft,
+            contentColor = BentoBrick
+        ) {
             Text(
                 stringResource(R.string.envelope_detail_go_live_body),
-                color = Gold,
+                color = BentoBrick,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -350,16 +437,18 @@ private fun DetailContent(
         Spacer(modifier = Modifier.height(10.dp))
     }
 
-    GlassColumnCard {
-        DetailRow(stringResource(R.string.envelope_detail_starts), formatLocalTime(envelope.startEpochMillis))
-        DetailRow(stringResource(R.string.envelope_detail_expected_end), formatLocalTime(envelope.expectedEndEpochMillis))
-        DetailRow(stringResource(R.string.envelope_detail_checkin_every), stringResource(R.string.common_minutes, envelope.intervalMinutes))
-        DetailRow(stringResource(R.string.envelope_detail_grace), stringResource(R.string.common_minutes, envelope.graceMinutes))
-        DetailRow(stringResource(R.string.envelope_detail_tier), tierLabel(envelope.tier))
+    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DetailRow(stringResource(R.string.envelope_detail_starts), formatLocalTime(envelope.startEpochMillis))
+            DetailRow(stringResource(R.string.envelope_detail_expected_end), formatLocalTime(envelope.expectedEndEpochMillis))
+            DetailRow(stringResource(R.string.envelope_detail_checkin_every), stringResource(R.string.common_minutes, envelope.intervalMinutes))
+            DetailRow(stringResource(R.string.envelope_detail_grace), stringResource(R.string.common_minutes, envelope.graceMinutes))
+            DetailRow(stringResource(R.string.envelope_detail_tier), tierLabel(envelope.tier))
+        }
     }
     Spacer(modifier = Modifier.height(10.dp))
 
-    GlassColumnCard {
+    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.envelope_detail_buddy), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(2.dp))
         if (buddyName != null) {
@@ -373,21 +462,22 @@ private fun DetailContent(
     }
     Spacer(modifier = Modifier.height(10.dp))
 
-    GlassColumnCard {
-        DetailRow(stringResource(R.string.envelope_detail_checkins_done), "$checkInCount")
-        if (envelope.status == EnvelopeLifecycle.LIVE) {
-            val next = (lastCheckInEpochMillis ?: envelope.startEpochMillis) +
-                envelope.intervalMinutes * 60_000L
-            DetailRow(stringResource(R.string.envelope_detail_next_checkin), formatLocalTime(next))
+    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DetailRow(stringResource(R.string.envelope_detail_checkins_done), "$checkInCount")
+            if (envelope.status == EnvelopeLifecycle.LIVE) {
+                val next = (lastCheckInEpochMillis ?: envelope.startEpochMillis) +
+                    envelope.intervalMinutes * 60_000L
+                DetailRow(stringResource(R.string.envelope_detail_next_checkin), formatLocalTime(next))
+            }
         }
     }
     Spacer(modifier = Modifier.height(10.dp))
 
     if (recentEvents.isNotEmpty()) {
-        GlassColumnCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenTimeline)
+        BentoColumnCard(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onOpenTimeline
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -399,7 +489,7 @@ private fun DetailContent(
                     // never squeezed at large font scales.
                     modifier = Modifier.weight(1f)
                 )
-                Text(stringResource(R.string.envelope_detail_view_timeline), color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.envelope_detail_view_timeline), color = BentoTeal, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(modifier = Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -429,22 +519,35 @@ private fun DetailContent(
 
     val detailError = error
     if (detailError != null) {
-        Text(detailError.resolve(), color = Danger, fontSize = 13.sp)
-        Spacer(modifier = Modifier.height(8.dp))
+        BentoColumnCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = BentoBrickSoft,
+            contentColor = BentoBrick
+        ) {
+            Text(
+                detailError.resolve(),
+                color = BentoBrick,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
     }
 
     when (envelope.status) {
         EnvelopeLifecycle.DRAFT -> {
-            GoldButton(text = stringResource(R.string.envelope_detail_propose), onClick = onPropose, enabled = !isBusy)
+            BentoButton(text = stringResource(R.string.envelope_detail_propose), onClick = onPropose, enabled = !isBusy)
         }
         EnvelopeLifecycle.PROPOSED -> {
-            GoldButton(text = stringResource(R.string.envelope_detail_mark_live), onClick = onMarkLive, enabled = !isBusy)
-            Spacer(modifier = Modifier.height(10.dp))
-            GhostButton(text = stringResource(R.string.envelope_detail_close), onClick = onClose, enabled = !isBusy)
+            BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                BentoButton(text = stringResource(R.string.envelope_detail_mark_live), onClick = onMarkLive, enabled = !isBusy)
+                Spacer(modifier = Modifier.height(10.dp))
+                GhostButton(text = stringResource(R.string.envelope_detail_close), onClick = onClose, enabled = !isBusy)
+            }
             Spacer(modifier = Modifier.height(10.dp))
             when (proposalStatus) {
                 ProposalStatus.PENDING -> {
-                    GlassColumnCard {
+                    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             stringResource(
                                 R.string.envelope_detail_waiting,
@@ -469,7 +572,7 @@ private fun DetailContent(
                     }
                 }
                 ProposalStatus.DECLINED -> {
-                    GlassColumnCard {
+                    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             stringResource(R.string.envelope_detail_declined),
                             color = TextPrimary,
@@ -491,47 +594,62 @@ private fun DetailContent(
                     }
                 }
                 ProposalStatus.ACCEPTED -> {
-                    GlassColumnCard {
+                    BentoColumnCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = BentoTealSoft,
+                        contentColor = BentoTealDeep
+                    ) {
                         Text(
                             stringResource(
-                            R.string.envelope_detail_accepted,
-                            proposalBuddyName ?: stringResource(R.string.envelope_detail_your_buddy)
-                        ),
-                            color = Success,
+                                R.string.envelope_detail_accepted,
+                                proposalBuddyName ?: stringResource(R.string.envelope_detail_your_buddy)
+                            ),
+                            color = BentoTealDeep,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
                 else -> {
-                    GoldButton(
+                    BentoButton(
                         text = stringResource(R.string.envelope_detail_send_to_buddy),
                         onClick = { showBuddyPicker = true },
-                        enabled = !isBusy && !sendingBuddy
+                        enabled = !isBusy && !sendingBuddy,
+                        containerColor = BentoSlate,
+                        contentColor = Color.White
                     )
                 }
             }
         }
         EnvelopeLifecycle.LIVE -> {
-            GoldButton(text = stringResource(R.string.envelope_detail_check_in), onClick = onCheckIn, enabled = !isBusy)
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(modifier = Modifier.weight(1f)) {
-                    GhostButton(text = stringResource(R.string.envelope_detail_extend), onClick = onExtend, enabled = !isBusy)
+            BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                BentoButton(text = stringResource(R.string.envelope_detail_check_in), onClick = onCheckIn, enabled = !isBusy)
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        GhostButton(text = stringResource(R.string.envelope_detail_extend), onClick = onExtend, enabled = !isBusy)
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        GhostButton(text = stringResource(R.string.envelope_detail_close), onClick = onClose, enabled = !isBusy)
+                    }
                 }
-                Box(modifier = Modifier.weight(1f)) {
-                    GhostButton(text = stringResource(R.string.envelope_detail_close), onClick = onClose, enabled = !isBusy)
-                }
+                Spacer(modifier = Modifier.height(10.dp))
+                // The one saturated-red action on the screen.
+                BentoButton(
+                    text = stringResource(R.string.envelope_detail_sos),
+                    onClick = onOpenSos,
+                    enabled = !isBusy,
+                    containerColor = BentoSos,
+                    contentColor = Color.White
+                )
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            GhostButton(text = stringResource(R.string.envelope_detail_sos), onClick = onOpenSos, enabled = !isBusy)
             Spacer(modifier = Modifier.height(10.dp))
             // Live location sharing: per-envelope switch, on only while
             // LIVE and only with an accepted buddy to share with. Off
             // by default; turning it on writes one fresh fix to the
             // mirror at once, and the worker refreshes it every
             // 15 minutes until the envelope closes or it is switched off.
-            GlassColumnCard {
+            BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.location_sharing_title),
@@ -545,10 +663,12 @@ private fun DetailContent(
                         onCheckedChange = onSharingChange,
                         enabled = !isBusy && hasAcceptance,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Gold,
-                            checkedTrackColor = GoldGlass,
-                            uncheckedThumbColor = TextMuted,
-                            uncheckedTrackColor = GlassSurface
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = BentoTeal,
+                            checkedBorderColor = BentoTeal,
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = BentoBorder,
+                            uncheckedBorderColor = BentoBorder
                         )
                     )
                 }
@@ -570,7 +690,7 @@ private fun DetailContent(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.location_sharing_on),
-                        color = Success,
+                        color = BentoTeal,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -582,7 +702,18 @@ private fun DetailContent(
     val detailConfirmation = confirmation
     if (detailConfirmation != null) {
         Spacer(modifier = Modifier.height(10.dp))
-        Text(detailConfirmation.resolve(), color = Success, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        BentoColumnCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = BentoTealSoft,
+            contentColor = BentoTealDeep
+        ) {
+            Text(
+                detailConfirmation.resolve(),
+                color = BentoTealDeep,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 
     Spacer(modifier = Modifier.height(16.dp))
@@ -672,38 +803,28 @@ private fun DetailRow(label: String, value: String) {
     }
 }
 
-@Composable
-private fun StatusPill(status: String) {
-    val (label, color) = when (status) {
-        "LIVE", "ACTIVE" -> stringResource(R.string.status_live) to Success
-        "PROPOSED" -> stringResource(R.string.status_proposed) to Gold
-        "ESCALATING" -> stringResource(R.string.status_escalating) to Danger
-        "EXPIRED" -> stringResource(R.string.status_expired) to Danger
-        "CLOSED_SAFE" -> stringResource(R.string.status_closed_safe) to TextMuted
-        "CLOSED_SOS" -> stringResource(R.string.status_closed_sos) to TextMuted
-        else -> stringResource(R.string.status_draft) to TextMuted
-    }
-    Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.16f)) {
-        Text(
-            text = label,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 1.2.sp,
-            color = color
-        )
-    }
-}
-
+/** Secondary action: a muted pill inside its white tile. */
 @Composable
 private fun GhostButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
     TextButton(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(50)
+        shape = RoundedCornerShape(50),
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = BentoSurfaceMuted,
+            contentColor = TextPrimary,
+            disabledContainerColor = BentoSurfaceMuted.copy(alpha = 0.5f),
+            disabledContentColor = TextMuted
+        )
     ) {
-        Text(text, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(
+            text,
+            color = if (enabled) TextPrimary else TextMuted,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
     }
 }
 

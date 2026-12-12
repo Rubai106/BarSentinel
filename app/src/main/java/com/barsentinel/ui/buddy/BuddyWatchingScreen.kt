@@ -25,13 +25,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -41,7 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,14 +57,20 @@ import com.barsentinel.domain.buddy.BuddyListState
 import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.buddy.MissedCheckIn
 import com.barsentinel.domain.buddy.Proposal
-import com.barsentinel.ui.components.GlassColumnCard
-import com.barsentinel.ui.components.GoldButton
-import com.barsentinel.ui.theme.Danger
-import com.barsentinel.ui.theme.Gold
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
-import com.barsentinel.ui.theme.Success
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoBrickSoft
+import com.barsentinel.ui.theme.BentoMustard
+import com.barsentinel.ui.theme.BentoMustardInk
+import com.barsentinel.ui.theme.BentoSlate
+import com.barsentinel.ui.theme.BentoSos
+import com.barsentinel.ui.theme.BentoSosDeep
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoSurfaceMuted
+import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
@@ -265,7 +269,7 @@ fun BuddyWatchingScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .background(BentoBackground)
     ) {
         IconButton(onClick = onBack) {
             Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
@@ -283,31 +287,37 @@ fun BuddyWatchingScreen(
             Text(
                 stringResource(R.string.buddy_watching_title),
                 color = TextPrimary,
-                fontSize = 24.sp,
+                fontSize = 28.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 stringResource(R.string.buddy_watching_subtitle),
-                color = TextSecondary,
+                color = TextMuted,
                 fontSize = 14.sp
             )
             Spacer(modifier = Modifier.height(16.dp))
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                BentoColumnCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = BentoMustard,
+                    contentColor = BentoMustardInk
+                ) {
                     Text(
                         stringResource(R.string.buddy_watching_notify),
-                        color = TextPrimary,
+                        color = BentoMustardInk,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    GoldButton(
+                    BentoButton(
                         text = stringResource(R.string.buddy_watching_allow_notify),
                         onClick = {
                             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
+                        },
+                        containerColor = BentoSurface,
+                        contentColor = BentoMustardInk
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -316,7 +326,10 @@ fun BuddyWatchingScreen(
             if (stateValue.isLoading) {
                 Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
             } else if (stateValue.listUnavailable) {
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                BentoColumnCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = BentoBrickSoft
+                ) {
                     Text(
                         stringResource(R.string.buddy_watching_unavailable),
                         color = TextPrimary,
@@ -331,7 +344,7 @@ fun BuddyWatchingScreen(
                     )
                 }
             } else if (stateValue.items.isEmpty()) {
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         stringResource(R.string.buddy_watching_none),
                         color = TextPrimary,
@@ -360,12 +373,12 @@ fun BuddyWatchingScreen(
 
             val mapsErrorValue = mapsError
             if (mapsErrorValue != null) {
-                Text(mapsErrorValue.resolve(), color = Danger, fontSize = 13.sp)
+                Text(mapsErrorValue.resolve(), color = BentoBrick, fontSize = 13.sp)
                 Spacer(modifier = Modifier.height(8.dp))
             }
             val watchingError = stateValue.error
             if (watchingError != null) {
-                Text(watchingError.resolve(), color = Danger, fontSize = 13.sp)
+                Text(watchingError.resolve(), color = BentoBrick, fontSize = 13.sp)
             }
         }
     }
@@ -389,118 +402,140 @@ private fun WatchingCard(
     // can only be an explicit live share — never a healthy envelope
     // that is not sharing.
     val isSharingLive = mirror?.status == "LIVE" && lastLat != null && lastLng != null && !showLocation
+    val isLive = mirror?.status == "LIVE"
 
-    GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusPill(mirror = mirror, isSos = isSos, isMissed = isMissed)
-            Text(
-                tierLabel(proposal.tier),
-                color = TextMuted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 8.dp),
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            proposal.advocateName,
-            color = TextPrimary,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            "${engagementLabel(proposal.envelopeType)} · ${proposal.areaLabel}",
-            color = TextSecondary,
-            fontSize = 14.sp
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        WatchingRow(stringResource(R.string.buddy_watching_last_checkin), mirror?.lastCheckInAtEpochMillis?.let { formatLocalTime(it) } ?: stringResource(R.string.buddy_watching_not_yet))
-        WatchingRow(stringResource(R.string.buddy_watching_next_due), mirror?.nextCheckInDueEpochMillis?.let { formatLocalTime(it) } ?: stringResource(R.string.buddy_watching_not_yet))
-        Spacer(modifier = Modifier.height(10.dp))
+    // One focal tile per state: saturated red only for SOS, brick-soft
+    // for a missed check-in, teal with a mustard LIVE pill while live,
+    // plain white while waiting or closed.
+    val focalColor = when {
+        isSos -> BentoSos
+        isMissed -> BentoBrickSoft
+        isLive -> BentoTeal
+        else -> BentoSurface
+    }
+    val onFocal = if (isSos || isLive) Color.White else TextPrimary
+    val onFocalSecondary = if (isSos || isLive) Color.White else TextSecondary
 
-        if (isSos) {
-            Text(
-                stringResource(R.string.buddy_watching_sos, proposal.advocateName),
-                color = Danger,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        } else if (isMissed) {
-            Text(
-                stringResource(R.string.buddy_watching_missed),
-                color = Gold,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        if (isSharingLive && lastLat != null && lastLng != null) {
-            Text(
-                stringResource(R.string.buddy_watching_live_sharing),
-                color = Success,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                stringResource(R.string.buddy_watching_live_location, lastLat, lastLng),
-                color = TextPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                stringResource(R.string.buddy_watching_sharing_cadence),
-                color = TextMuted,
-                fontSize = 13.sp
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            GoldButton(
-                text = stringResource(R.string.buddy_watching_open_maps),
-                onClick = { onOpenInMaps(lastLat, lastLng) }
-            )
-        } else if (!showLocation) {
-            Text(
-                stringResource(R.string.buddy_watching_no_map),
-                color = TextMuted,
-                fontSize = 13.sp
-            )
-        } else {
-            if (lastLat != null && lastLng != null) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        BentoColumnCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = focalColor,
+            contentColor = onFocal
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusPill(mirror = mirror, isSos = isSos, isMissed = isMissed)
                 Text(
-                    stringResource(R.string.buddy_watching_last_location, lastLat, lastLng),
+                    tierLabel(proposal.tier),
+                    color = onFocalSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 8.dp),
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                proposal.advocateName,
+                color = onFocal,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                "${engagementLabel(proposal.envelopeType)} · ${proposal.areaLabel}",
+                color = onFocalSecondary,
+                fontSize = 14.sp
+            )
+            if (isSos) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    stringResource(R.string.buddy_watching_sos, proposal.advocateName),
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            } else if (isMissed) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    stringResource(R.string.buddy_watching_missed),
+                    color = BentoBrick,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+            WatchingRow(stringResource(R.string.buddy_watching_last_checkin), mirror?.lastCheckInAtEpochMillis?.let { formatLocalTime(it) } ?: stringResource(R.string.buddy_watching_not_yet))
+            WatchingRow(stringResource(R.string.buddy_watching_next_due), mirror?.nextCheckInDueEpochMillis?.let { formatLocalTime(it) } ?: stringResource(R.string.buddy_watching_not_yet))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (isSharingLive && lastLat != null && lastLng != null) {
+                Text(
+                    stringResource(R.string.buddy_watching_live_sharing),
+                    color = BentoTeal,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.buddy_watching_live_location, lastLat, lastLng),
                     color = TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.buddy_watching_sharing_cadence),
+                    color = TextMuted,
+                    fontSize = 13.sp
+                )
                 Spacer(modifier = Modifier.height(10.dp))
-                GoldButton(
+                BentoButton(
                     text = stringResource(R.string.buddy_watching_open_maps),
                     onClick = { onOpenInMaps(lastLat, lastLng) }
                 )
-            } else {
+            } else if (!showLocation) {
+                // Healthy or not sharing: no location is shown, exactly
+                // as before — this line is the whole location story.
                 Text(
-                    stringResource(R.string.buddy_watching_location_unavailable),
-                    color = TextSecondary,
-                    fontSize = 14.sp
+                    stringResource(R.string.buddy_watching_no_map),
+                    color = TextMuted,
+                    fontSize = 13.sp
                 )
+            } else {
+                if (lastLat != null && lastLng != null) {
+                    Text(
+                        stringResource(R.string.buddy_watching_last_location, lastLat, lastLng),
+                        color = TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    BentoButton(
+                        text = stringResource(R.string.buddy_watching_open_maps),
+                        onClick = { onOpenInMaps(lastLat, lastLng) }
+                    )
+                } else {
+                    Text(
+                        stringResource(R.string.buddy_watching_location_unavailable),
+                        color = TextSecondary,
+                        fontSize = 14.sp
+                    )
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.height(12.dp))
-        BuddyContactActions(
-            advocatePhone = mirror?.advocatePhone,
-            trustedContactPhone = mirror?.trustedContactPhone,
-            modifier = Modifier.fillMaxWidth()
-        )
+            Spacer(modifier = Modifier.height(12.dp))
+            BuddyContactActions(
+                advocatePhone = mirror?.advocatePhone,
+                trustedContactPhone = mirror?.trustedContactPhone,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -530,26 +565,44 @@ private fun WatchingRow(label: String, value: String) {
 
 @Composable
 private fun StatusPill(mirror: EnvelopeMirror?, isSos: Boolean, isMissed: Boolean) {
-    val labelAndColor = when {
-        isSos -> stringResource(R.string.buddy_watching_status_sos) to Danger
-        isMissed -> stringResource(R.string.buddy_watching_status_missed) to Gold
-        mirror == null -> stringResource(R.string.buddy_watching_status_waiting) to TextMuted
-        mirror.status == "LIVE" -> stringResource(R.string.status_live) to Success
-        mirror.status == "CLOSED_SAFE" -> stringResource(R.string.status_closed_safe) to TextMuted
-        else -> statusLabel(mirror.status) to TextMuted
-    }
-    val label = labelAndColor.first
-    val color = labelAndColor.second
-    Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.16f)) {
-        Text(
-            text = label,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 1.2.sp,
-            color = color
+    // Mustard LIVE, white SOS, brick missed, muted waiting/closed.
+    val labelAndColors = when {
+        isSos -> Triple(
+            stringResource(R.string.buddy_watching_status_sos),
+            BentoSurface,
+            BentoSosDeep
+        )
+        isMissed -> Triple(
+            stringResource(R.string.buddy_watching_status_missed),
+            BentoBrick,
+            Color.White
+        )
+        mirror == null -> Triple(
+            stringResource(R.string.buddy_watching_status_waiting),
+            BentoSurfaceMuted,
+            BentoSlate
+        )
+        mirror.status == "LIVE" -> Triple(
+            stringResource(R.string.status_live),
+            BentoMustard,
+            BentoMustardInk
+        )
+        mirror.status == "CLOSED_SAFE" -> Triple(
+            stringResource(R.string.status_closed_safe),
+            BentoSurfaceMuted,
+            BentoSlate
+        )
+        else -> Triple(
+            statusLabel(mirror.status),
+            BentoSurfaceMuted,
+            BentoSlate
         )
     }
+    BentoPill(
+        text = labelAndColors.first,
+        containerColor = labelAndColors.second,
+        contentColor = labelAndColors.third
+    )
 }
 
 private fun hasNotificationPermission(context: Context): Boolean {

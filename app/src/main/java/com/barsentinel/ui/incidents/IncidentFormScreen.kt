@@ -18,12 +18,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Report
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,14 +40,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,17 +68,22 @@ import com.barsentinel.domain.incident.buildNarrative
 import com.barsentinel.domain.incident.evidenceIdsFromCsv
 import com.barsentinel.domain.incident.evidenceIdsToCsv
 import com.barsentinel.domain.incident.validate
-import com.barsentinel.ui.components.GlassColumnCard
-import com.barsentinel.ui.components.GoldButton
-import com.barsentinel.ui.theme.Danger
-import com.barsentinel.ui.theme.GlassBorder
-import com.barsentinel.ui.theme.GlassSurface
-import com.barsentinel.ui.theme.Gold
-import com.barsentinel.ui.theme.GoldBorder
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
-import com.barsentinel.ui.theme.Success
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoBrickSoft
+import com.barsentinel.ui.theme.BentoInk
+import com.barsentinel.ui.theme.BentoMustard
+import com.barsentinel.ui.theme.BentoMustardInk
+import com.barsentinel.ui.theme.BentoMustardSoft
+import com.barsentinel.ui.theme.BentoSlate
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoTealSoft
+import com.barsentinel.ui.theme.BentoBorder
+import com.barsentinel.ui.theme.BentoSurfaceMuted
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
@@ -283,7 +296,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900))),
+            .background(BentoBackground),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
@@ -300,24 +313,35 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
         ) {
             Text(
                 stringResource(R.string.incident_form_title),
-                color = TextPrimary,
-                fontSize = 26.sp,
+                color = BentoInk,
+                fontSize = 30.sp,
+                lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold
             )
-            if (state.envelopeType.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+            // Focal slate tile: which envelope, and the replace rule.
+            BentoColumnCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = BentoSlate,
+                contentColor = Color.White
+            ) {
+                if (state.envelopeType.isNotEmpty()) {
+                    Text(
+                        "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        lineHeight = 21.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Spacer(modifier = Modifier.height(5.dp))
+                }
                 Text(
-                    "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}",
-                    color = TextSecondary,
-                    fontSize = 14.sp
+                    stringResource(R.string.incident_form_replace),
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.incident_form_replace),
-                color = TextMuted,
-                fontSize = 13.sp
-            )
 
             if (state.isLoading) {
                 Box(
@@ -326,135 +350,175 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                         .padding(vertical = 48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(color = Gold)
+                    CircularProgressIndicator(color = BentoTeal)
                 }
             } else {
 
-            Spacer(modifier = Modifier.height(20.dp))
-            SectionTitle(stringResource(R.string.incident_form_type))
-            Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                incidentTypes.forEach { (option, optionRes) ->
-                    ChoiceChip(
-                        label = stringResource(optionRes),
-                        selected = state.type == option,
-                        onClick = { viewModel.update { it.copy(type = option) } }
+            Spacer(modifier = Modifier.height(12.dp))
+            FormSection(
+                title = stringResource(R.string.incident_form_type),
+                icon = Icons.Filled.Report,
+                chipColor = BentoBrickSoft,
+                chipContentColor = BentoBrick
+            ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    incidentTypes.forEach { (option, optionRes) ->
+                        ChoiceChip(
+                            label = stringResource(optionRes),
+                            selected = state.type == option,
+                            onClick = { viewModel.update { it.copy(type = option) } }
+                        )
+                    }
+                }
+                if (state.type == "Other") {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    IncidentTextField(
+                        value = state.typeOther,
+                        onValueChange = { value -> viewModel.update { it.copy(typeOther = value) } },
+                        label = stringResource(R.string.incident_form_type_other_label),
+                        placeholder = stringResource(R.string.incident_form_type_other_placeholder),
+                        singleLine = true
                     )
                 }
             }
-            if (state.type == "Other") {
-                Spacer(modifier = Modifier.height(10.dp))
+
+            Spacer(modifier = Modifier.height(12.dp))
+            FormSection(
+                title = stringResource(R.string.incident_form_when),
+                icon = Icons.Filled.Schedule,
+                chipColor = BentoMustardSoft,
+                chipContentColor = BentoMustardInk
+            ) {
                 IncidentTextField(
-                    value = state.typeOther,
-                    onValueChange = { value -> viewModel.update { it.copy(typeOther = value) } },
-                    label = stringResource(R.string.incident_form_type_other_label),
-                    placeholder = stringResource(R.string.incident_form_type_other_placeholder),
+                    value = state.timeText,
+                    onValueChange = { value -> viewModel.update { it.copy(timeText = value) } },
+                    label = stringResource(R.string.incident_form_when_label),
+                    placeholder = stringResource(R.string.incident_form_when_placeholder),
                     singleLine = true
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-            SectionTitle(stringResource(R.string.incident_form_when))
-            Spacer(modifier = Modifier.height(8.dp))
-            IncidentTextField(
-                value = state.timeText,
-                onValueChange = { value -> viewModel.update { it.copy(timeText = value) } },
-                label = stringResource(R.string.incident_form_when_label),
-                placeholder = stringResource(R.string.incident_form_when_placeholder),
-                singleLine = true
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-            SectionTitle(stringResource(R.string.incident_form_where))
-            Spacer(modifier = Modifier.height(8.dp))
-            IncidentTextField(
-                value = state.location,
-                onValueChange = { value -> viewModel.update { it.copy(location = value) } },
-                label = stringResource(R.string.incident_form_where_label),
-                placeholder = stringResource(R.string.incident_form_where_placeholder),
-                singleLine = true
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                stringResource(R.string.incident_form_area_only),
-                color = TextMuted,
-                fontSize = 13.sp
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-            SectionTitle(stringResource(R.string.incident_form_impact))
-            Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                impactOptions.forEach { (option, optionRes) ->
-                    ChoiceChip(
-                        label = stringResource(optionRes),
-                        selected = state.impact == option,
-                        onClick = { viewModel.update { it.copy(impact = option) } }
-                    )
-                }
-            }
-            if (state.impact == "Other") {
-                Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            FormSection(
+                title = stringResource(R.string.incident_form_where),
+                icon = Icons.Filled.Place,
+                chipColor = BentoTealSoft,
+                chipContentColor = BentoTeal
+            ) {
                 IncidentTextField(
-                    value = state.impactOther,
-                    onValueChange = { value -> viewModel.update { it.copy(impactOther = value) } },
-                    label = stringResource(R.string.incident_form_impact_other_label),
-                    placeholder = stringResource(R.string.incident_form_type_other_placeholder),
+                    value = state.location,
+                    onValueChange = { value -> viewModel.update { it.copy(location = value) } },
+                    label = stringResource(R.string.incident_form_where_label),
+                    placeholder = stringResource(R.string.incident_form_where_placeholder),
                     singleLine = true
                 )
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-            SectionTitle(stringResource(R.string.incident_form_what_happened))
-            Spacer(modifier = Modifier.height(8.dp))
-            IncidentTextField(
-                value = state.description,
-                onValueChange = { value -> viewModel.update { it.copy(description = value) } },
-                label = stringResource(R.string.incident_form_what_happened),
-                placeholder = stringResource(R.string.incident_form_what_happened_placeholder),
-                singleLine = false
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-            SectionTitle(stringResource(R.string.incident_form_supporting))
-            Spacer(modifier = Modifier.height(8.dp))
-            if (state.evidenceItems.isEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    stringResource(R.string.incident_form_no_vault),
-                    color = TextSecondary,
-                    fontSize = 14.sp
+                    stringResource(R.string.incident_form_area_only),
+                    color = TextMuted,
+                    fontSize = 13.sp
                 )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.evidenceItems.forEach { item ->
-                        GlassColumnCard {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(
-                                    checked = state.selectedEvidenceIds.contains(item.id),
-                                    onCheckedChange = { viewModel.toggleEvidence(item.id) },
-                                    colors = CheckboxDefaults.colors(
-                                        checkedColor = Gold,
-                                        uncheckedColor = TextMuted,
-                                        checkmarkColor = Navy900
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            FormSection(
+                title = stringResource(R.string.incident_form_impact),
+                icon = Icons.Filled.WarningAmber,
+                chipColor = BentoMustardSoft,
+                chipContentColor = BentoMustardInk
+            ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    impactOptions.forEach { (option, optionRes) ->
+                        ChoiceChip(
+                            label = stringResource(optionRes),
+                            selected = state.impact == option,
+                            onClick = { viewModel.update { it.copy(impact = option) } },
+                            selectedColor = BentoMustard,
+                            selectedContentColor = BentoMustardInk
+                        )
+                    }
+                }
+                if (state.impact == "Other") {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    IncidentTextField(
+                        value = state.impactOther,
+                        onValueChange = { value -> viewModel.update { it.copy(impactOther = value) } },
+                        label = stringResource(R.string.incident_form_impact_other_label),
+                        placeholder = stringResource(R.string.incident_form_type_other_placeholder),
+                        singleLine = true
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            FormSection(
+                title = stringResource(R.string.incident_form_what_happened),
+                icon = Icons.Filled.Description,
+                chipColor = BentoTealSoft,
+                chipContentColor = BentoTeal
+            ) {
+                IncidentTextField(
+                    value = state.description,
+                    onValueChange = { value -> viewModel.update { it.copy(description = value) } },
+                    label = stringResource(R.string.incident_form_what_happened),
+                    placeholder = stringResource(R.string.incident_form_what_happened_placeholder),
+                    singleLine = false
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            FormSection(
+                title = stringResource(R.string.incident_form_supporting),
+                icon = Icons.Filled.AttachFile,
+                chipColor = BentoSurfaceMuted,
+                chipContentColor = BentoInk
+            ) {
+                if (state.evidenceItems.isEmpty()) {
+                    Text(
+                        stringResource(R.string.incident_form_no_vault),
+                        color = TextSecondary,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        state.evidenceItems.forEach { item ->
+                            val selected = state.selectedEvidenceIds.contains(item.id)
+                            BentoColumnCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { viewModel.toggleEvidence(item.id) },
+                                containerColor = if (selected) BentoTealSoft else BentoSurfaceMuted,
+                                contentColor = BentoInk
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = selected,
+                                        onCheckedChange = null,
+                                        colors = CheckboxDefaults.colors(
+                                            checkedColor = BentoTeal,
+                                            uncheckedColor = TextMuted,
+                                            checkmarkColor = Color.White
+                                        )
                                     )
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        evidenceTypeLabel(item.type),
-                                        color = TextPrimary,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        item.fileReference,
-                                        color = TextSecondary,
-                                        fontSize = 13.sp
-                                    )
-                                    Text(
-                                        formatLocalTime(item.capturedAtEpochMillis),
-                                        color = TextMuted,
-                                        fontSize = 12.sp
-                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            evidenceTypeLabel(item.type),
+                                            color = BentoInk,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            item.fileReference,
+                                            color = TextSecondary,
+                                            fontSize = 13.sp
+                                        )
+                                        Text(
+                                            formatLocalTime(item.capturedAtEpochMillis),
+                                            color = TextMuted,
+                                            fontSize = 12.sp
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -462,73 +526,149 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-            SectionTitle(stringResource(R.string.incidents_follow_up))
-            Spacer(modifier = Modifier.height(8.dp))
-            IncidentTextField(
-                value = state.followUp,
-                onValueChange = { value -> viewModel.update { it.copy(followUp = value) } },
-                label = stringResource(R.string.incident_form_follow_up_label),
-                placeholder = stringResource(R.string.incident_form_follow_up_placeholder),
-                singleLine = false
-            )
+            Spacer(modifier = Modifier.height(12.dp))
+            FormSection(
+                title = stringResource(R.string.incidents_follow_up),
+                icon = Icons.Filled.SupportAgent,
+                chipColor = BentoMustardSoft,
+                chipContentColor = BentoMustardInk
+            ) {
+                IncidentTextField(
+                    value = state.followUp,
+                    onValueChange = { value -> viewModel.update { it.copy(followUp = value) } },
+                    label = stringResource(R.string.incident_form_follow_up_label),
+                    placeholder = stringResource(R.string.incident_form_follow_up_placeholder),
+                    singleLine = false
+                )
+            }
 
             if (state.errors.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(16.dp))
-                GlassColumnCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        state.errors.forEach { error ->
-                            Text(error, color = Danger, fontSize = 14.sp)
+                Spacer(modifier = Modifier.height(12.dp))
+                BentoColumnCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = BentoBrickSoft,
+                    contentColor = BentoBrick
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BentoIconChip(
+                            icon = Icons.Filled.WarningAmber,
+                            containerColor = BentoSurface,
+                            contentColor = BentoBrick
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            state.errors.forEach { error ->
+                                Text(
+                                    error,
+                                    color = BentoBrick,
+                                    fontSize = 14.sp,
+                                    lineHeight = 19.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-            GoldButton(
+            Spacer(modifier = Modifier.height(18.dp))
+            // The one obvious action.
+            BentoButton(
                 text = stringResource(R.string.incident_form_save),
                 onClick = { viewModel.save() },
-                enabled = !state.isSaving && !state.saved
+                enabled = !state.isSaving && !state.saved,
+                containerColor = BentoTeal,
+                contentColor = Color.White
             )
             if (state.saved) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+                BentoColumnCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = BentoTealSoft,
+                    contentColor = BentoTeal
+                ) {
+                    Text(
+                        stringResource(R.string.incident_form_saved),
+                        color = BentoTeal,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            BentoColumnCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = BentoSlate,
+                contentColor = Color.White
+            ) {
                 Text(
-                    stringResource(R.string.incident_form_saved),
-                    color = Success,
-                    fontSize = 14.sp,
+                    stringResource(R.string.incidents_recorded_local),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.incidents_recorded_local),
-                color = TextMuted,
-                fontSize = 13.sp
-            )
             }
         }
     }
 }
 
+/** One grouped white form tile: icon chip, section label, then its inputs. */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(text, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+private fun FormSection(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    chipColor: Color,
+    chipContentColor: Color,
+    content: @Composable () -> Unit
+) {
+    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BentoIconChip(
+                icon = icon,
+                containerColor = chipColor,
+                contentColor = chipContentColor
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                title,
+                color = BentoInk,
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        content()
+    }
 }
 
 @Composable
-private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun ChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    selectedColor: Color = BentoTeal,
+    selectedContentColor: Color = Color.White
+) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = if (selected) Gold else GlassSurface,
-        border = BorderStroke(1.dp, if (selected) Gold else GoldBorder)
+        color = if (selected) selectedColor else BentoSurfaceMuted,
+        contentColor = if (selected) selectedContentColor else BentoInk,
+        border = BorderStroke(1.dp, if (selected) selectedColor else BentoBorder)
     ) {
         Text(
             label,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            color = if (selected) Navy900 else TextPrimary,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            color = if (selected) selectedContentColor else BentoInk,
             fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Normal
         )
     }
 }
@@ -548,14 +688,16 @@ private fun IncidentTextField(
         placeholder = { Text(placeholder, color = TextFaint, fontSize = 14.sp) },
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 4,
-        colors = TextFieldDefaults.colors(
-            focusedTextColor = TextPrimary,
-            unfocusedTextColor = TextPrimary,
-            focusedContainerColor = GlassSurface,
-            unfocusedContainerColor = GlassSurface,
-            focusedIndicatorColor = Gold,
-            unfocusedIndicatorColor = GlassBorder,
-            cursorColor = Gold
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = BentoInk,
+            unfocusedTextColor = BentoInk,
+            focusedContainerColor = BentoSurface,
+            unfocusedContainerColor = BentoSurfaceMuted,
+            focusedBorderColor = BentoTeal,
+            unfocusedBorderColor = BentoBorder,
+            focusedLabelColor = BentoTeal,
+            unfocusedLabelColor = TextMuted,
+            cursorColor = BentoTeal
         ),
         shape = BarSentinelShapes.medium,
         modifier = Modifier.fillMaxWidth()

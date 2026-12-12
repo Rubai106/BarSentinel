@@ -16,20 +16,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -45,13 +42,19 @@ import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.buddy.BuddyListState
 import com.barsentinel.domain.buddy.PhoneNormalization
 import com.barsentinel.domain.buddy.Proposal
-import com.barsentinel.ui.components.GlassColumnCard
-import com.barsentinel.ui.components.GoldButton
-import com.barsentinel.ui.theme.Danger
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
-import com.barsentinel.ui.theme.Success
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoBrickSoft
+import com.barsentinel.ui.theme.BentoMustardInk
+import com.barsentinel.ui.theme.BentoMustardSoft
+import com.barsentinel.ui.theme.BentoSlate
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoSurfaceMuted
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
@@ -214,7 +217,7 @@ fun BuddyIncomingScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .background(BentoBackground)
     ) {
         IconButton(onClick = onBack) {
             Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
@@ -232,13 +235,13 @@ fun BuddyIncomingScreen(
             Text(
                 stringResource(R.string.buddy_incoming_title),
                 color = TextPrimary,
-                fontSize = 24.sp,
+                fontSize = 28.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 stringResource(R.string.buddy_incoming_subtitle),
-                color = TextSecondary,
+                color = TextMuted,
                 fontSize = 14.sp
             )
             Spacer(modifier = Modifier.height(16.dp))
@@ -246,7 +249,7 @@ fun BuddyIncomingScreen(
             if (stateValue.isLoading) {
                 Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
             } else if (stateValue.myPhoneNormalized.isBlank()) {
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         stringResource(R.string.buddy_incoming_save_phone),
                         color = TextPrimary,
@@ -260,10 +263,13 @@ fun BuddyIncomingScreen(
                         fontSize = 13.sp
                     )
                     Spacer(modifier = Modifier.height(14.dp))
-                    GoldButton(text = stringResource(R.string.buddy_incoming_open_settings), onClick = onOpenSettings)
+                    BentoButton(text = stringResource(R.string.buddy_incoming_open_settings), onClick = onOpenSettings)
                 }
             } else if (stateValue.listUnavailable) {
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                BentoColumnCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = BentoBrickSoft
+                ) {
                     Text(
                         stringResource(R.string.buddy_incoming_unavailable),
                         color = TextPrimary,
@@ -278,7 +284,7 @@ fun BuddyIncomingScreen(
                     )
                 }
             } else if (stateValue.incoming.isEmpty()) {
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         stringResource(R.string.buddy_incoming_none),
                         color = TextPrimary,
@@ -289,11 +295,17 @@ fun BuddyIncomingScreen(
             } else {
                 stateValue.incoming.forEach { proposal ->
                     val working = stateValue.workingProposalId == proposal.id
-                    GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        BentoPill(
+                            text = stringResource(R.string.status_proposed),
+                            containerColor = BentoMustardSoft,
+                            contentColor = BentoMustardInk
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             proposal.advocateName,
                             color = TextPrimary,
-                            fontSize = 18.sp,
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -314,19 +326,19 @@ fun BuddyIncomingScreen(
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(14.dp))
-                        GoldButton(
+                        BentoButton(
                             text = if (working) stringResource(R.string.buddy_incoming_working) else stringResource(R.string.buddy_incoming_accept),
                             onClick = { viewModel.accept(proposal) },
                             enabled = !working && stateValue.workingProposalId == null
                         )
                         Spacer(modifier = Modifier.height(10.dp))
-                        TextButton(
+                        BentoButton(
+                            text = stringResource(R.string.buddy_incoming_decline),
                             onClick = { viewModel.decline(proposal) },
                             enabled = !working && stateValue.workingProposalId == null,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(stringResource(R.string.buddy_incoming_decline), color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        }
+                            containerColor = BentoSurfaceMuted,
+                            contentColor = BentoSlate
+                        )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                 }
@@ -334,27 +346,44 @@ fun BuddyIncomingScreen(
 
             val incomingError = stateValue.error
             if (incomingError != null) {
-                Text(incomingError.resolve(), color = Danger, fontSize = 13.sp)
+                Spacer(modifier = Modifier.height(4.dp))
+                BentoColumnCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = BentoBrickSoft
+                ) {
+                    Text(
+                        incomingError.resolve(),
+                        color = BentoBrick,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
             }
             val incomingConfirmation = stateValue.confirmation
             if (incomingConfirmation != null) {
-                Text(incomingConfirmation.resolve(), color = Success, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(4.dp))
+                BentoColumnCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = BentoTealSoft
+                ) {
+                    Text(
+                        incomingConfirmation.resolve(),
+                        color = BentoTeal,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
             Spacer(modifier = Modifier.height(6.dp))
-            TextButton(
+            BentoButton(
+                text = stringResource(R.string.buddy_incoming_watching_link),
                 onClick = onOpenWatching,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    stringResource(R.string.buddy_incoming_watching_link),
-                    color = TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                containerColor = BentoSurface,
+                contentColor = BentoSlate
+            )
         }
     }
 }

@@ -5,7 +5,7 @@ import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,7 +27,6 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,8 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,21 +53,22 @@ import com.barsentinel.domain.compiler.Counterparty
 import com.barsentinel.domain.compiler.EngagementType
 import com.barsentinel.domain.compiler.Travel
 import com.barsentinel.domain.compiler.VenueFamiliarity
-import com.barsentinel.ui.components.GlassColumnCard
-import com.barsentinel.ui.components.GoldButton
-import com.barsentinel.ui.theme.BarSentinelShapes
-import com.barsentinel.ui.theme.GlassBorder
-import com.barsentinel.ui.theme.GlassSurface
-import com.barsentinel.ui.theme.Gold
-import com.barsentinel.ui.theme.GoldBorder
-import com.barsentinel.ui.theme.GoldGlass
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
+import com.barsentinel.ui.components.BentoCard
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.theme.BentoBorder
+import com.barsentinel.ui.theme.BentoInk
+import com.barsentinel.ui.theme.BentoMustard
+import com.barsentinel.ui.theme.BentoMustardInk
+import com.barsentinel.ui.theme.BentoMustardSoft
+import com.barsentinel.ui.theme.BentoSlate
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
-import com.barsentinel.ui.theme.TextSecondary
 
 /**
  * The compile wizard (spec §11, Flow A): five short steps that turn answers
@@ -92,7 +93,7 @@ fun CompileFlowScreen(onExit: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .background(BentoBackground)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
@@ -128,10 +129,10 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                     progress = { (stepIndex + 1) / 6f },
                     modifier = Modifier
                         .weight(1f)
-                        .height(4.dp)
+                        .height(8.dp)
                         .clip(RoundedCornerShape(50)),
-                    color = Gold,
-                    trackColor = GlassSurface
+                    color = BentoMustard,
+                    trackColor = BentoSurface
                 )
                 Spacer(modifier = Modifier.size(12.dp))
                 Text(
@@ -144,20 +145,32 @@ fun CompileFlowScreen(onExit: () -> Unit) {
         }
 
         templateNotice?.let { notice ->
-            Text(
-                notice.resolve(),
-                color = Gold,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
-            )
+            BentoCard(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp),
+                containerColor = BentoMustardSoft,
+                contentColor = BentoMustardInk
+            ) {
+                Text(
+                    notice.resolve(),
+                    color = BentoMustardInk,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
         if (state.restoredDraft && state.step == CompileStep.TYPE) {
-            Text(
-                stringResource(R.string.compile_draft_loaded),
-                color = TextMuted,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
-            )
+            BentoCard(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp),
+                containerColor = BentoMustardSoft,
+                contentColor = BentoMustardInk
+            ) {
+                Text(
+                    stringResource(R.string.compile_draft_loaded),
+                    color = BentoMustardInk,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
 
         if (state.step == CompileStep.REVIEW) {
@@ -225,9 +238,11 @@ fun CompileFlowScreen(onExit: () -> Unit) {
             }
 
             Column(modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp)) {
-                GoldButton(
+                BentoButton(
                     text = if (state.step == CompileStep.TRAVEL) stringResource(R.string.compile_see_precautions) else stringResource(R.string.compile_continue),
                     enabled = viewModel.canContinue(state),
+                    containerColor = BentoMustard,
+                    contentColor = BentoMustardInk,
                     onClick = {
                         templateNotice = null
                         viewModel.next()
@@ -246,9 +261,16 @@ fun CompileFlowScreen(onExit: () -> Unit) {
 
 @Composable
 private fun StepHeading(title: String, help: String) {
-    Text(title, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-    Spacer(modifier = Modifier.height(6.dp))
-    Text(help, color = TextSecondary, fontSize = 14.sp)
+    // The one focal tile of the step: the question itself, in teal.
+    BentoColumnCard(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = BentoTeal,
+        contentColor = Color.White
+    ) {
+        Text(title, color = Color.White, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(help, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, lineHeight = 19.sp)
+    }
     Spacer(modifier = Modifier.height(18.dp))
 }
 
@@ -278,46 +300,43 @@ private fun SelectableOption(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    Surface(
-        shape = BarSentinelShapes.medium,
-        color = if (selected) GoldGlass else GlassSurface,
-        border = BorderStroke(1.dp, if (selected) GoldBorder else GlassBorder),
-        onClick = onClick
+    // One selection system everywhere: white tile, teal tile when chosen.
+    BentoCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        containerColor = if (selected) BentoTeal else BentoSurface,
+        contentColor = if (selected) Color.White else BentoInk
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(label, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                if (description != null) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(description, color = TextMuted, fontSize = 13.sp)
-                }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                label,
+                color = if (selected) Color.White else TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (description != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    description,
+                    color = if (selected) Color.White.copy(alpha = 0.85f) else TextMuted,
+                    fontSize = 13.sp
+                )
             }
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (selected) Gold else GlassSurface,
-                    border = BorderStroke(1.dp, if (selected) Gold else GlassBorder),
-                    modifier = Modifier.size(22.dp)
-                ) {}
-                if (selected) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                    ) {
-                        Surface(shape = CircleShape, color = TextPrimary, modifier = Modifier.fillMaxSize()) {}
-                    }
-                }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .border(2.dp, if (selected) Color.White else BentoBorder, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(BentoMustard)
+                )
             }
         }
     }
@@ -335,19 +354,26 @@ private fun TypeStep(
     )
     Text(stringResource(R.string.compile_start_template), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     Spacer(modifier = Modifier.height(8.dp))
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        CompileTemplates.all.forEach { template ->
-            val templateLabel = stringResource(template.labelRes)
-            GlassColumnCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(templateLabel, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(template.descriptionRes), color = TextMuted, fontSize = 13.sp)
-                    }
-                    TextButton(onClick = { onTemplate(template, templateLabel) }) {
-                        Text(stringResource(R.string.compile_use), color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
+    // Unequal bento tiles: the first template spans the row in teal, the
+    // rest share rows in mustard, white and slate. The whole tile is the
+    // one door; the pill only names the action.
+    val templates = CompileTemplates.all
+    templates.firstOrNull()?.let { template ->
+        TemplateTile(template, index = 0, modifier = Modifier.fillMaxWidth(), onTemplate = onTemplate)
+    }
+    templates.drop(1).chunked(2).forEachIndexed { rowIndex, row ->
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEachIndexed { columnIndex, template ->
+                TemplateTile(
+                    template,
+                    index = 1 + rowIndex * 2 + columnIndex,
+                    modifier = Modifier.weight(if (columnIndex == 0) 1.15f else 1f),
+                    onTemplate = onTemplate
+                )
+            }
+            if (row.size == 1) {
+                Spacer(modifier = Modifier.weight(1f))
             }
         }
     }
@@ -366,6 +392,57 @@ private fun TypeStep(
         selected = selected,
         onSelect = onSelect
     )
+}
+
+@Composable
+private fun TemplateTile(
+    template: CompileTemplate,
+    index: Int,
+    modifier: Modifier,
+    onTemplate: (CompileTemplate, String) -> Unit
+) {
+    val templateLabel = stringResource(template.labelRes)
+    val containerColor = when (index % 4) {
+        0 -> BentoTeal
+        1 -> BentoMustard
+        2 -> BentoSurface
+        else -> BentoSlate
+    }
+    val contentColor = when (index % 4) {
+        1 -> BentoMustardInk
+        2 -> BentoInk
+        else -> Color.White
+    }
+    BentoColumnCard(
+        modifier = modifier,
+        onClick = { onTemplate(template, templateLabel) },
+        containerColor = containerColor,
+        contentColor = contentColor
+    ) {
+        Text(templateLabel, color = contentColor, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            stringResource(template.descriptionRes),
+            color = contentColor.copy(alpha = 0.85f),
+            fontSize = 13.sp,
+            lineHeight = 17.sp
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        BentoPill(
+            text = stringResource(R.string.compile_use),
+            containerColor = when (index % 4) {
+                1 -> BentoSurface
+                2 -> BentoTeal
+                else -> BentoMustard
+            },
+            contentColor = when (index % 4) {
+                1 -> BentoInk
+                2 -> Color.White
+                else -> BentoMustardInk
+            },
+            showDot = false
+        )
+    }
 }
 
 @Composable
@@ -423,19 +500,18 @@ private fun TimeStep(
                     } else {
                         stringResource(R.string.common_minutes, minutes)
                     }
-                    Surface(
-                        shape = BarSentinelShapes.medium,
-                        color = if (duration == minutes) GoldGlass else GlassSurface,
-                        border = BorderStroke(1.dp, if (duration == minutes) GoldBorder else GlassBorder),
+                    BentoCard(
                         onClick = { onDuration(minutes) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        containerColor = if (duration == minutes) BentoTeal else BentoSurface,
+                        contentColor = if (duration == minutes) Color.White else BentoInk
                     ) {
                         Text(
                             label,
-                            color = TextPrimary,
+                            color = if (duration == minutes) Color.White else TextPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(vertical = 14.dp),
+                            modifier = Modifier.weight(1f),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }

@@ -121,11 +121,13 @@ timeline that can be re-verified offline."
 
 ## Design
 
-Material 3 Expressive base, deep-navy data screens, glass cards, warm gold
-accent — approved from a 21-reference design study (see the design boards in
-the project history). The Home screen shows the real state from Room: no live
-envelope, or envelope live with the countdown ring. There is no demo content
-anywhere in the app.
+Bento design (direction 46, picked 12 Dec 2026): modular flat colour-block
+tiles on a cool grey canvas — deep teal focal tiles, mustard live accents,
+brick and dark-slate secondary tiles, white list tiles, chunky rounded
+corners, one focal tile and one obvious action per screen. Saturated red is
+reserved for SOS. The Home screen shows the real state from Room: no live
+envelope, proposed, or live with the countdown ring; its mustard tile carries
+the real evidence-vault count. There is no demo content anywhere in the app.
 
 ## Honest claims
 

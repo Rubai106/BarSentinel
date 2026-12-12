@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +34,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -48,8 +52,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,16 +70,21 @@ import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.EvidenceItemEntity
 import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.evidence.EvidenceHash
-import com.barsentinel.ui.components.GlassCard
-import com.barsentinel.ui.components.GlassColumnCard
-import com.barsentinel.ui.components.GoldButton
-import com.barsentinel.ui.theme.Danger
-import com.barsentinel.ui.theme.Gold
-import com.barsentinel.ui.theme.GoldGlass
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
-import com.barsentinel.ui.theme.Success
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.theme.BentoBorder
+import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoBrickSoft
+import com.barsentinel.ui.theme.BentoInk
+import com.barsentinel.ui.theme.BentoMustard
+import com.barsentinel.ui.theme.BentoMustardInk
+import com.barsentinel.ui.theme.BentoSlate
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoSurfaceMuted
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoTealSoft
+import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
@@ -292,11 +302,10 @@ fun VaultScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .background(BentoBackground)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize(),
+            modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
@@ -313,42 +322,42 @@ fun VaultScreen(
             ) {
                 Text(
                     stringResource(R.string.home_vault_title),
-                    color = TextPrimary,
-                    fontSize = 26.sp,
+                    color = BentoInk,
+                    fontSize = 30.sp,
+                    lineHeight = 34.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     stringResource(R.string.vault_subtitle),
                     color = TextSecondary,
-                    fontSize = 13.sp
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    GoldButton(
-                        text = stringResource(R.string.vault_take_photo),
-                        onClick = ::startPhotoCapture,
-                        enabled = !state.isSaving
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    TextButton(
-                        onClick = {
-                            galleryLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        enabled = !state.isSaving,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            stringResource(R.string.vault_choose_gallery),
-                            color = Gold,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
+                // The one obvious action, as on the board.
+                BentoButton(
+                    text = stringResource(R.string.vault_take_photo),
+                    onClick = ::startPhotoCapture,
+                    enabled = !state.isSaving,
+                    containerColor = BentoTeal,
+                    contentColor = Color.White
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                BentoButton(
+                    text = stringResource(R.string.vault_choose_gallery),
+                    onClick = {
+                        galleryLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    },
+                    enabled = !state.isSaving,
+                    containerColor = BentoSurface,
+                    contentColor = BentoTeal
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
                         value = noteText,
                         onValueChange = { noteText = it },
@@ -356,15 +365,18 @@ fun VaultScreen(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !state.isSaving,
                         minLines = 2,
+                        shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            focusedBorderColor = Gold,
-                            unfocusedBorderColor = TextMuted,
-                            cursorColor = Gold
+                            focusedTextColor = BentoInk,
+                            unfocusedTextColor = BentoInk,
+                            focusedContainerColor = BentoSurface,
+                            unfocusedContainerColor = BentoSurfaceMuted,
+                            focusedBorderColor = BentoTeal,
+                            unfocusedBorderColor = BentoBorder,
+                            cursorColor = BentoTeal
                         )
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     TextButton(
                         onClick = {
                             viewModel.addNote(noteText)
@@ -375,9 +387,9 @@ fun VaultScreen(
                     ) {
                         Text(
                             stringResource(R.string.vault_save_note),
-                            color = Gold,
+                            color = BentoTeal,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.ExtraBold
                         )
                     }
                 }
@@ -389,79 +401,170 @@ fun VaultScreen(
 
                 state.message?.let { message ->
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        message.resolve(),
-                        color = if (state.messageIsError) Danger else Success,
-                        fontSize = 13.sp
-                    )
+                    BentoColumnCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = if (state.messageIsError) BentoBrickSoft else BentoTealSoft,
+                        contentColor = if (state.messageIsError) BentoBrick else BentoTeal
+                    ) {
+                        Text(
+                            message.resolve(),
+                            color = if (state.messageIsError) BentoBrick else BentoTeal,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(22.dp))
                 Text(
                     stringResource(R.string.vault_saved_items, state.items.size),
-                    color = TextPrimary,
+                    color = BentoInk,
                     fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.ExtraBold
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 if (state.isLoading) {
                     Text(stringResource(R.string.common_loading), color = TextMuted, fontSize = 14.sp)
                 } else if (state.items.isEmpty()) {
-                    GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    BentoColumnCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = BentoMustardSoft,
+                        contentColor = BentoMustardInk
+                    ) {
+                        BentoIconChip(
+                            icon = Icons.Filled.Lock,
+                            containerColor = BentoSurface,
+                            contentColor = BentoMustardInk
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             stringResource(R.string.vault_empty),
-                            color = TextMuted,
-                            fontSize = 14.sp
+                            color = BentoMustardInk,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
                         )
                     }
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         state.items.forEach { item ->
-                            GlassCard(
-                                modifier = Modifier.fillMaxWidth(),
+                            EvidenceTile(
+                                item = item,
+                                envelopeLabel = vaultEnvelopeLabel(item, state.envelopes),
                                 onClick = { onOpenEvidence(item.id) }
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .background(GoldGlass, RoundedCornerShape(16.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        if (item.type == "PHOTO") Icons.Filled.PhotoCamera
-                                        else Icons.Filled.Description,
-                                        contentDescription = null,
-                                        tint = Gold,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        stringResource(
-                                            R.string.vault_item_title,
-                                            evidenceTypeLabel(item.type),
-                                            formatTime(item.capturedAtEpochMillis)
-                                        ),
-                                        color = TextPrimary,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        vaultEnvelopeLabel(item, state.envelopes),
-                                        color = TextSecondary,
-                                        fontSize = 12.5.sp
-                                    )
-                                    Text(
-                                        stringResource(R.string.vault_hash_short, EvidenceHash.shortHash(item.sha256)),
-                                        color = TextMuted,
-                                        fontSize = 12.5.sp
-                                    )
-                                }
-                            }
+                            )
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * One evidence item as a bold Bento tile, coloured by its real type:
+ * photo on white with a teal block, voice on mustard, video on brick,
+ * notes and anything else on slate. Hash and the latest access line
+ * each appear once, under the title.
+ */
+@Composable
+private fun EvidenceTile(
+    item: EvidenceItemEntity,
+    envelopeLabel: String,
+    onClick: () -> Unit
+) {
+    val containerColor = when (item.type) {
+        "PHOTO" -> BentoSurface
+        "AUDIO" -> BentoMustard
+        "VIDEO" -> BentoBrick
+        else -> BentoSlate
+    }
+    val primaryColor = when (item.type) {
+        "PHOTO" -> BentoInk
+        "AUDIO" -> BentoMustardInk
+        else -> Color.White
+    }
+    val secondaryColor = when (item.type) {
+        "PHOTO" -> TextMuted
+        "AUDIO" -> BentoMustardInk.copy(alpha = 0.8f)
+        else -> Color.White.copy(alpha = 0.85f)
+    }
+    val blockColor = when (item.type) {
+        "PHOTO" -> BentoTeal
+        "AUDIO" -> BentoInk
+        "VIDEO" -> BentoSlate
+        else -> BentoTealSoft
+    }
+    val blockIcon = when (item.type) {
+        "PHOTO" -> Icons.Filled.PhotoCamera
+        "AUDIO" -> Icons.Filled.PlayArrow
+        "VIDEO" -> Icons.Filled.Videocam
+        else -> Icons.Filled.Description
+    }
+    val blockIconTint = if (item.type == "NOTE") BentoTeal else Color.White
+    val lastAccess = item.accessLogReference
+        ?.substringAfterLast("; ")
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+
+    BentoColumnCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        containerColor = containerColor,
+        contentColor = primaryColor
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .background(blockColor, RoundedCornerShape(18.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    blockIcon,
+                    contentDescription = null,
+                    tint = blockIconTint,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    stringResource(
+                        R.string.vault_item_title,
+                        evidenceTypeLabel(item.type),
+                        formatTime(item.capturedAtEpochMillis)
+                    ),
+                    color = primaryColor,
+                    fontSize = 16.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    envelopeLabel,
+                    color = secondaryColor,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.vault_hash_short, EvidenceHash.shortHash(item.sha256)),
+                color = primaryColor,
+                fontSize = 12.5.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            if (lastAccess != null) {
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    lastAccess,
+                    color = secondaryColor,
+                    fontSize = 12.sp
+                )
             }
         }
     }

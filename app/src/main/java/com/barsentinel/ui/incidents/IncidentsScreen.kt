@@ -7,20 +7,27 @@ import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Report
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,7 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,14 +70,23 @@ import com.barsentinel.data.local.IncidentDao
 import com.barsentinel.data.local.IncidentRecordEntity
 import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.incident.evidenceIdsFromCsv
-import com.barsentinel.ui.components.GlassCard
-import com.barsentinel.ui.components.GlassColumnCard
-import com.barsentinel.ui.components.GoldButton
-import com.barsentinel.ui.theme.Gold
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
-import com.barsentinel.ui.theme.TextFaint
+import com.barsentinel.ui.components.BentoCard
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoBrickSoft
+import com.barsentinel.ui.theme.BentoInk
+import com.barsentinel.ui.theme.BentoMustard
+import com.barsentinel.ui.theme.BentoMustardInk
+import com.barsentinel.ui.theme.BentoMustardSoft
+import com.barsentinel.ui.theme.BentoSlate
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoSurfaceMuted
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoTealSoft
+import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
@@ -78,7 +94,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 data class IncidentsUiState(
     val records: List<IncidentRecordEntity> = emptyList(),
@@ -210,7 +225,7 @@ fun IncidentsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900))),
+            .background(BentoBackground),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
@@ -226,8 +241,9 @@ fun IncidentsScreen(
         ) {
             Text(
                 stringResource(R.string.incidents_title),
-                color = TextPrimary,
-                fontSize = 26.sp,
+                color = BentoInk,
+                fontSize = 30.sp,
+                lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(16.dp))
@@ -235,43 +251,72 @@ fun IncidentsScreen(
             if (showPicker) {
                 Text(
                     stringResource(R.string.incidents_choose),
-                    color = TextPrimary,
+                    color = BentoInk,
                     fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.ExtraBold
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 if (state.envelopes.isEmpty()) {
-                    GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    BentoColumnCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = BentoMustardSoft,
+                        contentColor = BentoMustardInk
+                    ) {
                         Text(
                             stringResource(R.string.incidents_no_envelopes),
-                            color = TextSecondary,
-                            fontSize = 14.sp
+                            color = BentoMustardInk,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
                         )
                     }
                 } else {
-                    Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         state.envelopes.forEach { envelope ->
-                            GlassCard(
+                            val isLive = envelope.status == "LIVE"
+                            val isProposed = envelope.status == "PROPOSED"
+                            val containerColor = when {
+                                isLive -> BentoTeal
+                                isProposed -> BentoMustardSoft
+                                else -> BentoSlate
+                            }
+                            val primaryColor = if (isProposed) BentoMustardInk else Color.White
+                            val secondaryColor = if (isProposed) {
+                                BentoMustardInk.copy(alpha = 0.8f)
+                            } else {
+                                Color.White.copy(alpha = 0.85f)
+                            }
+                            BentoColumnCard(
                                 modifier = Modifier.fillMaxWidth(),
-                                onClick = { onNewReportFor(envelope.id) }
+                                onClick = { onNewReportFor(envelope.id) },
+                                containerColor = containerColor,
+                                contentColor = primaryColor
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        engagementLabel(envelope.type),
-                                        color = TextPrimary,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    BentoPill(
+                                        text = statusLabel(envelope.status),
+                                        containerColor = if (isLive) BentoMustard else BentoSurface,
+                                        contentColor = if (isLive) BentoMustardInk else BentoSlate
                                     )
-                                    Text(
-                                        "${envelope.areaLabel} · ${statusLabel(envelope.status)}",
-                                        color = TextMuted,
-                                        fontSize = 13.sp
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    Icon(
+                                        Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = secondaryColor
                                     )
                                 }
-                                Icon(
-                                    Icons.Filled.ChevronRight,
-                                    contentDescription = null,
-                                    tint = TextFaint
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    engagementLabel(envelope.type),
+                                    color = primaryColor,
+                                    fontSize = 18.sp,
+                                    lineHeight = 23.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    envelope.areaLabel,
+                                    color = secondaryColor,
+                                    fontSize = 13.sp
                                 )
                             }
                         }
@@ -279,17 +324,25 @@ fun IncidentsScreen(
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 TextButton(onClick = { showPicker = false }) {
-                    Text(stringResource(R.string.common_cancel), color = TextMuted, fontSize = 14.sp)
+                    Text(
+                        stringResource(R.string.common_cancel),
+                        color = TextMuted,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 return@Column
             }
 
-            GoldButton(
+            // The one obvious action.
+            BentoButton(
                 text = stringResource(R.string.incidents_new_report),
                 onClick = {
                     showPicker = true
                     onNewReport()
-                }
+                },
+                containerColor = BentoTeal,
+                contentColor = Color.White
             )
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -300,49 +353,110 @@ fun IncidentsScreen(
                         .padding(vertical = 48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(color = Gold)
+                    CircularProgressIndicator(color = BentoTeal)
                 }
             } else if (state.records.isEmpty()) {
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                BentoColumnCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = BentoMustardSoft,
+                    contentColor = BentoMustardInk
+                ) {
+                    BentoIconChip(
+                        icon = Icons.Filled.Report,
+                        containerColor = BentoSurface,
+                        contentColor = BentoMustardInk
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         stringResource(R.string.incidents_none),
-                        color = TextSecondary,
-                        fontSize = 14.sp
+                        color = BentoMustardInk,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
                     )
                 }
             } else {
-                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     state.records.forEach { record ->
                         val recordEnvelope = state.envelopes.firstOrNull { it.id == record.envelopeId }
-                        GlassCard(
+                        val isClosed = recordEnvelope?.status == "CLOSED"
+                        val containerColor = if (isClosed) BentoSlate else BentoSurface
+                        val primaryColor = if (isClosed) Color.White else BentoInk
+                        val secondaryColor = if (isClosed) {
+                            Color.White.copy(alpha = 0.85f)
+                        } else {
+                            TextMuted
+                        }
+                        BentoColumnCard(
                             modifier = Modifier.fillMaxWidth(),
-                            onClick = { onOpenIncident(record.envelopeId) }
+                            onClick = { onOpenIncident(record.envelopeId) },
+                            containerColor = containerColor,
+                            contentColor = primaryColor
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    incidentCategoryLabel(record.category),
-                                    color = TextPrimary,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BentoIconChip(
+                                    icon = Icons.Filled.Report,
+                                    containerColor = if (isClosed) BentoSurface else BentoBrickSoft,
+                                    contentColor = if (isClosed) BentoSlate else BentoBrick
                                 )
-                                Text(
-                                    if (recordEnvelope != null) {
-                                        "${engagementLabel(recordEnvelope.type)} · ${recordEnvelope.areaLabel}"
-                                    } else {
-                                        record.envelopeId
-                                    },
-                                    color = TextMuted,
-                                    fontSize = 13.sp
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        incidentCategoryLabel(record.category),
+                                        color = primaryColor,
+                                        fontSize = 16.sp,
+                                        lineHeight = 21.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        if (recordEnvelope != null) {
+                                            "${engagementLabel(recordEnvelope.type)} · ${recordEnvelope.areaLabel}"
+                                        } else {
+                                            record.envelopeId
+                                        },
+                                        color = secondaryColor,
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp
+                                    )
+                                }
+                                Icon(
+                                    Icons.Filled.ChevronRight,
+                                    contentDescription = null,
+                                    tint = secondaryColor
                                 )
                             }
-                            Icon(
-                                Icons.Filled.ChevronRight,
-                                contentDescription = null,
-                                tint = TextFaint
-                            )
+                            if (recordEnvelope != null) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                BentoPill(
+                                    text = statusLabel(recordEnvelope.status),
+                                    containerColor = when (recordEnvelope.status) {
+                                        "LIVE" -> BentoMustard
+                                        "PROPOSED" -> BentoMustardSoft
+                                        else -> BentoSurfaceMuted
+                                    },
+                                    contentColor = when (recordEnvelope.status) {
+                                        "LIVE", "PROPOSED" -> BentoMustardInk
+                                        else -> BentoSlate
+                                    }
+                                )
+                            }
                         }
                     }
                 }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            BentoColumnCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = BentoSlate,
+                contentColor = Color.White
+            ) {
+                Text(
+                    stringResource(R.string.incidents_recorded_local),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }
@@ -372,7 +486,7 @@ fun IncidentDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900))),
+            .background(BentoBackground),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
@@ -393,92 +507,173 @@ fun IncidentDetailScreen(
                         .padding(vertical = 48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(color = Gold)
+                    CircularProgressIndicator(color = BentoTeal)
                 }
                 return@Column
             }
             if (record == null) {
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.incidents_no_report), color = TextSecondary, fontSize = 14.sp)
                 }
                 return@Column
             }
-            Text(
-                incidentCategoryLabel(record.category),
-                color = TextPrimary,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            if (state.envelopeType.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}",
-                    color = TextSecondary,
-                    fontSize = 14.sp
+            // Focal slate tile: what kind of incident, and where.
+            BentoColumnCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = BentoSlate,
+                contentColor = Color.White
+            ) {
+                BentoIconChip(
+                    icon = Icons.Filled.Report,
+                    containerColor = BentoBrickSoft,
+                    contentColor = BentoBrick
                 )
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    incidentCategoryLabel(record.category),
+                    color = Color.White,
+                    fontSize = 26.sp,
+                    lineHeight = 31.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                if (state.envelopeType.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(5.dp))
+                    Text(
+                        "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}",
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            GlassColumnCard {
-                Text(record.narrative, color = TextPrimary, fontSize = 15.sp)
+            Spacer(modifier = Modifier.height(12.dp))
+            BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                Text(record.narrative, color = BentoInk, fontSize = 15.sp, lineHeight = 22.sp)
             }
             if (!record.outcome.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(stringResource(R.string.incidents_follow_up), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(record.outcome, color = TextSecondary, fontSize = 14.sp)
+                Spacer(modifier = Modifier.height(12.dp))
+                BentoColumnCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = BentoMustardSoft,
+                    contentColor = BentoMustardInk
+                ) {
+                    Text(
+                        stringResource(R.string.incidents_follow_up),
+                        color = BentoMustardInk,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        record.outcome,
+                        color = BentoMustardInk,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(stringResource(R.string.incidents_attached), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(20.dp))
+            Text(
+                stringResource(R.string.incidents_attached),
+                color = BentoInk,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Spacer(modifier = Modifier.height(10.dp))
             if (attachedIds.isEmpty()) {
                 Text(stringResource(R.string.incidents_none_attached), color = TextSecondary, fontSize = 14.sp)
             } else {
-                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     attachedItems.forEach { item ->
-                        GlassCard(
+                        val containerColor = when (item.type) {
+                            "PHOTO" -> BentoSurface
+                            "AUDIO" -> BentoMustard
+                            "VIDEO" -> BentoBrick
+                            else -> BentoSlate
+                        }
+                        val primaryColor = when (item.type) {
+                            "PHOTO" -> BentoInk
+                            "AUDIO" -> BentoMustardInk
+                            else -> Color.White
+                        }
+                        val secondaryColor = when (item.type) {
+                            "PHOTO" -> TextMuted
+                            "AUDIO" -> BentoMustardInk.copy(alpha = 0.8f)
+                            else -> Color.White.copy(alpha = 0.85f)
+                        }
+                        val typeIcon = when (item.type) {
+                            "PHOTO" -> Icons.Filled.PhotoCamera
+                            "AUDIO" -> Icons.Filled.Mic
+                            "VIDEO" -> Icons.Filled.Videocam
+                            else -> Icons.Filled.Description
+                        }
+                        BentoCard(
                             modifier = Modifier.fillMaxWidth(),
-                            onClick = { onOpenEvidence(item.id) }
+                            onClick = { onOpenEvidence(item.id) },
+                            containerColor = containerColor,
+                            contentColor = primaryColor
                         ) {
+                            BentoIconChip(
+                                icon = typeIcon,
+                                containerColor = if (item.type == "PHOTO") BentoTealSoft else BentoSurface,
+                                contentColor = if (item.type == "PHOTO") BentoTeal else primaryColor
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     evidenceTypeLabel(item.type),
-                                    color = TextPrimary,
+                                    color = primaryColor,
                                     fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.ExtraBold
                                 )
-                                Text(item.fileReference, color = TextMuted, fontSize = 13.sp)
+                                Text(
+                                    item.fileReference,
+                                    color = secondaryColor,
+                                    fontSize = 13.sp
+                                )
                             }
                             Icon(
                                 Icons.Filled.ChevronRight,
                                 contentDescription = null,
-                                tint = TextFaint
+                                tint = secondaryColor
                             )
                         }
                     }
                     unknownIds.forEach { id ->
-                        GlassCard(
+                        BentoCard(
                             modifier = Modifier.fillMaxWidth(),
-                            onClick = { onOpenEvidence(id) }
+                            onClick = { onOpenEvidence(id) },
+                            containerColor = BentoSlate,
+                            contentColor = Color.White
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(id, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Text(id, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             }
                             Icon(
                                 Icons.Filled.ChevronRight,
                                 contentDescription = null,
-                                tint = TextFaint
+                                tint = Color.White.copy(alpha = 0.85f)
                             )
                         }
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(20.dp))
-            Text(
-                stringResource(R.string.incidents_recorded_local),
-                color = TextMuted,
-                fontSize = 13.sp
-            )
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+            // The honesty line, once, on its own slate tile.
+            BentoColumnCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = BentoSlate,
+                contentColor = Color.White
+            ) {
+                Text(
+                    stringResource(R.string.incidents_recorded_local),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
             // PDF labels: the helpers are composable (they read
             // strings), so resolve them here in the composable body.
             // Neither the click handler nor the coroutine below is a
@@ -488,13 +683,13 @@ fun IncidentDetailScreen(
             } else {
                 ""
             }
-            val pdfCategoryText = record?.let { incidentCategoryLabel(it.category) } ?: ""
+            val pdfCategoryText = incidentCategoryLabel(record.category)
             // PDF export: generated on this phone from the stored record
             // and shared through FileProvider.
-            GoldButton(
+            BentoButton(
                 text = if (isPreparingPdf) stringResource(R.string.incident_pdf_preparing) else stringResource(R.string.incident_pdf_share),
                 onClick = {
-                    val currentRecord = record ?: return@GoldButton
+                    val currentRecord = record
                     isPreparingPdf = true
                     pdfFailed = false
                     pdfScope.launch {
@@ -550,21 +745,24 @@ fun IncidentDetailScreen(
                         }
                     }
                 },
-                enabled = !isPreparingPdf
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.incident_pdf_source_note),
-                color = TextMuted,
-                fontSize = 13.sp
+                enabled = !isPreparingPdf,
+                containerColor = BentoTeal,
+                contentColor = Color.White
             )
             if (pdfFailed) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    stringResource(R.string.incident_pdf_failed),
-                    color = TextSecondary,
-                    fontSize = 14.sp
-                )
+                Spacer(modifier = Modifier.height(12.dp))
+                BentoColumnCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = BentoBrickSoft,
+                    contentColor = BentoBrick
+                ) {
+                    Text(
+                        stringResource(R.string.incident_pdf_failed),
+                        color = BentoBrick,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }

@@ -23,16 +23,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -49,10 +60,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -87,18 +99,25 @@ import com.barsentinel.domain.settings.ExportSettings
 import com.barsentinel.domain.settings.ExportTimelineEvent
 import com.barsentinel.domain.settings.SettingsValidation
 import com.barsentinel.domain.settings.SosConfirmationMode
-import com.barsentinel.ui.components.GlassCard
-import com.barsentinel.ui.components.GlassColumnCard
-import com.barsentinel.ui.components.GoldButton
+import com.barsentinel.ui.components.BentoCard
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.theme.Danger
 import com.barsentinel.ui.theme.DangerText
-import com.barsentinel.ui.theme.GlassBorder
-import com.barsentinel.ui.theme.GlassSurface
-import com.barsentinel.ui.theme.Gold
-import com.barsentinel.ui.theme.GoldBorder
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
+import com.barsentinel.ui.theme.BentoBorder
+import com.barsentinel.ui.theme.BentoBrickSoft
+import com.barsentinel.ui.theme.BentoInk
+import com.barsentinel.ui.theme.BentoMustard
+import com.barsentinel.ui.theme.BentoMustardInk
+import com.barsentinel.ui.theme.BentoMustardSoft
+import com.barsentinel.ui.theme.BentoSlate
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoSurfaceMuted
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoTealDeep
+import com.barsentinel.ui.theme.BentoTealSoft
+import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.Success
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
@@ -618,6 +637,7 @@ fun SettingsScreen(
     val deleteAccountFailed = state.deleteAccountFailed
     val deleteDone = state.deleteDone
 
+    val signedInUser = remember { app.container.authRepository.currentUser() }
     var phoneText by remember(savedOwnPhone) { mutableStateOf(savedOwnPhone) }
     var contactName by remember { mutableStateOf("") }
     var contactPhone by remember { mutableStateOf("") }
@@ -642,7 +662,7 @@ fun SettingsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .background(BentoBackground)
     ) {
         Column(
             modifier = Modifier
@@ -664,21 +684,74 @@ fun SettingsScreen(
             ) {
                 Text(
                     stringResource(R.string.settings_title),
-                    color = TextPrimary,
-                    fontSize = 26.sp,
+                    color = BentoInk,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.settings_subtitle),
-                    color = TextMuted,
-                    fontSize = 14.sp
-                )
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Focal tile: mustard avatar and white name on teal.
+                BentoCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = BentoTeal,
+                    contentColor = Color.White
+                ) {
+                    val profileName = signedInUser?.displayName
+                        ?.takeIf { it.isNotBlank() }
+                        ?: signedInUser?.email.orEmpty()
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(BentoMustard),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val initials = settingsInitials(profileName)
+                        if (initials.isNotEmpty()) {
+                            Text(
+                                initials,
+                                color = BentoMustardInk,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        } else {
+                            Icon(
+                                Icons.Filled.Person,
+                                contentDescription = null,
+                                tint = BentoMustardInk,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        if (profileName.isNotBlank()) {
+                            Text(
+                                profileName,
+                                color = Color.White,
+                                fontSize = 20.sp,
+                                lineHeight = 25.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                        }
+                        Text(
+                            stringResource(R.string.settings_subtitle),
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(16.dp))
 
                 if (message != null) {
-                    GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(message.resolve(), color = Success, fontSize = 14.sp)
+                    BentoColumnCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = BentoTealSoft,
+                        contentColor = BentoTealDeep
+                    ) {
+                        Text(message.resolve(), color = BentoTealDeep, fontSize = 14.sp, lineHeight = 19.sp)
                         Spacer(modifier = Modifier.height(6.dp))
                         TextButton(onClick = { viewModel.clearFeedback() }) {
                             Text(stringResource(R.string.common_dismiss), color = TextSecondary, fontSize = 13.sp)
@@ -687,8 +760,12 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
                 if (error != null) {
-                    GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(error.resolve(), color = DangerText, fontSize = 14.sp)
+                    BentoColumnCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = BentoBrickSoft,
+                        contentColor = DangerText
+                    ) {
+                        Text(error.resolve(), color = DangerText, fontSize = 14.sp, lineHeight = 19.sp)
                         Spacer(modifier = Modifier.height(6.dp))
                         TextButton(onClick = { viewModel.clearFeedback() }) {
                             Text(stringResource(R.string.common_dismiss), color = TextSecondary, fontSize = 13.sp)
@@ -697,9 +774,12 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
-                // Language
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    SectionTitle(stringResource(R.string.settings_language))
+                // Language and check-in reminders, one grouped tile.
+                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    SettingsRowHeader(
+                        icon = Icons.Filled.Language,
+                        title = stringResource(R.string.settings_language)
+                    )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.settings_language_hint),
@@ -722,12 +802,11 @@ fun SettingsScreen(
                             (context as? Activity)?.recreate()
                         }
                     )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Check-in default
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    SectionTitle(stringResource(R.string.settings_interval))
+                    SettingsDivider()
+                    SettingsRowHeader(
+                        icon = Icons.Filled.Notifications,
+                        title = stringResource(R.string.settings_interval)
+                    )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.settings_interval_hint),
@@ -749,9 +828,12 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // SOS window
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    SectionTitle(stringResource(R.string.settings_sos_window))
+                // SOS window and confirmation, one grouped tile.
+                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    SettingsRowHeader(
+                        icon = Icons.Filled.Timer,
+                        title = stringResource(R.string.settings_sos_window)
+                    )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.settings_sos_window_hint),
@@ -770,12 +852,12 @@ fun SettingsScreen(
                             if (seconds != null) viewModel.setSosWindow(seconds)
                         }
                     )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // SOS confirmation: hold 3 seconds (recommended) or one tap.
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    SectionTitle(stringResource(R.string.settings_sos_confirmation))
+                    SettingsDivider()
+                    // SOS confirmation: hold 3 seconds (recommended) or one tap.
+                    SettingsRowHeader(
+                        icon = Icons.Filled.Shield,
+                        title = stringResource(R.string.settings_sos_confirmation)
+                    )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.settings_sos_confirmation_hint),
@@ -795,9 +877,12 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // My phone number
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    SectionTitle(stringResource(R.string.settings_phone))
+                // My phone number and trusted contacts, one grouped tile.
+                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    SettingsRowHeader(
+                        icon = Icons.Filled.Phone,
+                        title = stringResource(R.string.settings_phone)
+                    )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.settings_phone_hint),
@@ -812,17 +897,16 @@ fun SettingsScreen(
                         placeholder = stringResource(R.string.settings_phone_placeholder)
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    GoldButton(
+                    BentoButton(
                         text = if (isBusy) stringResource(R.string.common_saving) else stringResource(R.string.settings_save_phone),
                         onClick = { viewModel.saveOwnPhone(phoneText) },
                         enabled = !isBusy
                     )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Trusted contacts
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    SectionTitle(stringResource(R.string.settings_contacts))
+                    SettingsDivider()
+                    SettingsRowHeader(
+                        icon = Icons.Filled.Group,
+                        title = stringResource(R.string.settings_contacts)
+                    )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.settings_contacts_hint),
@@ -831,7 +915,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     if (isLoading) {
-                        CircularProgressIndicator(color = Gold, modifier = Modifier.size(24.dp))
+                        CircularProgressIndicator(color = BentoTeal, modifier = Modifier.size(24.dp))
                     } else if (contacts.isEmpty()) {
                         Text(
                             stringResource(R.string.settings_no_contacts),
@@ -846,6 +930,21 @@ fun SettingsScreen(
                                     .padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(BentoMustardSoft),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        settingsInitials(contact.name),
+                                        color = BentoMustardInk,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         contact.name,
@@ -908,7 +1007,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     val editingId = editing?.id
-                    GoldButton(
+                    BentoButton(
                         text = if (editingId != null) {
                             if (isBusy) stringResource(R.string.common_saving) else stringResource(R.string.settings_save_changes)
                         } else {
@@ -957,9 +1056,12 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Export my data
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    SectionTitle(stringResource(R.string.settings_export))
+                // Export and delete, one grouped tile.
+                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    SettingsRowHeader(
+                        icon = Icons.Filled.Download,
+                        title = stringResource(R.string.settings_export)
+                    )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.settings_export_hint),
@@ -967,7 +1069,7 @@ fun SettingsScreen(
                         fontSize = 13.sp
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    GoldButton(
+                    BentoButton(
                         text = if (isBusy) stringResource(R.string.settings_preparing) else stringResource(R.string.settings_prepare_export),
                         onClick = { viewModel.exportData() },
                         enabled = !isBusy
@@ -985,8 +1087,10 @@ fun SettingsScreen(
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        GoldButton(
+                        BentoButton(
                             text = stringResource(R.string.settings_share_export),
+                            containerColor = BentoMustard,
+                            contentColor = BentoMustardInk,
                             onClick = {
                                 val uri = FileProvider.getUriForFile(
                                     context,
@@ -1005,12 +1109,13 @@ fun SettingsScreen(
                             enabled = !isBusy
                         )
                     }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Delete my data
-                GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    SectionTitle(stringResource(R.string.settings_delete))
+                    SettingsDivider()
+                    SettingsRowHeader(
+                        icon = Icons.Filled.Delete,
+                        title = stringResource(R.string.settings_delete),
+                        chipColor = BentoBrickSoft,
+                        chipContentColor = DangerText
+                    )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.settings_delete_hint),
@@ -1030,7 +1135,7 @@ fun SettingsScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                stringResource(R.string.settings_delete),
+                                stringResource(R.string.settings_delete_everything),
                                 color = DangerText,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -1045,32 +1150,31 @@ fun SettingsScreen(
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        GoldButton(
+                        BentoButton(
                             text = if (isBusy) stringResource(R.string.settings_deleting) else stringResource(R.string.settings_delete_local_only),
                             onClick = { viewModel.deleteLocalDataOnly() },
-                            enabled = !isBusy
+                            enabled = !isBusy,
+                            containerColor = BentoSlate,
+                            contentColor = Color.White
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Sign out
-                GlassCard(modifier = Modifier.fillMaxWidth(), onClick = onSignOut) {
-                    Text(
-                        stringResource(R.string.settings_sign_out),
-                        color = TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                BentoButton(
+                    text = stringResource(R.string.settings_sign_out),
+                    onClick = onSignOut,
+                    containerColor = BentoSlate,
+                    contentColor = Color.White
+                )
                 Spacer(modifier = Modifier.height(8.dp))
                 if (isBusy) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        CircularProgressIndicator(color = Gold, modifier = Modifier.size(24.dp))
+                        CircularProgressIndicator(color = BentoTeal, modifier = Modifier.size(24.dp))
                     }
                 }
             }
@@ -1081,6 +1185,7 @@ fun SettingsScreen(
     if (pendingDelete != null) {
         AlertDialog(
             onDismissRequest = { contactPendingDelete = null },
+            containerColor = BentoSurface,
             title = { Text(stringResource(R.string.settings_remove_title, pendingDelete.name), color = TextPrimary) },
             text = {
                 Text(
@@ -1107,6 +1212,7 @@ fun SettingsScreen(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
+            containerColor = BentoSurface,
             title = { Text(stringResource(R.string.settings_delete_title), color = TextPrimary) },
             text = {
                 Text(
@@ -1131,15 +1237,53 @@ fun SettingsScreen(
     }
 }
 
+/**
+ * Section header inside a grouped white tile: icon chip and ink label.
+ * The controls for the setting sit directly below and show the current
+ * value themselves, so the header repeats nothing.
+ */
 @Composable
-private fun SectionTitle(title: String) {
-    Text(
-        title,
-        color = TextPrimary,
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Bold
-    )
+private fun SettingsRowHeader(
+    icon: ImageVector,
+    title: String,
+    chipColor: Color = BentoTealSoft,
+    chipContentColor: Color = BentoInk
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BentoIconChip(
+            icon = icon,
+            containerColor = chipColor,
+            contentColor = chipContentColor
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            title,
+            color = BentoInk,
+            fontSize = 16.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f)
+        )
+    }
 }
+
+@Composable
+private fun SettingsDivider() {
+    Spacer(modifier = Modifier.height(18.dp))
+    HorizontalDivider(color = BentoBorder)
+    Spacer(modifier = Modifier.height(18.dp))
+}
+
+/** Up to two initials for avatar tiles; empty when unknown. */
+private fun settingsInitials(name: String): String =
+    name.trim()
+        .split(Regex("\\s+"))
+        .filter { it.isNotEmpty() }
+        .take(2)
+        .joinToString("") { it.first().uppercaseChar().toString() }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1159,17 +1303,17 @@ private fun ChoiceChips(
             val isSelected = value == selected
             Surface(
                 shape = RoundedCornerShape(50),
-                color = if (isSelected) Gold else GlassSurface,
+                color = if (isSelected) BentoTeal else BentoSurfaceMuted,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp,
-                    if (isSelected) GoldBorder else GlassBorder
+                    if (isSelected) BentoTeal else BentoBorder
                 ),
                 onClick = { if (enabled) onSelect(value) }
             ) {
                 Text(
                     label,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    color = if (isSelected) Navy900 else TextPrimary,
+                    color = if (isSelected) Color.White else TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                 )
@@ -1194,11 +1338,13 @@ private fun SettingsTextField(
         colors = TextFieldDefaults.colors(
             focusedTextColor = TextPrimary,
             unfocusedTextColor = TextPrimary,
-            focusedContainerColor = GlassSurface,
-            unfocusedContainerColor = GlassSurface,
-            focusedIndicatorColor = Gold,
-            unfocusedIndicatorColor = GlassBorder,
-            cursorColor = Gold
+            focusedContainerColor = BentoSurfaceMuted,
+            unfocusedContainerColor = BentoSurfaceMuted,
+            focusedIndicatorColor = BentoTeal,
+            unfocusedIndicatorColor = BentoBorder,
+            focusedLabelColor = BentoTeal,
+            unfocusedLabelColor = TextMuted,
+            cursorColor = BentoTeal
         ),
         shape = BarSentinelShapes.medium,
         modifier = Modifier.fillMaxWidth()

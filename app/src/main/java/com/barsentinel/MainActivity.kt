@@ -5,7 +5,9 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +28,8 @@ import com.barsentinel.ui.auth.AuthViewModel
 import com.barsentinel.ui.auth.AuthViewModelFactory
 import com.barsentinel.ui.navigation.BarSentinelNavGraph
 import com.barsentinel.ui.theme.BarSentinelTheme
+import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoTeal
 
 /**
  * Single activity (spec §11). All screens are Compose destinations.
@@ -54,7 +58,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            ),
+            navigationBarStyle = SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            )
+        )
         setContent {
             BarSentinelTheme {
                 val app = applicationContext as BarSentinelApp
@@ -78,11 +91,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AuthLoadingScreen() {
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(BentoBackground),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(color = BentoTeal)
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = "Checking your sign-in…",

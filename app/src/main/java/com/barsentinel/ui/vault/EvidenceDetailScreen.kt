@@ -5,18 +5,27 @@ import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -25,8 +34,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,13 +47,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.data.local.EvidenceDao
 import com.barsentinel.data.local.EvidenceItemEntity
-import com.barsentinel.ui.components.GlassColumnCard
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoInk
+import com.barsentinel.ui.theme.BentoMustard
+import com.barsentinel.ui.theme.BentoMustardInk
+import com.barsentinel.ui.theme.BentoSlate
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
-import com.barsentinel.ui.theme.TextSecondary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -117,7 +132,7 @@ fun EvidenceDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900))),
+            .background(BentoBackground),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
@@ -133,48 +148,136 @@ fun EvidenceDetailScreen(
         ) {
             Text(
                 stringResource(R.string.vault_evidence_title),
-                color = TextPrimary,
-                fontSize = 26.sp,
+                color = BentoInk,
+                fontSize = 30.sp,
+                lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.vault_subtitle),
-                color = TextSecondary,
-                fontSize = 13.sp
             )
             Spacer(modifier = Modifier.height(16.dp))
 
             when {
                 state.isLoading -> Text(stringResource(R.string.common_loading), color = TextMuted, fontSize = 14.sp)
-                item == null -> GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                item == null -> BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         stringResource(R.string.vault_item_not_found),
                         color = TextMuted,
                         fontSize = 14.sp
                     )
                 }
-                else -> GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    DetailRow(stringResource(R.string.vault_type), evidenceTypeLabel(item.type))
-                    DetailRow(stringResource(R.string.vault_captured), formatTime(item.capturedAtEpochMillis))
-                    DetailRow(
-                        stringResource(R.string.vault_envelope),
-                        evidenceEnvelopeLabel(item.envelopeId)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text("SHA-256", color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    SelectionContainer {
-                        Text(item.sha256, color = TextPrimary, fontSize = 13.sp)
+                else -> {
+                    // Focal tile, coloured by the item's real type.
+                    val containerColor = when (item.type) {
+                        "PHOTO" -> BentoTeal
+                        "AUDIO" -> BentoMustard
+                        "VIDEO" -> BentoBrick
+                        else -> BentoSlate
+                    }
+                    val primaryColor = if (item.type == "AUDIO") BentoMustardInk else Color.White
+                    val secondaryColor = if (item.type == "AUDIO") {
+                        BentoMustardInk.copy(alpha = 0.8f)
+                    } else {
+                        Color.White.copy(alpha = 0.85f)
+                    }
+                    val typeIcon = when (item.type) {
+                        "PHOTO" -> Icons.Filled.PhotoCamera
+                        "AUDIO" -> Icons.Filled.Mic
+                        "VIDEO" -> Icons.Filled.Videocam
+                        else -> Icons.Filled.Description
+                    }
+                    BentoColumnCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = containerColor,
+                        contentColor = primaryColor
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .background(
+                                        if (item.type == "AUDIO") BentoInk else BentoSurface,
+                                        RoundedCornerShape(18.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    typeIcon,
+                                    contentDescription = null,
+                                    tint = if (item.type == "AUDIO") Color.White else containerColor,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    evidenceTypeLabel(item.type),
+                                    color = primaryColor,
+                                    fontSize = 22.sp,
+                                    lineHeight = 26.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    stringResource(R.string.vault_captured) +
+                                        " · " + formatTime(item.capturedAtEpochMillis),
+                                    color = secondaryColor,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp
+                                )
+                            }
+                        }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text(stringResource(R.string.vault_access_log), color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        item.accessLogReference ?: stringResource(R.string.vault_no_access),
-                        color = TextSecondary,
-                        fontSize = 13.sp
-                    )
+                    // Grouped metadata and the full hash, kept readable
+                    // and selectable; the hash wraps rather than clips.
+                    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        DetailRow(
+                            stringResource(R.string.vault_envelope),
+                            evidenceEnvelopeLabel(item.envelopeId)
+                        )
+                        Text(
+                            "SHA-256",
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(BentoTealSoft, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            SelectionContainer {
+                                Text(
+                                    item.sha256,
+                                    color = BentoInk,
+                                    fontSize = 13.sp,
+                                    lineHeight = 19.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BentoColumnCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = BentoSlate,
+                        contentColor = Color.White
+                    ) {
+                        Text(
+                            stringResource(R.string.vault_access_log),
+                            color = Color.White.copy(alpha = 0.75f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            item.accessLogReference ?: stringResource(R.string.vault_no_access),
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
+                        )
+                    }
                 }
             }
         }
@@ -183,8 +286,8 @@ fun EvidenceDetailScreen(
 
 @Composable
 private fun DetailRow(label: String, value: String) {
-    Text(label, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    Text(label, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
     Spacer(modifier = Modifier.height(2.dp))
-    Text(value, color = TextPrimary, fontSize = 15.sp)
-    Spacer(modifier = Modifier.height(10.dp))
+    Text(value, color = BentoInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    Spacer(modifier = Modifier.height(14.dp))
 }

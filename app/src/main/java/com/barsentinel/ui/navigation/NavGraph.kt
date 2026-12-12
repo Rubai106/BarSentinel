@@ -1,5 +1,13 @@
 package com.barsentinel.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -32,6 +40,8 @@ import com.barsentinel.ui.scenarios.ScenarioTesterScreen
 import com.barsentinel.ui.timeline.TimelineVerifyScreen
 import com.barsentinel.ui.vault.EvidenceDetailScreen
 import com.barsentinel.ui.vault.VaultScreen
+import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.LocalReducedMotion
 
 /**
  * Single-activity navigation (spec §11). Bottom navigation serves the
@@ -45,7 +55,9 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = currentRoute in Routes.bottomNavRoutes
 
+    val reducedMotion = LocalReducedMotion.current
     Scaffold(
+        containerColor = BentoBackground,
         bottomBar = {
             if (showBottomBar) {
                 BarSentinelBottomBar(
@@ -71,9 +83,28 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(BentoBackground)
                 .padding(padding)
         ) {
-            NavHost(navController = navController, startDestination = Routes.HOME) {
+            NavHost(
+                navController = navController,
+                startDestination = Routes.HOME,
+                enterTransition = {
+                    if (reducedMotion) EnterTransition.None
+                    else fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 24 }
+                },
+                exitTransition = {
+                    if (reducedMotion) ExitTransition.None else fadeOut(tween(160))
+                },
+                popEnterTransition = {
+                    if (reducedMotion) EnterTransition.None
+                    else fadeIn(tween(220)) + slideInVertically(tween(220)) { -it / 24 }
+                },
+                popExitTransition = {
+                    if (reducedMotion) ExitTransition.None
+                    else fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 24 }
+                }
+            ) {
                 composable(Routes.HOME) {
                     HomeScreen(
                         onStartEnvelope = { navController.navigate(Routes.COMPILE) },
@@ -106,8 +137,6 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                 composable(Routes.MORE) {
                     MoreScreen(
                         onOpenProfile = { navController.navigate(Routes.PROFILE) },
-                        onOpenEnvelopes = { navController.navigate(Routes.ENVELOPES) },
-                        onOpenVault = { navController.navigate(Routes.VAULT) },
                         onOpenIncidents = { navController.navigate(Routes.INCIDENTS) },
                         onOpenScenarios = { navController.navigate(Routes.SCENARIO_TESTER) },
                         onOpenPrivacy = { navController.navigate(Routes.PRIVACY_CENTRE) },

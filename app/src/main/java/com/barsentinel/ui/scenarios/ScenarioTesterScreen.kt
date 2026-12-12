@@ -17,9 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,24 +25,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barsentinel.domain.compiler.EngagementCompiler
 import com.barsentinel.domain.compiler.ScenarioOutcome
 import com.barsentinel.domain.compiler.ScenarioSuite
-import com.barsentinel.ui.components.GlassColumnCard
-import com.barsentinel.ui.theme.BarSentinelShapes
+import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoBrickSoft
+import com.barsentinel.ui.theme.BentoInk
 import com.barsentinel.ui.theme.Danger
-import com.barsentinel.ui.theme.DangerGlass
-import com.barsentinel.ui.theme.GlassSurface
-import com.barsentinel.ui.theme.Gold
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
-import com.barsentinel.ui.theme.Success
-import com.barsentinel.ui.theme.TextMuted
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoTealSoft
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 
@@ -65,7 +63,7 @@ fun ScenarioTesterScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .background(BentoBackground)
     ) {
         IconButton(onClick = onBack) {
             Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
@@ -96,30 +94,36 @@ fun ScenarioTesterScreen(onBack: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(16.dp))
 
-            GlassColumnCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.scenario_passed, passed, outcomes.size),
-                        color = if (passed == outcomes.size) Success else Danger,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        // Weighted so a long count (Bangla, large font scale)
-                        // wraps instead of pushing "Run again" off-screen.
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = { runId++ }) {
-                        Text(stringResource(R.string.scenario_run_again), color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
+            val allPassed = passed == outcomes.size
+            BentoColumnCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = if (allPassed) BentoTeal else BentoBrick,
+                contentColor = Color.White
+            ) {
+                Text(
+                    stringResource(R.string.scenario_passed, passed, outcomes.size),
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    lineHeight = 33.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    if (passed == outcomes.size) {
+                    if (allPassed) {
                         stringResource(R.string.scenario_gate_holds)
                     } else {
                         stringResource(R.string.scenario_gate_fails)
                     },
-                    color = TextSecondary,
-                    fontSize = 14.sp
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                BentoButton(
+                    text = stringResource(R.string.scenario_run_again),
+                    onClick = { runId++ },
+                    containerColor = BentoSurface,
+                    contentColor = BentoInk
                 )
             }
 
@@ -135,35 +139,29 @@ fun ScenarioTesterScreen(onBack: () -> Unit) {
 private fun CaseGroup(title: String, outcomes: List<ScenarioOutcome>) {
     Text(title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
     Spacer(modifier = Modifier.height(10.dp))
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         outcomes.forEach { outcome ->
-            Row(verticalAlignment = Alignment.Top) {
-                Surface(
-                    shape = BarSentinelShapes.small,
-                    color = if (outcome.passed) GlassSurface else DangerGlass
-                ) {
-                    Text(
-                        outcome.id,
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BentoPill(
+                        text = outcome.id,
+                        containerColor = if (outcome.passed) BentoTealSoft else BentoBrickSoft,
+                        contentColor = if (outcome.passed) BentoTeal else BentoBrick,
+                        showDot = false
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    BentoPill(
+                        text = if (outcome.passed) stringResource(R.string.scenario_pass) else stringResource(R.string.scenario_fail),
+                        containerColor = if (outcome.passed) BentoTeal else BentoBrick,
+                        contentColor = Color.White
                     )
                 }
-                Spacer(modifier = Modifier.padding(horizontal = 6.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(outcome.label, color = TextPrimary, fontSize = 14.sp)
-                    if (!outcome.passed) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(outcome.detail, color = Danger, fontSize = 13.sp)
-                    }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(outcome.label, color = TextPrimary, fontSize = 14.sp, lineHeight = 19.sp)
+                if (!outcome.passed) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(outcome.detail, color = Danger, fontSize = 13.sp, lineHeight = 18.sp)
                 }
-                Text(
-                    if (outcome.passed) stringResource(R.string.scenario_pass) else stringResource(R.string.scenario_fail),
-                    color = if (outcome.passed) Success else Danger,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
-                )
             }
         }
     }

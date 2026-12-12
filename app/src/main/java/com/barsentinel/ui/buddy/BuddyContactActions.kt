@@ -8,11 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,10 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barsentinel.R
 import com.barsentinel.domain.buddy.BuddyContactResolver
-import com.barsentinel.ui.components.GoldButton
-import com.barsentinel.ui.theme.GlassSurface
+import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.theme.BentoSlate
+import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.TextMuted
-import com.barsentinel.ui.theme.TextPrimary
 
 /**
  * Call / Message actions for one watched envelope (spec §11, screen 7).
@@ -56,7 +56,7 @@ fun BuddyContactActions(
 
     Column(modifier = modifier) {
         if (availability.canCall) {
-            GoldButton(
+            BentoButton(
                 text = stringResource(R.string.buddy_contact_call),
                 onClick = { dial(context, availability.callPhone!!) }
             )
@@ -71,33 +71,16 @@ fun BuddyContactActions(
         }
         Spacer(modifier = Modifier.height(10.dp))
         if (availability.canMessage) {
-            TextButton(
+            BentoButton(
+                text = stringResource(R.string.buddy_contact_message),
                 onClick = { textMessage(context, availability.messagePhone!!) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    stringResource(R.string.buddy_contact_message),
-                    color = TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                containerColor = BentoSlate
+            )
         } else {
-            // No number to message: no button at all, just the plain note
-            // below — a button that cannot work never looks tappable.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 15.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    stringResource(R.string.buddy_contact_message),
-                    color = TextMuted,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            // No number to message: a flat muted pill, never tappable,
+            // with the plain note below saying why.
+            DisabledActionButton(text = stringResource(R.string.buddy_contact_message))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 stringResource(R.string.buddy_contact_no_trusted_number),
                 color = TextMuted,
@@ -108,8 +91,8 @@ fun BuddyContactActions(
 }
 
 /**
- * The disabled look for the gold primary action: same pill shape and
- * size as [GoldButton], but a flat glass surface with muted text, so a
+ * The disabled look for the primary action: same pill shape and
+ * size as [BentoButton], but a flat muted tile with muted text, so a
  * button that cannot work never looks tappable.
  */
 @Composable
@@ -117,10 +100,12 @@ private fun DisabledActionButton(text: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(50),
-        color = GlassSurface
+        color = BentoSurfaceMuted
     ) {
         Box(
-            modifier = Modifier.padding(vertical = 15.dp),
+            modifier = Modifier
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(

@@ -4,30 +4,47 @@ import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.barsentinel.ui.components.GlassColumnCard
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoBrickSoft
+import com.barsentinel.ui.theme.BentoInk
+import com.barsentinel.ui.theme.BentoMustardInk
+import com.barsentinel.ui.theme.BentoMustardSoft
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoSurfaceMuted
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
@@ -43,7 +60,7 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .background(BentoBackground)
     ) {
         IconButton(onClick = onBack) {
             Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
@@ -61,56 +78,121 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
         ) {
             Text(
                 stringResource(R.string.home_privacy),
-                color = TextPrimary,
-                fontSize = 26.sp,
+                color = BentoInk,
+                fontSize = 30.sp,
+                lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.privacy_intro),
-                color = TextSecondary,
-                fontSize = 14.sp
-            )
+            Spacer(modifier = Modifier.height(14.dp))
+            // The plain-language promise, once, on the focal tile.
+            BentoColumnCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = BentoTeal,
+                contentColor = Color.White
+            ) {
+                BentoIconChip(
+                    icon = Icons.Filled.Shield,
+                    containerColor = BentoSurface,
+                    contentColor = BentoTeal
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    stringResource(R.string.privacy_intro),
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
 
-            Section(stringResource(R.string.privacy_who)) {
+            Section(
+                title = stringResource(R.string.privacy_who),
+                icon = Icons.Filled.Visibility,
+                chipColor = BentoTealSoft,
+                chipContentColor = BentoTeal
+            ) {
                 Body(stringResource(R.string.privacy_who_1))
                 Body(stringResource(R.string.privacy_who_2))
                 Body(stringResource(R.string.privacy_who_3))
             }
-            Section(stringResource(R.string.privacy_location)) {
+            Section(
+                title = stringResource(R.string.privacy_location),
+                icon = Icons.Filled.LocationOn,
+                chipColor = BentoMustardSoft,
+                chipContentColor = BentoMustardInk
+            ) {
                 Body(stringResource(R.string.privacy_location_body))
             }
-            Section(stringResource(R.string.privacy_cannot)) {
+            Section(
+                title = stringResource(R.string.privacy_cannot),
+                icon = Icons.Filled.Block,
+                chipColor = BentoSurface,
+                chipContentColor = BentoBrick,
+                containerColor = BentoBrickSoft
+            ) {
                 Body(stringResource(R.string.privacy_cannot_1))
                 Body(stringResource(R.string.privacy_cannot_2))
                 Body(stringResource(R.string.privacy_cannot_3))
                 Body(stringResource(R.string.privacy_cannot_4))
             }
-            Section(stringResource(R.string.privacy_permissions)) {
+            Section(
+                title = stringResource(R.string.privacy_permissions),
+                icon = Icons.Filled.VpnKey,
+                chipColor = BentoTealSoft,
+                chipContentColor = BentoTeal
+            ) {
                 Body(stringResource(R.string.privacy_permissions_body))
             }
-            Section(stringResource(R.string.privacy_data)) {
+            Section(
+                title = stringResource(R.string.privacy_data),
+                icon = Icons.Filled.Folder,
+                chipColor = BentoSurfaceMuted,
+                chipContentColor = BentoInk
+            ) {
                 Body(stringResource(R.string.privacy_data_1))
                 Body(stringResource(R.string.privacy_data_2))
                 Body(stringResource(R.string.privacy_data_3))
                 Body(stringResource(R.string.privacy_data_4))
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Text(
                 stringResource(R.string.privacy_footer),
                 color = TextMuted,
-                fontSize = 12.5.sp
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp
             )
         }
     }
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Spacer(modifier = Modifier.height(22.dp))
-    GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
-        Text(title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(6.dp))
+private fun Section(
+    title: String,
+    icon: ImageVector,
+    chipColor: Color,
+    chipContentColor: Color,
+    containerColor: Color = BentoSurface,
+    content: @Composable () -> Unit
+) {
+    Spacer(modifier = Modifier.height(12.dp))
+    BentoColumnCard(modifier = Modifier.fillMaxWidth(), containerColor = containerColor) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BentoIconChip(
+                icon = icon,
+                containerColor = chipColor,
+                contentColor = chipContentColor
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                title,
+                color = BentoInk,
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
         content()
     }
 }
@@ -121,6 +203,7 @@ private fun Body(text: String) {
         text,
         color = TextSecondary,
         fontSize = 14.sp,
+        lineHeight = 20.sp,
         modifier = Modifier.padding(bottom = 8.dp)
     )
 }

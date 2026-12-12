@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="navy_900">#081120</color>
-    <color name="navy_800">#0A1628</color>
-    <color name="gold_500">#E8B95A</color>
+    <color name="bento_background">#E8EAED</color>
+    <color name="bento_teal">#0B5563</color>
+    <color name="bento_mustard">#E3A008</color>
 </resources>

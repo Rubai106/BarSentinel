@@ -3,46 +3,46 @@ package com.barsentinel.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * Design tokens from the approved Home mockup (19 Nov 2026): Material 3
- * Expressive base, deep-navy data screens (Tide Guide / Moonlitt), glass
- * cards, warm gold accent (spec §11 palette: deep navy + warm gold,
- * no decorative gradients on surfaces — the only gradient is the gold
- * button fill and the shield artwork itself).
+ * Direction 46 — Bento.
  *
- * Glass (Dec 2026, from the approved frosted-glass mockup): the surface
- * is ~13% white so the navy behind shows through, the border is bright
- * enough to read, and every card carries a [GlassHighlight] line along
- * its top inside edge — the light edge that makes the frost read as
- * glass instead of a flat dark card.
+ * Bold flat colour-block tiles on a cool grey canvas. Deep teal carries
+ * the focal tile and active navigation, mustard marks live/accent
+ * states, brick and slate support secondary tiles, and saturated red is
+ * reserved for SOS alone.
  */
-val Navy900 = Color(0xFF081120)
-val Navy800 = Color(0xFF0A1628)
-val Navy700 = Color(0xFF0C1B33)
-val Navy600 = Color(0xFF142036)
-val Navy500 = Color(0xFF1E2E4A)
+val BentoBackground = Color(0xFFE8EAED)
+val BentoSurface = Color(0xFFFFFFFF)
+val BentoSurfaceMuted = Color(0xFFF1F5F9)
+val BentoInk = Color(0xFF1E293B)
+val BentoSlate = Color(0xFF334155)
+val BentoMuted = Color(0xFF64748B)
+val BentoFaint = Color(0xFF94A3B8)
+val BentoBorder = Color(0xFFD7DEE8)
 
-val Gold = Color(0xFFE8B95A)
-val GoldDeep = Color(0xFFD9A441)
-val GoldDarkText = Color(0xFF1A1206)
+val BentoTeal = Color(0xFF0B5563)
+val BentoTealDeep = Color(0xFF083F49)
+val BentoTealSoft = Color(0xFFD7EBEE)
 
-val TextPrimary = Color(0xFFF2F5FA)
-val TextSecondary = Color(0xFFC6D0E0)
-val TextMuted = Color(0xFF9AA8C0)
-val TextFaint = Color(0xFF66788F)
+val BentoMustard = Color(0xFFE3A008)
+val BentoMustardSoft = Color(0xFFF6E3B4)
+val BentoMustardInk = Color(0xFF5C4300)
 
-val Success = Color(0xFF3ECF8E)
-val Danger = Color(0xFFE5484D)
-val DangerText = Color(0xFFFF8589)
-val DangerMuted = Color(0xFFC98A8D)
-val InfoBlue = Color(0xFF5B8DEF)
-val AvatarViolet = Color(0xFF8B5CF6)
+val BentoBrick = Color(0xFFB3402A)
+val BentoBrickSoft = Color(0xFFF3D9D2)
 
-val GlassSurface = Color(0x21FFFFFF)
-val GlassSurfaceStrong = Color(0xE0142036)
-val GlassBorder = Color(0x47FFFFFF)
-/** Bright top edge on a glass card: the light line that makes the frost read as glass. */
-val GlassHighlight = Color(0x59FFFFFF)
-val GoldGlass = Color(0x24E8B95A)
-val GoldBorder = Color(0x59E8B95A)
-val DangerGlass = Color(0x1FE5484D)
-val DangerBorder = Color(0xA6E5484D)
+val BentoSos = Color(0xFFD7261E)
+val BentoSosDeep = Color(0xFFA81510)
+
+/** Semantic text and state aliases used across screens. */
+val TextPrimary = BentoInk
+val TextSecondary = BentoSlate
+val TextMuted = BentoMuted
+val TextFaint = BentoFaint
+val Success = BentoTeal
+val Danger = BentoBrick
+val DangerText = BentoBrick
+val DangerMuted = BentoMuted
+val DangerSoft = BentoBrickSoft
+val DangerBorder = BentoBrick
+val Info = BentoTeal
+val AvatarAccent = BentoMustard

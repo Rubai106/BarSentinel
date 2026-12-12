@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,8 +16,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
@@ -29,7 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -38,20 +43,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.barsentinel.ui.components.GlassColumnCard
-import com.barsentinel.ui.components.GoldButton
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.BentoShield
 import com.barsentinel.ui.theme.BarSentinelShapes
 import com.barsentinel.ui.theme.Danger
-import com.barsentinel.ui.theme.DangerBorder
-import com.barsentinel.ui.theme.DangerGlass
-import com.barsentinel.ui.theme.GlassBorder
-import com.barsentinel.ui.theme.Gold
-import com.barsentinel.ui.theme.GoldBorder
-import com.barsentinel.ui.theme.GoldGlass
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
-import com.barsentinel.ui.theme.Success
+import com.barsentinel.ui.theme.BentoBorder
+import com.barsentinel.ui.theme.BentoBrickSoft
+import com.barsentinel.ui.theme.BentoInk
+import com.barsentinel.ui.theme.BentoMustard
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoSurfaceMuted
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoTealDeep
+import com.barsentinel.ui.theme.BentoTealSoft
+import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
@@ -71,10 +77,16 @@ fun AuthScreen(viewModel: AuthViewModel) {
     // keyboard covers the lower fields and the button with no way for the
     // form to scroll above it. The top/bottom padding shrinks to match
     // (the bars now supply the rest), so the spacing looks the same.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BentoBackground)
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .widthIn(max = 560.dp)
+            .align(Alignment.TopCenter)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -82,25 +94,47 @@ fun AuthScreen(viewModel: AuthViewModel) {
             .padding(horizontal = 22.dp)
             .padding(top = 24.dp, bottom = 24.dp)
     ) {
-        Text(
-            "BarSentinel",
-            color = TextPrimary,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            stringResource(R.string.auth_intro),
-            color = TextSecondary,
-            fontSize = 14.sp
-        )
-        Spacer(modifier = Modifier.height(24.dp))
+        // Focal tile: shield, name and intro on flat teal.
+        BentoColumnCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = BentoTeal,
+            contentColor = Color.White
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BentoShield(
+                    modifier = Modifier.size(54.dp),
+                    containerColor = Color.White,
+                    checkColor = BentoMustard
+                )
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "BarSentinel",
+                        color = Color.White,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.auth_intro),
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
 
         if (!state.isConfigured) {
-            GlassColumnCard {
+            BentoColumnCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = BentoBrickSoft,
+                contentColor = BentoInk
+            ) {
                 Text(
                     stringResource(R.string.auth_firebase_not_setup_title),
-                    color = TextPrimary,
+                    color = BentoInk,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -114,6 +148,7 @@ fun AuthScreen(viewModel: AuthViewModel) {
             return@Column
         }
 
+        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
         ModeSwitch(
             mode = state.mode,
             onModeChange = { viewModel.setMode(it) }
@@ -158,7 +193,7 @@ fun AuthScreen(viewModel: AuthViewModel) {
             )
         }
         Spacer(modifier = Modifier.height(16.dp))
-        GoldButton(
+        BentoButton(
             text = when {
                 state.isBusy && state.mode == AuthMode.REGISTER -> stringResource(R.string.auth_creating_account)
                 state.isBusy -> stringResource(R.string.auth_signing_in)
@@ -179,41 +214,41 @@ fun AuthScreen(viewModel: AuthViewModel) {
                     onClick = { viewModel.forgotPassword() },
                     enabled = !state.isBusy
                 ) {
-                    Text(stringResource(R.string.auth_forgot_password), color = Gold, fontSize = 14.sp)
+                    Text(stringResource(R.string.auth_forgot_password), color = BentoTeal, fontSize = 14.sp)
                 }
             }
         }
 
+        }
+
         state.error?.let { error ->
             Spacer(modifier = Modifier.height(12.dp))
-            Surface(
-                shape = BarSentinelShapes.medium,
-                color = DangerGlass,
-                border = BorderStroke(1.dp, DangerBorder),
-                modifier = Modifier.fillMaxWidth()
+            BentoColumnCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = BentoBrickSoft,
+                contentColor = Danger
             ) {
                 Text(
                     error.resolve(),
                     color = Danger,
                     fontSize = 14.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    lineHeight = 19.sp
                 )
             }
         }
 
         state.notice?.let { notice ->
             Spacer(modifier = Modifier.height(12.dp))
-            Surface(
-                shape = BarSentinelShapes.medium,
-                color = GoldGlass,
-                border = BorderStroke(1.dp, GoldBorder),
-                modifier = Modifier.fillMaxWidth()
+            BentoColumnCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = BentoTealSoft,
+                contentColor = BentoTealDeep
             ) {
                 Text(
                     notice.resolve(),
-                    color = Success,
+                    color = BentoTealDeep,
                     fontSize = 14.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    lineHeight = 19.sp
                 )
             }
         }
@@ -234,6 +269,7 @@ fun AuthScreen(viewModel: AuthViewModel) {
             modifier = Modifier.fillMaxWidth()
         )
     }
+    }
 }
 
 @Composable
@@ -242,17 +278,17 @@ private fun ModeSwitch(mode: AuthMode, onModeChange: (AuthMode) -> Unit) {
         AuthMode.values().forEach { option ->
             val selected = option == mode
             Surface(
-                shape = BarSentinelShapes.medium,
-                color = if (selected) GoldGlass else com.barsentinel.ui.theme.GlassSurface,
-                border = BorderStroke(1.dp, if (selected) GoldBorder else GlassBorder),
+                shape = RoundedCornerShape(50),
+                color = if (selected) BentoTeal else BentoSurfaceMuted,
+                border = BorderStroke(1.dp, if (selected) BentoTeal else BentoBorder),
                 onClick = { onModeChange(option) },
                 modifier = Modifier.weight(1f)
             ) {
                 Text(
                     text = if (option == AuthMode.REGISTER) stringResource(R.string.auth_register) else stringResource(R.string.auth_login),
-                    color = if (selected) Gold else TextPrimary,
+                    color = if (selected) Color.White else BentoInk,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(vertical = 12.dp)
                 )
@@ -281,11 +317,13 @@ private fun AuthTextField(
         colors = TextFieldDefaults.colors(
             focusedTextColor = TextPrimary,
             unfocusedTextColor = TextPrimary,
-            focusedContainerColor = com.barsentinel.ui.theme.GlassSurface,
-            unfocusedContainerColor = com.barsentinel.ui.theme.GlassSurface,
-            focusedIndicatorColor = Gold,
-            unfocusedIndicatorColor = GlassBorder,
-            cursorColor = Gold
+            focusedContainerColor = BentoSurface,
+            unfocusedContainerColor = BentoSurfaceMuted,
+            focusedIndicatorColor = BentoTeal,
+            unfocusedIndicatorColor = BentoBorder,
+            focusedLabelColor = BentoTeal,
+            unfocusedLabelColor = TextMuted,
+            cursorColor = BentoTeal
         ),
         shape = BarSentinelShapes.medium,
         modifier = Modifier.fillMaxWidth()

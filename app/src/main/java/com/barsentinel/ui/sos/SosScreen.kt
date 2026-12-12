@@ -17,6 +17,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -25,34 +26,38 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -104,14 +109,24 @@ import com.barsentinel.domain.sos.SosRecipient
 import com.barsentinel.domain.sos.resolveSosRecipients
 import com.barsentinel.domain.timeline.TimelineChain
 import com.barsentinel.ui.vault.formatTime
-import com.barsentinel.ui.components.GlassColumnCard
-import com.barsentinel.ui.components.GoldButton
-import com.barsentinel.ui.theme.Danger
-import com.barsentinel.ui.theme.DangerText
-import com.barsentinel.ui.theme.Navy500
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
+import com.barsentinel.ui.components.BentoCard
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoBrickSoft
+import com.barsentinel.ui.theme.BentoFaint
+import com.barsentinel.ui.theme.BentoMustardInk
+import com.barsentinel.ui.theme.BentoMustardSoft
+import com.barsentinel.ui.theme.BentoSlate
+import com.barsentinel.ui.theme.BentoSos
+import com.barsentinel.ui.theme.BentoSosDeep
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoSurfaceMuted
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoTealSoft
+import com.barsentinel.ui.theme.LocalReducedMotion
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
@@ -875,7 +890,6 @@ class SosViewModelFactory(
  * the dialler and does not call by itself, and no emergency-service
  * response is promised.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SosScreen(
     onBack: () -> Unit,
@@ -1045,7 +1059,7 @@ fun SosScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .background(BentoBackground)
     ) {
         Column(
             modifier = Modifier
@@ -1066,13 +1080,13 @@ fun SosScreen(
                 Text(
                     stringResource(R.string.sos_title),
                     color = TextPrimary,
-                    fontSize = 26.sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     stringResource(R.string.sos_intro),
-                    color = TextSecondary,
+                    color = TextMuted,
                     fontSize = 14.sp
                 )
                 Spacer(modifier = Modifier.height(18.dp))
@@ -1080,21 +1094,30 @@ fun SosScreen(
                 if (stateValue.isLoading) {
                     Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
                 } else if (envelope == null) {
-                    GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    BentoColumnCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = BentoTeal,
+                        contentColor = Color.White
+                    ) {
                         Text(
                             stringResource(R.string.sos_no_live),
-                            color = TextPrimary,
+                            color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             stringResource(R.string.sos_no_live_hint),
-                            color = TextSecondary,
+                            color = Color.White,
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(14.dp))
-                        GoldButton(text = stringResource(R.string.sos_start_envelope), onClick = onStartEnvelope)
+                        BentoButton(
+                            text = stringResource(R.string.sos_start_envelope),
+                            onClick = onStartEnvelope,
+                            containerColor = BentoSurface,
+                            contentColor = BentoTeal
+                        )
                     }
                 } else {
                     val liveEnvelope = envelope
@@ -1120,7 +1143,10 @@ fun SosScreen(
                     if (lockState == LockState.NONE_ENROLLED ||
                         lockState == LockState.NO_HARDWARE
                     ) {
-                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        BentoColumnCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = BentoMustardSoft
+                        ) {
                             Text(
                                 stringResource(R.string.sos_lock_title),
                                 color = TextPrimary,
@@ -1134,13 +1160,16 @@ fun SosScreen(
                                 fontSize = 13.sp
                             )
                             Spacer(modifier = Modifier.height(14.dp))
-                            GoldButton(text = stringResource(R.string.sos_open_security), onClick = { openSecuritySettings() })
+                            BentoButton(text = stringResource(R.string.sos_open_security), onClick = { openSecuritySettings() })
                         }
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
                     if (lockState == LockState.UNAVAILABLE) {
-                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        BentoColumnCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = BentoMustardSoft
+                        ) {
                             Text(
                                 stringResource(R.string.sos_auth_unavailable_title),
                                 color = TextPrimary,
@@ -1158,7 +1187,10 @@ fun SosScreen(
                     }
 
                     if (smsGranted == false) {
-                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        BentoColumnCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = BentoMustardSoft
+                        ) {
                             Text(
                                 stringResource(R.string.sos_sms_title),
                                 color = TextPrimary,
@@ -1176,7 +1208,7 @@ fun SosScreen(
                                 fontSize = 13.sp
                             )
                             Spacer(modifier = Modifier.height(14.dp))
-                            GoldButton(
+                            BentoButton(
                                 text = stringResource(R.string.sos_allow_permissions),
                                 onClick = { requestSosPermissions() }
                             )
@@ -1190,7 +1222,7 @@ fun SosScreen(
                     if (smsGranted == true && stateValue.audioPermissionGranted == false &&
                         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
                     ) {
-                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 stringResource(R.string.sos_audio_permission_title),
                                 color = TextPrimary,
@@ -1204,7 +1236,7 @@ fun SosScreen(
                                 fontSize = 13.sp
                             )
                             Spacer(modifier = Modifier.height(14.dp))
-                            GoldButton(
+                            BentoButton(
                                 text = stringResource(R.string.sos_audio_allow),
                                 onClick = { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
                             )
@@ -1218,7 +1250,7 @@ fun SosScreen(
                     if (smsGranted == true && stateValue.cameraPermissionGranted == false &&
                         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
                     ) {
-                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 stringResource(R.string.sos_video_permission_title),
                                 color = TextPrimary,
@@ -1232,7 +1264,7 @@ fun SosScreen(
                                 fontSize = 13.sp
                             )
                             Spacer(modifier = Modifier.height(14.dp))
-                            GoldButton(
+                            BentoButton(
                                 text = stringResource(R.string.sos_video_allow),
                                 onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
                             )
@@ -1241,11 +1273,15 @@ fun SosScreen(
                     }
 
                     if (phase == SosPhase.ARMED) {
-                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        BentoColumnCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = BentoSos,
+                            contentColor = Color.White
+                        ) {
                             Text(
                                 stringResource(R.string.sos_sending_in, stateValue.cancelSecondsRemaining),
-                                color = TextPrimary,
-                                fontSize = 22.sp,
+                                color = Color.White,
+                                fontSize = 24.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
@@ -1253,25 +1289,37 @@ fun SosScreen(
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 stringResource(R.string.sos_sending_hint),
-                                color = TextSecondary,
+                                color = Color.White,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(modifier = Modifier.height(14.dp))
-                            GoldButton(text = stringResource(R.string.sos_cancel_button), onClick = { viewModel.cancelSos() })
+                            BentoButton(
+                                text = stringResource(R.string.sos_cancel_button),
+                                onClick = { viewModel.cancelSos() },
+                                containerColor = BentoSurface,
+                                contentColor = BentoSosDeep
+                            )
                         }
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
                     if (phase == SosPhase.AUTHENTICATING) {
-                        Text(
-                            stringResource(R.string.sos_confirming),
-                            color = TextSecondary,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        BentoColumnCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = BentoSlate,
+                            contentColor = Color.White
+                        ) {
+                            Text(
+                                stringResource(R.string.sos_confirming),
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
@@ -1279,21 +1327,32 @@ fun SosScreen(
                     if (confirmation != null &&
                         (phase == SosPhase.SENT || phase == SosPhase.CANCELLED)
                     ) {
-                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        val confirmationColor =
+                            if (phase == SosPhase.SENT) BentoTeal else BentoSlate
+                        BentoColumnCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = confirmationColor,
+                            contentColor = Color.White
+                        ) {
                             Text(
                                 confirmation.resolve(),
-                                color = TextPrimary,
+                                color = Color.White,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 stringResource(R.string.sos_sms_not_guaranteed),
-                                color = TextSecondary,
+                                color = Color.White,
                                 fontSize = 13.sp
                             )
                             Spacer(modifier = Modifier.height(14.dp))
-                            GoldButton(text = stringResource(R.string.common_back), onClick = onBack)
+                            BentoButton(
+                                text = stringResource(R.string.common_back),
+                                onClick = onBack,
+                                containerColor = BentoSurface,
+                                contentColor = confirmationColor
+                            )
                         }
                         Spacer(modifier = Modifier.height(14.dp))
                     }
@@ -1301,7 +1360,7 @@ fun SosScreen(
                     // SMS outbox: queued / sent / failed per recipient.
                     // Queued is never shown as sent.
                     if (phase == SosPhase.SENT && stateValue.smsQueue.isNotEmpty()) {
-                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 stringResource(R.string.smsqueue_title),
                                 color = TextPrimary,
@@ -1310,22 +1369,34 @@ fun SosScreen(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             for (item in stateValue.smsQueue) {
-                                Row(modifier = Modifier.fillMaxWidth()) {
-                                    Text(item.recipientPhone, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                    Text(
-                                        stringResource(
-                                            when (item.state) {
-                                                SmsOutbox.STATE_SENT, SmsOutbox.STATE_DELIVERED -> R.string.smsqueue_sent
-                                                SmsOutbox.STATE_FAILED -> R.string.smsqueue_failed
-                                                else -> R.string.smsqueue_queued
-                                            }
-                                        ),
-                                        color = TextPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
+                                val queueColors = when (item.state) {
+                                    SmsOutbox.STATE_SENT, SmsOutbox.STATE_DELIVERED ->
+                                        BentoTealSoft to BentoTeal
+                                    SmsOutbox.STATE_FAILED ->
+                                        BentoBrickSoft to BentoBrick
+                                    else ->
+                                        BentoMustardSoft to BentoMustardInk
                                 }
+                                Text(
+                                    item.recipientPhone,
+                                    color = TextPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                                 Spacer(modifier = Modifier.height(4.dp))
+                                BentoPill(
+                                    text = stringResource(
+                                        when (item.state) {
+                                            SmsOutbox.STATE_SENT, SmsOutbox.STATE_DELIVERED -> R.string.smsqueue_sent
+                                            SmsOutbox.STATE_FAILED -> R.string.smsqueue_failed
+                                            else -> R.string.smsqueue_queued
+                                        }
+                                    ),
+                                    containerColor = queueColors.first,
+                                    contentColor = queueColors.second,
+                                    showDot = false
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
                             }
                             if (stateValue.smsQueue.any { it.state == SmsOutbox.STATE_QUEUED }) {
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -1333,7 +1404,7 @@ fun SosScreen(
                             }
                             if (stateValue.smsQueue.any { it.state == SmsOutbox.STATE_FAILED }) {
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text(stringResource(R.string.smsqueue_failed_note), color = DangerText, fontSize = 13.sp)
+                                Text(stringResource(R.string.smsqueue_failed_note), color = BentoBrick, fontSize = 13.sp)
                             }
                         }
                         Spacer(modifier = Modifier.height(14.dp))
@@ -1343,7 +1414,7 @@ fun SosScreen(
                     // a stop button. Recording started when SOS was
                     // confirmed; stopping here saves it to the vault.
                     if (stateValue.isRecordingAudio) {
-                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1352,7 +1423,7 @@ fun SosScreen(
                                     modifier = Modifier
                                         .size(12.dp)
                                         .clip(CircleShape)
-                                        .background(Danger)
+                                        .background(BentoBrick)
                                 )
                                 Text(
                                     stringResource(R.string.sos_audio_recording),
@@ -1363,25 +1434,12 @@ fun SosScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(14.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Danger)
-                                    .clickable {
-                                        viewModel.stopAudioRecording(AudioStopReason.USER_STOP)
-                                    }
-                                    .padding(vertical = 15.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    stringResource(R.string.sos_audio_stop),
-                                    color = TextPrimary,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
+                            BentoButton(
+                                text = stringResource(R.string.sos_audio_stop),
+                                onClick = { viewModel.stopAudioRecording(AudioStopReason.USER_STOP) },
+                                containerColor = BentoBrick,
+                                contentColor = Color.White
+                            )
                         }
                         Spacer(modifier = Modifier.height(14.dp))
                     }
@@ -1398,7 +1456,7 @@ fun SosScreen(
                     if (phase == SosPhase.SENT && stateValue.audioUnavailable) {
                         Text(
                             stringResource(R.string.sos_audio_unavailable),
-                            color = DangerText,
+                            color = BentoBrick,
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(14.dp))
@@ -1410,7 +1468,7 @@ fun SosScreen(
                     // No camera preview: the indicator is the requirement,
                     // and skipping PreviewView keeps the lifecycle simple.
                     if (stateValue.isRecordingVideo) {
-                        GlassColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1419,7 +1477,7 @@ fun SosScreen(
                                     modifier = Modifier
                                         .size(12.dp)
                                         .clip(CircleShape)
-                                        .background(Danger)
+                                        .background(BentoBrick)
                                 )
                                 Text(
                                     stringResource(R.string.sos_video_recording),
@@ -1430,25 +1488,12 @@ fun SosScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(14.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Danger)
-                                    .clickable {
-                                        viewModel.stopVideoRecording(VideoStopReason.USER_STOP)
-                                    }
-                                    .padding(vertical = 15.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    stringResource(R.string.sos_video_stop),
-                                    color = TextPrimary,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
+                            BentoButton(
+                                text = stringResource(R.string.sos_video_stop),
+                                onClick = { viewModel.stopVideoRecording(VideoStopReason.USER_STOP) },
+                                containerColor = BentoBrick,
+                                contentColor = Color.White
+                            )
                         }
                         Spacer(modifier = Modifier.height(14.dp))
                     }
@@ -1465,7 +1510,7 @@ fun SosScreen(
                     if (phase == SosPhase.SENT && stateValue.videoUnavailable) {
                         Text(
                             stringResource(R.string.sos_video_unavailable),
-                            color = DangerText,
+                            color = BentoBrick,
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(14.dp))
@@ -1474,7 +1519,7 @@ fun SosScreen(
                     if (phase == SosPhase.SENT && stateValue.videoPermissionDenied) {
                         Text(
                             stringResource(R.string.sos_video_permission_denied),
-                            color = DangerText,
+                            color = BentoBrick,
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(14.dp))
@@ -1482,36 +1527,79 @@ fun SosScreen(
 
                     val error = stateValue.error
                     if (error != null) {
-                        Text(
-                            error.resolve(),
-                            color = DangerText,
-                            fontSize = 13.sp
-                        )
+                        BentoColumnCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = BentoBrickSoft
+                        ) {
+                            Text(
+                                error.resolve(),
+                                color = BentoBrick,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
                     if (phase == SosPhase.IDLE || phase == SosPhase.HOLDING) {
                         Text(
                             stringResource(R.string.sos_what_help),
-                            color = TextSecondary,
-                            fontSize = 13.sp
+                            color = TextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            for ((category, categoryRes) in SOS_CATEGORIES) {
-                                val selectedCategory = stateValue.category == category
-                                FilterChip(
-                                    selected = selectedCategory,
-                                    onClick = { viewModel.setCategory(category) },
-                                    enabled = !stateValue.isBusy && phase == SosPhase.IDLE,
-                                    label = { Text(stringResource(categoryRes)) }
-                                )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        // Category tiles: a 2-column bento grid, white
+                        // tiles, the chosen one filled teal.
+                        val categoryEnabled = !stateValue.isBusy && phase == SosPhase.IDLE
+                        SOS_CATEGORIES.chunked(2).forEach { rowCategories ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowCategories.forEach { (category, categoryRes) ->
+                                    val selectedCategory = stateValue.category == category
+                                    BentoCard(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 64.dp),
+                                        onClick = if (categoryEnabled) {
+                                            { viewModel.setCategory(category) }
+                                        } else {
+                                            null
+                                        },
+                                        containerColor = when {
+                                            selectedCategory -> BentoTeal
+                                            categoryEnabled -> BentoSurface
+                                            else -> BentoSurfaceMuted
+                                        },
+                                        contentColor = when {
+                                            selectedCategory -> Color.White
+                                            categoryEnabled -> TextPrimary
+                                            else -> TextMuted
+                                        }
+                                    ) {
+                                        Text(
+                                            stringResource(categoryRes),
+                                            color = when {
+                                                selectedCategory -> Color.White
+                                                categoryEnabled -> TextPrimary
+                                                else -> TextMuted
+                                            },
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                                if (rowCategories.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
+                            Spacer(modifier = Modifier.height(10.dp))
                         }
-                        Spacer(modifier = Modifier.height(18.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
                         // The SOS button. Hold mode: press and keep holding
                         // for 3 seconds to arm SOS. Tap mode: one tap starts
@@ -1536,14 +1624,25 @@ fun SosScreen(
                             ((LocalConfiguration.current.screenWidthDp.dp - 44.dp) * 0.8f)
                                 .coerceAtLeast(160.dp)
                         ).coerceAtLeast(160.dp)
+                        // Quiet hold progress in the white ring; reduced
+                        // motion snaps instead of smoothing.
+                        val reducedMotion = LocalReducedMotion.current
+                        val animatedHoldProgress by animateFloatAsState(
+                            targetValue = stateValue.holdProgress,
+                            animationSpec = if (reducedMotion) {
+                                snap()
+                            } else {
+                                tween(durationMillis = 120)
+                            },
+                            label = "sosHoldProgress"
+                        )
                         Box(
                             modifier = Modifier
                                 .size(sosButtonSize)
                                 .align(Alignment.CenterHorizontally)
+                                .shadow(6.dp, CircleShape)
                                 .clip(CircleShape)
-                                .background(
-                                    if (sosButtonEnabled) Danger else Navy500
-                                )
+                                .background(Color.White)
                                 .then(
                                     if (isTapMode) {
                                         Modifier.clickable(enabled = tapEnabled) { viewModel.tapStarted() }
@@ -1561,57 +1660,89 @@ fun SosScreen(
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                sosButtonLabel,
-                                color = TextPrimary,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 24.dp)
-                            )
+                            if (!isTapMode) {
+                                val ringColor =
+                                    if (sosButtonEnabled) BentoSosDeep else BentoFaint
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val stroke = 10.dp.toPx()
+                                    val inset = stroke / 2f
+                                    drawArc(
+                                        color = ringColor,
+                                        startAngle = -90f,
+                                        sweepAngle = 360f *
+                                            animatedHoldProgress.coerceIn(0f, 1f),
+                                        useCenter = false,
+                                        topLeft = Offset(inset, inset),
+                                        size = Size(
+                                            this.size.width - stroke,
+                                            this.size.height - stroke
+                                        ),
+                                        style = Stroke(
+                                            width = stroke,
+                                            cap = StrokeCap.Round
+                                        )
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(sosButtonSize - 20.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (sosButtonEnabled) BentoSos else BentoFaint
+                                    )
+                                    .padding(horizontal = 24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    sosButtonLabel,
+                                    color = Color.White,
+                                    fontSize = 19.sp,
+                                    lineHeight = 24.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        if (!isTapMode) {
-                            LinearProgressIndicator(
-                                progress = { stateValue.holdProgress },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(modifier = Modifier.height(18.dp))
-                        } else {
-                            Spacer(modifier = Modifier.height(18.dp))
-                        }
+                        Spacer(modifier = Modifier.height(20.dp))
                     }
 
                     // The 999 dialler is always available: ACTION_DIAL
                     // opens the dialler, it never calls by itself.
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(50))
-                            .background(Danger)
-                            .clickable { openDialler() }
-                            .padding(vertical = 15.dp),
-                        contentAlignment = Alignment.Center
+                    BentoButton(
+                        text = stringResource(R.string.sos_call_999),
+                        onClick = { openDialler() },
+                        containerColor = BentoSurface,
+                        contentColor = BentoBrick
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BentoColumnCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = BentoSlate,
+                        contentColor = Color.White
                     ) {
+                        // SMS honesty before arming; after sending, the
+                        // confirmation tile above carries this line instead.
+                        if (phase != SosPhase.SENT && phase != SosPhase.CANCELLED) {
+                            Text(
+                                stringResource(R.string.sos_sms_not_guaranteed),
+                                color = Color.White,
+                                fontSize = 13.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
                         Text(
-                            stringResource(R.string.sos_call_999),
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            textAlign = TextAlign.Center
+                            stringResource(R.string.sos_dialler_note),
+                            color = Color.White,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            stringResource(R.string.sos_no_response_promised),
+                            color = Color.White,
+                            fontSize = 13.sp
                         )
                     }
-                    Spacer(modifier = Modifier.height(18.dp))
-                    Text(
-                        stringResource(R.string.sos_dialler_note),
-                        color = TextMuted,
-                        fontSize = 12.sp
-                    )
-                    Text(
-                        stringResource(R.string.sos_no_response_promised),
-                        color = TextMuted,
-                        fontSize = 12.sp
-                    )
                 }
             }
         }

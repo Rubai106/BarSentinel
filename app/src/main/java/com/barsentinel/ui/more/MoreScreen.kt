@@ -3,24 +3,27 @@ import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Science
@@ -32,30 +35,35 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.barsentinel.ui.components.GlassCard
-import com.barsentinel.ui.theme.Gold
-import com.barsentinel.ui.theme.GoldGlass
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
+import com.barsentinel.ui.components.BentoCard
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoBrickSoft
+import com.barsentinel.ui.theme.BentoInk
+import com.barsentinel.ui.theme.BentoMustard
+import com.barsentinel.ui.theme.BentoMustardInk
+import com.barsentinel.ui.theme.BentoSlate
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoSurfaceMuted
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.TextMuted
-import com.barsentinel.ui.theme.TextPrimary
-import com.barsentinel.ui.theme.TextSecondary
 
 /**
- * More menu: the screens that do not have a bottom-nav tab. Every row
- * leads somewhere real.
+ * More menu: a Bento grid of the screens that do not have a bottom-nav
+ * tab. Envelopes and Vault live in the bottom bar, so they are not
+ * repeated here as second doors to the same screens.
  */
 @Composable
 fun MoreScreen(
     onOpenProfile: () -> Unit,
-    onOpenEnvelopes: () -> Unit,
-    onOpenVault: () -> Unit,
     onOpenIncidents: () -> Unit,
     onOpenScenarios: () -> Unit,
     onOpenPrivacy: () -> Unit,
@@ -66,108 +74,200 @@ fun MoreScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .background(BentoBackground)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp)
-            .padding(top = 14.dp, bottom = 24.dp)
+            .padding(top = 14.dp, bottom = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            stringResource(R.string.more_title),
-            color = TextPrimary,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        MenuRow(
-            icon = Icons.Filled.Person,
-            title = stringResource(R.string.profile_title),
-            subtitle = stringResource(R.string.profile_more_sub),
-            onClick = onOpenProfile
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        MenuRow(
-            icon = Icons.Filled.History,
-            title = stringResource(R.string.home_envelopes_title),
-            subtitle = stringResource(R.string.more_envelopes_sub),
-            onClick = onOpenEnvelopes
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        MenuRow(
-            icon = Icons.Filled.Lock,
-            title = stringResource(R.string.home_vault_title),
-            subtitle = stringResource(R.string.more_vault_sub),
-            onClick = onOpenVault
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        MenuRow(
-            icon = Icons.Filled.Report,
-            title = stringResource(R.string.more_incidents),
-            subtitle = stringResource(R.string.more_incidents_sub),
-            onClick = onOpenIncidents
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        MenuRow(
-            icon = Icons.Filled.Science,
-            title = stringResource(R.string.more_scenarios),
-            subtitle = stringResource(R.string.more_scenarios_sub),
-            onClick = onOpenScenarios
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        MenuRow(
-            icon = Icons.Filled.Shield,
-            title = stringResource(R.string.home_privacy),
-            subtitle = stringResource(R.string.more_privacy_sub),
-            onClick = onOpenPrivacy
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        MenuRow(
-            icon = Icons.Filled.Group,
-            title = stringResource(R.string.more_buddy),
-            subtitle = stringResource(R.string.more_buddy_sub),
-            onClick = onOpenBuddy
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        MenuRow(
-            icon = Icons.Filled.WarningAmber,
-            title = stringResource(R.string.soshistory_title),
-            subtitle = stringResource(R.string.soshistory_more_sub),
-            onClick = onOpenSosHistory
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        MenuRow(
-            icon = Icons.Filled.Settings,
-            title = stringResource(R.string.settings_title),
-            subtitle = stringResource(R.string.more_settings_sub),
-            onClick = onOpenSettings
-        )
+        Column(modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
+            Text(
+                stringResource(R.string.more_title),
+                color = BentoInk,
+                fontSize = 30.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Profile is the focal tile.
+            BentoCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onOpenProfile,
+                containerColor = BentoTeal,
+                contentColor = Color.White
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .background(BentoMustard, RoundedCornerShape(18.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.Person,
+                        contentDescription = null,
+                        tint = BentoMustardInk,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.profile_title),
+                        color = Color.White,
+                        fontSize = 19.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        stringResource(R.string.profile_more_sub),
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                }
+                Icon(
+                    Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = Color.White
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MenuTile(
+                    icon = Icons.Filled.Report,
+                    title = stringResource(R.string.more_incidents),
+                    subtitle = stringResource(R.string.more_incidents_sub),
+                    onClick = onOpenIncidents,
+                    containerColor = BentoMustard,
+                    titleColor = BentoMustardInk,
+                    subtitleColor = BentoMustardInk.copy(alpha = 0.8f),
+                    chipColor = BentoSurface,
+                    chipContentColor = BentoMustardInk,
+                    modifier = Modifier.weight(1.15f).fillMaxHeight()
+                )
+                MenuTile(
+                    icon = Icons.Filled.Shield,
+                    title = stringResource(R.string.home_privacy),
+                    subtitle = stringResource(R.string.more_privacy_sub),
+                    onClick = onOpenPrivacy,
+                    containerColor = BentoSurface,
+                    titleColor = BentoInk,
+                    subtitleColor = TextMuted,
+                    chipColor = BentoTealSoft,
+                    chipContentColor = BentoTeal,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MenuTile(
+                    icon = Icons.Filled.Group,
+                    title = stringResource(R.string.more_buddy),
+                    subtitle = stringResource(R.string.more_buddy_sub),
+                    onClick = onOpenBuddy,
+                    containerColor = BentoSurface,
+                    titleColor = BentoInk,
+                    subtitleColor = TextMuted,
+                    chipColor = BentoTealSoft,
+                    chipContentColor = BentoTeal,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+                MenuTile(
+                    icon = Icons.Filled.WarningAmber,
+                    title = stringResource(R.string.soshistory_title),
+                    subtitle = stringResource(R.string.soshistory_more_sub),
+                    onClick = onOpenSosHistory,
+                    containerColor = BentoBrickSoft,
+                    titleColor = BentoInk,
+                    subtitleColor = TextMuted,
+                    chipColor = BentoSurface,
+                    chipContentColor = BentoBrick,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MenuTile(
+                    icon = Icons.Filled.Science,
+                    title = stringResource(R.string.more_scenarios),
+                    subtitle = stringResource(R.string.more_scenarios_sub),
+                    onClick = onOpenScenarios,
+                    containerColor = BentoSlate,
+                    titleColor = Color.White,
+                    subtitleColor = Color.White.copy(alpha = 0.85f),
+                    chipColor = BentoSurface,
+                    chipContentColor = BentoSlate,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+                MenuTile(
+                    icon = Icons.Filled.Settings,
+                    title = stringResource(R.string.settings_title),
+                    subtitle = stringResource(R.string.more_settings_sub),
+                    onClick = onOpenSettings,
+                    containerColor = BentoSurface,
+                    titleColor = BentoInk,
+                    subtitleColor = TextMuted,
+                    chipColor = BentoSurfaceMuted,
+                    chipContentColor = BentoInk,
+                    modifier = Modifier.weight(1.15f).fillMaxHeight()
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun MenuRow(
+private fun MenuTile(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    containerColor: Color,
+    titleColor: Color,
+    subtitleColor: Color,
+    chipColor: Color,
+    chipContentColor: Color,
+    modifier: Modifier = Modifier
 ) {
-    GlassCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .background(GoldGlass, RoundedCornerShape(16.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = Gold, modifier = Modifier.size(22.dp))
-        }
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = TextMuted, fontSize = 12.5.sp)
-        }
-        Icon(
-            Icons.Filled.ChevronRight,
-            contentDescription = null,
-            tint = TextSecondary
+    BentoColumnCard(
+        modifier = modifier.heightIn(min = 132.dp),
+        onClick = onClick,
+        containerColor = containerColor,
+        contentColor = titleColor
+    ) {
+        BentoIconChip(
+            icon = icon,
+            containerColor = chipColor,
+            contentColor = chipContentColor
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            title,
+            color = titleColor,
+            fontSize = 16.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            subtitle,
+            color = subtitleColor,
+            fontSize = 12.5.sp,
+            lineHeight = 17.sp
         )
     }
 }
+

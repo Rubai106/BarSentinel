@@ -12,34 +12,41 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.domain.chain.HashChain
-import com.barsentinel.ui.components.GlassColumnCard
-import com.barsentinel.ui.theme.Danger
-import com.barsentinel.ui.theme.Gold
-import com.barsentinel.ui.theme.Navy700
-import com.barsentinel.ui.theme.Navy800
-import com.barsentinel.ui.theme.Navy900
-import com.barsentinel.ui.theme.Success
+import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoBrickSoft
+import com.barsentinel.ui.theme.BentoInk
+import com.barsentinel.ui.theme.BentoSlate
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoSurfaceMuted
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
@@ -66,7 +73,7 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy700, Navy800, Navy900)))
+            .background(BentoBackground)
     ) {
         IconButton(onClick = onBack) {
             Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
@@ -97,34 +104,58 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(16.dp))
 
-            GlassColumnCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        verdictTitle(state.verdict, state.events.size),
-                        color = verdictColor(state.verdict),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        // Weighted: in Bangla the verdict ("চেইন অক্ষত · ১২টি
-                        // ইভেন্ট") is long enough at 360dp to push the
-                        // "Re-verify" button off-screen; it must wrap
-                        // instead of clipping the action.
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = { viewModel.reverify() }) {
-                        Text(stringResource(R.string.timeline_reverify), color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
+            // Verdict focal tile: teal when the chain is intact, slate when
+            // empty, brick-soft when something is wrong. Re-verify is the
+            // one action, inside the tile, so it can never be pushed
+            // off-screen by a long verdict at large font scales.
+            val verdictContainer = when (state.verdict) {
+                HashChain.Verification.Valid -> BentoTeal
+                HashChain.Verification.Empty -> BentoSlate
+                is HashChain.Verification.Broken -> BentoBrickSoft
+                is HashChain.Verification.AnchorMismatch -> BentoBrickSoft
+            }
+            val verdictOnContainer = when (state.verdict) {
+                is HashChain.Verification.Broken -> BentoBrick
+                is HashChain.Verification.AnchorMismatch -> BentoBrick
+                else -> Color.White
+            }
+            val verdictDetailColor = when (state.verdict) {
+                is HashChain.Verification.Broken -> TextSecondary
+                is HashChain.Verification.AnchorMismatch -> TextSecondary
+                else -> Color.White.copy(alpha = 0.85f)
+            }
+            BentoColumnCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = verdictContainer,
+                contentColor = verdictOnContainer
+            ) {
+                Text(
+                    verdictTitle(state.verdict, state.events.size),
+                    color = verdictOnContainer,
+                    fontSize = 22.sp,
+                    lineHeight = 27.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     verdictDetail(state.verdict),
-                    color = TextSecondary,
-                    fontSize = 14.sp
+                    color = verdictDetailColor,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     stringResource(R.string.timeline_chain_note),
-                    color = TextMuted,
-                    fontSize = 13.sp
+                    color = verdictDetailColor.copy(alpha = 0.75f),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                BentoButton(
+                    text = stringResource(R.string.timeline_reverify),
+                    onClick = { viewModel.reverify() },
+                    containerColor = BentoSurface,
+                    contentColor = if (verdictOnContainer == BentoBrick) BentoBrick else BentoInk
                 )
             }
 
@@ -132,17 +163,12 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
                 Spacer(modifier = Modifier.height(20.dp))
                 Text(stringResource(R.string.timeline_events), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(10.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     state.events.forEach { event ->
-                        GlassColumnCard {
+                        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                             Row(verticalAlignment = Alignment.Top) {
-                                Text(
-                                    stringResource(R.string.common_event_number, event.sequence),
-                                    color = TextMuted,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(modifier = Modifier.padding(horizontal = 6.dp))
+                                BentoIconChip(icon = Icons.Filled.History)
+                                Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(eventTypeLabel(event.eventType), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     Spacer(modifier = Modifier.height(2.dp))
@@ -151,11 +177,20 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
                                         color = TextSecondary,
                                         fontSize = 13.sp
                                     )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        event.eventHash.take(12),
+                                        color = TextMuted,
+                                        fontSize = 13.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
                                 }
-                                Text(
-                                    event.eventHash.take(12),
-                                    color = TextMuted,
-                                    fontSize = 13.sp
+                                Spacer(modifier = Modifier.width(8.dp))
+                                BentoPill(
+                                    text = stringResource(R.string.common_event_number, event.sequence),
+                                    containerColor = BentoSurfaceMuted,
+                                    contentColor = BentoInk,
+                                    showDot = false
                                 )
                             }
                         }
@@ -172,13 +207,6 @@ private fun verdictTitle(verdict: HashChain.Verification, eventCount: Int): Stri
     HashChain.Verification.Empty -> stringResource(R.string.timeline_verdict_empty)
     is HashChain.Verification.Broken -> stringResource(R.string.timeline_verdict_broken, verdict.sequence)
     is HashChain.Verification.AnchorMismatch -> stringResource(R.string.timeline_verdict_incomplete)
-}
-
-private fun verdictColor(verdict: HashChain.Verification) = when (verdict) {
-    HashChain.Verification.Valid -> Success
-    HashChain.Verification.Empty -> TextSecondary
-    is HashChain.Verification.Broken -> Danger
-    is HashChain.Verification.AnchorMismatch -> Danger
 }
 
 @Composable
