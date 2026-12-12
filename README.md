@@ -137,3 +137,4 @@ claim the combination and the proof, never a guarantee, never admissibility,
 never endorsement.
 
 <!-- CI re-run after GitHub cache-service outage, 12 Dec 2026 -->
+<!-- CI re-run attempt 2 after cache-service outage -->
