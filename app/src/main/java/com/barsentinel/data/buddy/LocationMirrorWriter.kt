@@ -3,6 +3,7 @@ package com.barsentinel.data.buddy
 import android.content.Context
 import com.barsentinel.data.auth.awaitTask
 import com.barsentinel.domain.location.LiveLocationFix
+import com.barsentinel.domain.location.LocationPublishGuard
 import com.barsentinel.domain.location.LocationSharing
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -10,6 +11,7 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -17,22 +19,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
- * Writes the live-location mirror for one envelope (feature-list #9).
+ * Writes the live-location fields of one envelope mirror. Only the
+ * latest fix; field-level update, never a status overwrite.
  *
- * Writes directly to envelopeMirrors/{envelopeId} with FirebaseFirestore
- * — it does NOT go through [FirestoreBuddyRepository], which stays the
- * owner of proposals and the status mirror. Only the latest fix is ever
- * written: each publish overwrites the same two fields, so no trail is
- * built in Firestore either.
- *
- * Construction touches nothing Firebase-related: [isConfigured] is
- * false without google-services.json, and every call then fails softly
- * instead of crashing — the same guard as [FirestoreBuddyRepository].
- *
- * The fresh fix follows the SosSender pattern: one high-accuracy fix
- * with a timeout, never a cached or stale one — a wrong location is
- * worse than none. No fix in time means no write, and the previous fix
- * stays until the next refresh.
+ * Generation guard: [clear] invalidates in-flight publishes so a fix
+ * captured before sharing stopped cannot land after the clear.
+ * Fallback creation (mirror doc missing) happens ONLY on NOT_FOUND
+ * and carries advocateUid + status, so the doc is readable/owned —
+ * never an orphan location-only doc.
  */
 class LocationMirrorWriter(context: Context) {
 
@@ -43,15 +37,6 @@ class LocationMirrorWriter(context: Context) {
 
     private fun db(): FirebaseFirestore = FirebaseFirestore.getInstance()
 
-    /**
-     * Runs one Firestore write with a hard bound. A write Task
-     * completes only on the server acknowledgement, so a connection
-     * that drops mid-run would otherwise hang the worker forever;
-     * the worker only runs while online, but "online" can end between
-     * the fix and the write. False on timeout or failure — the caller
-     * reports that honestly, and the periodic worker tries again on
-     * the next cadence.
-     */
     private suspend fun write(block: suspend () -> Unit): Boolean {
         return try {
             var done = false
@@ -67,63 +52,86 @@ class LocationMirrorWriter(context: Context) {
         }
     }
 
-    /**
-     * Gets one fresh fix and writes it as the latest fix, with
-     * sharingOn=true. Returns false when Firebase is not set up, when
-     * no fresh fix could be had in time, or when the write failed —
-     * the caller reports that honestly, and the periodic worker tries
-     * again on the next cadence.
-     *
-     * Field-level update only, never a set: only the four location
-     * fields are written, so every other mirror field — status,
-     * check-in times, SOS, and the buddy-call fields the coordinator
-     * is adding — survives untouched. The fallback set-merge writes
-     * the same four fields only, for a mirror document that does not
-     * exist yet; it carries no nulls, so it deletes nothing.
-     */
-    suspend fun publish(envelopeId: String): Boolean {
+    /** Fresh fix + publish. False = no fix / not configured / write failed. */
+    suspend fun publish(
+        envelopeId: String,
+        advocateUid: String? = null,
+        status: String = "LIVE",
+        graceMinutes: Int? = null
+    ): Boolean {
         if (!isConfigured) return false
+        val generation = guard.capture(envelopeId)
         val fix = currentFix() ?: return false
-        val payload = LocationSharing.publishPayload(fix)
-        if (write {
+        return publishFix(envelopeId, fix, advocateUid, status, graceMinutes, generation)
+    }
+
+    /** Publish a fix obtained by the foreground service. */
+    suspend fun publishFix(
+        envelopeId: String,
+        fix: LiveLocationFix,
+        advocateUid: String? = null,
+        status: String = "LIVE",
+        graceMinutes: Int? = null,
+        generation: Long = guard.capture(envelopeId)
+    ): Boolean {
+        if (!isConfigured) return false
+        if (!guard.isCurrent(envelopeId, generation)) return false
+        val payload = LocationSharing.publishPayload(fix).toMutableMap()
+        if (fix.accuracyMeters == null) {
+            payload[LocationSharing.FIELD_LOCATION_ACCURACY] = FieldValue.delete()
+        }
+        var notFound = false
+        val updated = write {
+            try {
                 db().collection("envelopeMirrors").document(envelopeId)
-                    .update(payload)
-                    .awaitTask()
+                    .update(payload).awaitTask()
+            } catch (e: FirebaseFirestoreException) {
+                if (e.code == FirebaseFirestoreException.Code.NOT_FOUND) {
+                    notFound = true
+                } else throw e
             }
-        ) return true
+        }
+        if (updated && !notFound) return true
+        if (!notFound) return false
+        // Only NOT_FOUND may create, and only with owner + status.
+        val uid = advocateUid?.takeIf { it.isNotBlank() } ?: return false
+        if (!guard.isCurrent(envelopeId, generation)) return false
+        val createPayload = payload.toMutableMap()
+        createPayload["envelopeId"] = envelopeId
+        createPayload["advocateUid"] = uid
+        createPayload["status"] = status
+        graceMinutes?.let { createPayload["graceMinutes"] = it }
         return write {
             db().collection("envelopeMirrors").document(envelopeId)
-                .set(payload, SetOptions.merge())
-                .awaitTask()
+                .set(createPayload, SetOptions.merge()).awaitTask()
         }
     }
 
     /**
-     * Stops sharing for one envelope: the coordinates are deleted from
-     * the mirror (not nulled — a null would linger as a field) and
-     * sharingOn goes to false, so the buddy sees nothing afterwards.
-     * Returns false when Firebase is not set up or the write failed.
+     * Stops sharing: deletes coordinates/accuracy/fix-time, sharingOn
+     * false. A missing mirror doc is already clear (true).
      */
     suspend fun clear(envelopeId: String): Boolean {
+        guard.invalidate(envelopeId)
         if (!isConfigured) return false
         return write {
             val payload = LocationSharing.clearPayload(System.currentTimeMillis())
                 .toMutableMap()
-            // A null would write a null field; a delete removes it.
             payload[LocationSharing.FIELD_LAT] = FieldValue.delete()
             payload[LocationSharing.FIELD_LNG] = FieldValue.delete()
-            db().collection("envelopeMirrors").document(envelopeId)
-                .update(payload)
-                .awaitTask()
+            payload[LocationSharing.FIELD_LOCATION_UPDATED_AT] = FieldValue.delete()
+            payload[LocationSharing.FIELD_LOCATION_ACCURACY] = FieldValue.delete()
+            try {
+                db().collection("envelopeMirrors").document(envelopeId)
+                    .update(payload).awaitTask()
+            } catch (e: FirebaseFirestoreException) {
+                if (e.code != FirebaseFirestoreException.Code.NOT_FOUND) throw e
+            }
         }
     }
 
-    /**
-     * One fresh high-accuracy fix, or null: no fix in time, no location
-     * permission, no Play services, or the provider failed. Never a
-     * cached or stale fix.
-     */
-    private suspend fun currentFix(): LiveLocationFix? {
+    /** One fresh fix (fine or approximate), never cached/stale. */
+    suspend fun currentFix(): LiveLocationFix? {
         return try {
             withTimeoutOrNull(LOCATION_TIMEOUT_MILLIS) {
                 suspendCancellableCoroutine { continuation ->
@@ -137,7 +145,10 @@ class LocationMirrorWriter(context: Context) {
                                     LiveLocationFix(
                                         latitude = it.latitude,
                                         longitude = it.longitude,
-                                        timestampEpochMillis = System.currentTimeMillis()
+                                        timestampEpochMillis = System.currentTimeMillis(),
+                                        accuracyMeters = if (it.hasAccuracy()) {
+                                            it.accuracy.toDouble()
+                                        } else null
                                     )
                                 }
                                 continuation.resume(fix)
@@ -154,14 +165,10 @@ class LocationMirrorWriter(context: Context) {
     }
 
     companion object {
-        /** How long to wait for a fresh location fix before giving up. */
         const val LOCATION_TIMEOUT_MILLIS = 10_000L
-
-        /**
-         * How long one Firestore write may take. Same bound as the
-         * buddy repository's writes: a healthy write answers in a
-         * second or two.
-         */
         const val WRITE_TIMEOUT_MILLIS = 20_000L
+
+        /** Shared across writer instances in this process. */
+        val guard = LocationPublishGuard()
     }
 }

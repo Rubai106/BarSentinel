@@ -127,7 +127,9 @@ class TimelineChainTest {
         val result = TimelineChain.checkAnchor(truncated, head.sequence, head.eventHash)
         assertTrue(result is TimelineChain.AnchorCheck.Mismatch)
         result as TimelineChain.AnchorCheck.Mismatch
-        assertTrue(result.reason.contains("cut off the end"))
+        assertEquals(HashChain.AnchorMismatchReason.TRUNCATED, result.reason)
+        assertEquals(5L, result.anchorSequence)
+        assertEquals(3L, result.headSequence)
     }
 
     @Test
@@ -143,7 +145,8 @@ class TimelineChainTest {
         val result = TimelineChain.checkAnchor(emptyList(), 4L, "deadbeef")
         assertTrue(result is TimelineChain.AnchorCheck.Mismatch)
         result as TimelineChain.AnchorCheck.Mismatch
-        assertTrue(result.reason.contains("empty"))
+        assertEquals(HashChain.AnchorMismatchReason.EMPTY_BUT_ANCHORED, result.reason)
+        assertEquals(4L, result.anchorSequence)
     }
 
     @Test

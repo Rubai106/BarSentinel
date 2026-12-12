@@ -46,15 +46,37 @@ data class CompilerInput(
 enum class PrecautionLevel { REQUIRED, RECOMMENDED, CONSIDER }
 
 /**
- * A precaution is data, not just UI text (spec §13): the rule ID and the
- * trigger wording are stored with the envelope so the explanation survives
- * export and re-verification.
+ * A precaution is data, not just UI text (spec §13): the rule ID is stored
+ * with the envelope so the explanation survives export and re-verification.
+ * The compiler returns the rule ID plus [args] (e.g. R-08 carries the
+ * connectivity value) — never English wording. The display layer maps the
+ * rule ID to the advocate's language, which also repairs rows stored by
+ * older builds whose [action]/[triggerText] hold English text: those two
+ * fields are legacy storage only now, empty for anything the current
+ * compiler emits, and are read solely as a fallback for unknown rule IDs.
  */
 data class Precaution(
     val ruleId: String,
     val level: PrecautionLevel,
-    val action: String,
-    val triggerText: String
+    val action: String = "",
+    val triggerText: String = "",
+    /** Rule arguments for display, e.g. R-08: listOf("POOR"). */
+    val args: List<String> = emptyList()
+)
+
+/**
+ * Why the check-in interval is what it is, as data: the winning rule set
+ * [intervalMinutes], overriding either the advocate's [baseIntervalMinutes]
+ * default (when [overriddenRuleIds] is empty) or the longer
+ * [overriddenIntervalMinutes] from [overriddenRuleIds]. The display layer
+ * words this in the advocate's language; the domain never emits English.
+ */
+data class IntervalConflict(
+    val intervalMinutes: Int,
+    val winnerRuleId: String,
+    val baseIntervalMinutes: Int,
+    val overriddenIntervalMinutes: Int? = null,
+    val overriddenRuleIds: List<String> = emptyList()
 )
 
 enum class RiskTier { STANDARD, ELEVATED, HIGH }
@@ -66,5 +88,5 @@ data class CompileResult(
     /** Check-in interval in minutes, after conflict resolution. */
     val intervalMinutes: Int,
     /** Visible record of which rule set the interval when rules conflicted. */
-    val conflictNotes: List<String>
+    val conflictNotes: List<IntervalConflict>
 )

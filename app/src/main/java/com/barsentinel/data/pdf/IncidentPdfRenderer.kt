@@ -116,9 +116,12 @@ object IncidentPdfRenderer {
         }
 
         fun drawWrapped(text: String, paint: Paint, extraGapAfter: Float) {
+            // Paginate line by line: reserving space for the whole
+            // block pushed long content past the page bottom and
+            // dropped it; each line now moves to a fresh page itself.
             val lines = wrap(text, paint, PAGE_WIDTH - MARGIN * 2)
-            ensureSpace(lines.size * lineHeight(paint))
             lines.forEach { line ->
+                ensureSpace(lineHeight(paint))
                 page.canvas.drawText(line, MARGIN, y - paint.fontMetrics.top, paint)
                 y += lineHeight(paint)
             }
@@ -131,8 +134,8 @@ object IncidentPdfRenderer {
             val prefixWidth = labelPaint.measureText(prefix)
             val valueWidth = PAGE_WIDTH - MARGIN * 2 - prefixWidth
             val valueLines = wrap(value, valuePaint, valueWidth)
-            ensureSpace(valueLines.size * lineHeight(valuePaint))
             valueLines.forEachIndexed { index, line ->
+                ensureSpace(lineHeight(valuePaint))
                 if (index == 0) {
                     page.canvas.drawText(prefix, MARGIN, y - labelPaint.fontMetrics.top, labelPaint)
                     page.canvas.drawText(line, MARGIN + prefixWidth, y - valuePaint.fontMetrics.top, valuePaint)

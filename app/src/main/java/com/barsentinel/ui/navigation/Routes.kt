@@ -10,12 +10,12 @@ object Routes {
     const val VAULT = "vault"
     const val MORE = "more"
     const val COMPILE = "compile"
-    const val PRECAUTIONS = "precautions"
     const val ENVELOPE_DETAIL = "envelope/{envelopeId}"
     const val INVALIDATION_DIFF = "invalidation/{envelopeId}"
     const val BUDDY_INCOMING = "buddy/incoming"
     const val BUDDY_WATCHING = "buddy/watching"
-    const val SOS = "sos"
+    /** SOS takes an optional envelope id: "sos" alone still matches (nullable arg). */
+    const val SOS = "sos?envelopeId={envelopeId}"
     const val TIMELINE = "timeline/{envelopeId}"
     const val SCENARIO_TESTER = "scenarios"
     const val PRIVACY_CENTRE = "privacy"
@@ -33,6 +33,8 @@ object Routes {
     const val VENUE_DETAIL = "venue/{venueId}"
     const val VENUE_FORM = "venue/form/{venueId}"
 
+    fun sos(envelopeId: String? = null) =
+        if (envelopeId.isNullOrBlank()) "sos" else "sos?envelopeId=$envelopeId"
     fun envelopeDetail(envelopeId: String) = "envelope/$envelopeId"
     fun invalidationDiff(envelopeId: String) = "invalidation/$envelopeId"
     fun timeline(envelopeId: String) = "timeline/$envelopeId"

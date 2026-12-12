@@ -2,23 +2,22 @@ package com.barsentinel.domain.profile
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileValidationTest {
 
     @Test
     fun displayNameIsRequired() {
-        val error = ProfileValidation.validateDisplayName("")
-        assertTrue(error != null && error.contains("name"))
-        val blankError = ProfileValidation.validateDisplayName("   ")
-        assertTrue(blankError != null && blankError.contains("name"))
+        assertEquals(ProfileValidationError.NAME_MISSING, ProfileValidation.validateDisplayName(""))
+        assertEquals(ProfileValidationError.NAME_MISSING, ProfileValidation.validateDisplayName("   "))
     }
 
     @Test
     fun displayNameTooLongIsRejected() {
-        val error = ProfileValidation.validateDisplayName("A".repeat(101))
-        assertTrue(error != null && error.contains("too long"))
+        assertEquals(
+            ProfileValidationError.NAME_TOO_LONG,
+            ProfileValidation.validateDisplayName("A".repeat(101))
+        )
     }
 
     @Test
@@ -34,14 +33,18 @@ class ProfileValidationTest {
 
     @Test
     fun shortPhoneIsRejected() {
-        val error = ProfileValidation.validatePhone("1234567")
-        assertTrue(error != null && error.contains("too short"))
+        assertEquals(
+            ProfileValidationError.PHONE_TOO_SHORT,
+            ProfileValidation.validatePhone("1234567")
+        )
     }
 
     @Test
     fun longPhoneIsRejected() {
-        val error = ProfileValidation.validatePhone("1234567890123456")
-        assertTrue(error != null && error.contains("too long"))
+        assertEquals(
+            ProfileValidationError.PHONE_TOO_LONG,
+            ProfileValidation.validatePhone("1234567890123456")
+        )
     }
 
     @Test
@@ -69,49 +72,71 @@ class ProfileValidationTest {
 
     @Test
     fun enrolmentYearMustBeFourDigits() {
-        val short = ProfileValidation.validateEnrolmentYear("99")
-        assertTrue(short != null && short.contains("four digits"))
-        val letters = ProfileValidation.validateEnrolmentYear("abcd")
-        assertTrue(letters != null && letters.contains("four digits"))
-        val five = ProfileValidation.validateEnrolmentYear("20185")
-        assertTrue(five != null && five.contains("four digits"))
+        assertEquals(
+            ProfileValidationError.YEAR_NOT_FOUR_DIGITS,
+            ProfileValidation.validateEnrolmentYear("99")
+        )
+        assertEquals(
+            ProfileValidationError.YEAR_NOT_FOUR_DIGITS,
+            ProfileValidation.validateEnrolmentYear("abcd")
+        )
+        assertEquals(
+            ProfileValidationError.YEAR_NOT_FOUR_DIGITS,
+            ProfileValidation.validateEnrolmentYear("20185")
+        )
     }
 
     @Test
     fun enrolmentYearMustBeInRange() {
-        val early = ProfileValidation.validateEnrolmentYear("1949")
-        assertTrue(early != null && early.contains("1950"))
-        val future = ProfileValidation.validateEnrolmentYear("2027")
-        assertTrue(future != null && future.contains("2026"))
+        assertEquals(
+            ProfileValidationError.YEAR_OUT_OF_RANGE,
+            ProfileValidation.validateEnrolmentYear("1949")
+        )
+        assertEquals(
+            ProfileValidationError.YEAR_OUT_OF_RANGE,
+            ProfileValidation.validateEnrolmentYear((java.time.Year.now().value + 1).toString())
+        )
     }
 
     @Test
     fun enrolmentYearBoundsPass() {
         assertNull(ProfileValidation.validateEnrolmentYear("1950"))
-        assertNull(ProfileValidation.validateEnrolmentYear("2026"))
+        assertNull(ProfileValidation.validateEnrolmentYear(java.time.Year.now().value.toString()))
         assertNull(ProfileValidation.validateEnrolmentYear("2018"))
     }
 
     @Test
     fun freeTextIsUnrestrictedWithinLength() {
-        assertNull(ProfileValidation.validateFreeText("Dhaka Bar Association", "chamber"))
-        assertNull(ProfileValidation.validateFreeText("Criminal, family, land", "practice areas"))
+        assertNull(ProfileValidation.validateFreeText("Dhaka Bar Association", ProfileTextField.CHAMBER))
+        assertNull(ProfileValidation.validateFreeText("Criminal, family, land", ProfileTextField.PRACTICE_AREAS))
     }
 
     @Test
     fun freeTextTooLongIsRejected() {
-        val error = ProfileValidation.validateFreeText("A".repeat(201), "chamber")
-        assertTrue(error != null && error.contains("too long"))
+        assertEquals(
+            ProfileValidationError.CHAMBER_TOO_LONG,
+            ProfileValidation.validateFreeText("A".repeat(201), ProfileTextField.CHAMBER)
+        )
+        assertEquals(
+            ProfileValidationError.PRACTICE_AREAS_TOO_LONG,
+            ProfileValidation.validateFreeText("A".repeat(201), ProfileTextField.PRACTICE_AREAS)
+        )
     }
 
     @Test
     fun wholeFormReturnsFirstProblemInOrder() {
-        val nameFirst = ProfileValidation.validateProfile("", "123", "", "", "99")
-        assertTrue(nameFirst != null && nameFirst.contains("name"))
-        val phoneSecond = ProfileValidation.validateProfile("Ayesha", "123", "", "", "99")
-        assertTrue(phoneSecond != null && phoneSecond.contains("too short"))
-        val yearLast = ProfileValidation.validateProfile("Ayesha", "01712345678", "", "", "99")
-        assertTrue(yearLast != null && yearLast.contains("four digits"))
+        assertEquals(
+            ProfileValidationError.NAME_MISSING,
+            ProfileValidation.validateProfile("", "123", "", "", "99")
+        )
+        assertEquals(
+            ProfileValidationError.PHONE_TOO_SHORT,
+            ProfileValidation.validateProfile("Ayesha", "123", "", "", "99")
+        )
+        assertEquals(
+            ProfileValidationError.YEAR_NOT_FOUR_DIGITS,
+            ProfileValidation.validateProfile("Ayesha", "01712345678", "", "", "99")
+        )
     }
 
     @Test

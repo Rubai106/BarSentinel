@@ -104,7 +104,11 @@ class TimelineVerifyViewModel(
                 chainVerdict
             }
             is TimelineChain.AnchorCheck.Mismatch ->
-                HashChain.Verification.AnchorMismatch(anchorCheck.reason)
+                HashChain.Verification.AnchorMismatch(
+                    anchorCheck.reason,
+                    anchorCheck.anchorSequence,
+                    anchorCheck.headSequence
+                )
         }
     }
 

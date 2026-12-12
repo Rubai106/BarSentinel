@@ -7,9 +7,11 @@ package com.barsentinel.domain.compiler
  * it, and every rule is covered by the 33-case scenario suite
  * (app/src/test/.../ScenarioSuiteTest.kt, Gate G1).
  *
- * Ruleset 1.0.1 ships R-01 to R-10 as compile-time rules. R-11 and R-12 are
- * invalidation rules: they fire only when an input changes after compilation
- * and live in [Invalidation].
+ * Ruleset 1.0.1 ships R-01 to R-10 as compile-time rules. R-11 is an
+ * invalidation rule: it fires only when company changes to alone after
+ * compilation and lives in [Invalidation]. R-12 (buddy change) is defined
+ * there for the domain tests, but no current screen edits the buddy
+ * during a revision, so it does not fire in the app today.
  */
 object EngagementCompiler {
 
@@ -41,8 +43,6 @@ object EngagementCompiler {
             precautions += Precaution(
                 ruleId = "R-01",
                 level = PrecautionLevel.REQUIRED,
-                action = "Assign a buddy and require acceptance before start",
-                triggerText = "This engagement is at another person's home or office, alone."
             )
         }
 
@@ -51,8 +51,6 @@ object EngagementCompiler {
             precautions += Precaution(
                 ruleId = "R-02",
                 level = PrecautionLevel.REQUIRED,
-                action = "Shorten the check-in interval; confirm return transport before start",
-                triggerText = "The engagement finishes after dark."
             )
             intervalCandidates += "R-02" to 20
         }
@@ -62,8 +60,6 @@ object EngagementCompiler {
             precautions += Precaution(
                 ruleId = "R-03",
                 level = PrecautionLevel.RECOMMENDED,
-                action = "Share the venue area with your buddy in the envelope; save the venue contact number offline",
-                triggerText = "This is a first visit to this venue."
             )
         }
 
@@ -76,8 +72,6 @@ object EngagementCompiler {
             precautions += Precaution(
                 ruleId = "R-04",
                 level = PrecautionLevel.RECOMMENDED,
-                action = "Meet with a colleague present or choose a public or known venue",
-                triggerText = "The counterparty is a first contact."
             )
         }
 
@@ -86,8 +80,6 @@ object EngagementCompiler {
             precautions += Precaution(
                 ruleId = "R-05",
                 level = PrecautionLevel.REQUIRED,
-                action = "Require buddy acceptance plus a second contact; set the shortest interval",
-                triggerText = "The counterparty has previously been difficult."
             )
             intervalCandidates += "R-05" to 15
         }
@@ -97,8 +89,6 @@ object EngagementCompiler {
             precautions += Precaution(
                 ruleId = "R-06",
                 level = PrecautionLevel.REQUIRED,
-                action = "Arrange independent return transport; record it in the envelope",
-                triggerText = "Travel is arranged by the counterparty."
             )
         }
 
@@ -110,8 +100,6 @@ object EngagementCompiler {
             precautions += Precaution(
                 ruleId = "R-07",
                 level = PrecautionLevel.REQUIRED,
-                action = "Enable session location escrow; buddy acceptance mandatory",
-                triggerText = "A home visit, alone, finishing after dark."
             )
             highTier = true
         }
@@ -121,8 +109,7 @@ object EngagementCompiler {
             precautions += Precaution(
                 ruleId = "R-08",
                 level = PrecautionLevel.RECOMMENDED,
-                action = "Pre-load the SMS ladder; shorten the interval; download venue contacts offline",
-                triggerText = "Connectivity at the venue is ${input.connectivity.name.lowercase()}."
+                args = listOf(input.connectivity.name)
             )
             intervalCandidates += "R-08" to 20
         }
@@ -135,8 +122,6 @@ object EngagementCompiler {
             precautions += Precaution(
                 ruleId = "R-09",
                 level = PrecautionLevel.CONSIDER,
-                action = "Notify a contact of your expected end time",
-                triggerText = "A hearing at a known venue."
             )
         }
 
@@ -145,8 +130,6 @@ object EngagementCompiler {
             precautions += Precaution(
                 ruleId = "R-10",
                 level = PrecautionLevel.RECOMMENDED,
-                action = "Add a mid-engagement check-in regardless of interval",
-                triggerText = "The engagement lasts over 3 hours."
             )
         }
 
@@ -156,7 +139,7 @@ object EngagementCompiler {
         // (shorter) than that default, so the setting can never lengthen
         // a rule-shortened interval and a rule can never lengthen the
         // advocate's own stricter choice.
-        val conflictNotes = mutableListOf<String>()
+        val conflictNotes = mutableListOf<IntervalConflict>()
         val baseInterval = baseIntervalMinutes.coerceIn(5, 120)
         var interval = baseInterval
         if (intervalCandidates.isNotEmpty()) {
@@ -166,15 +149,17 @@ object EngagementCompiler {
                 val overridden = intervalCandidates
                     .filter { it.second > winner.second }
                     .map { it.first }
-                val note = buildString {
-                    append("Interval set to $interval minutes by ${winner.first}")
-                    if (overridden.isNotEmpty()) {
-                        append(", overriding the ${intervalCandidates.first { it.first in overridden }.second} minutes from ${overridden.joinToString(", ")}")
+                conflictNotes += IntervalConflict(
+                    intervalMinutes = interval,
+                    winnerRuleId = winner.first,
+                    baseIntervalMinutes = baseInterval,
+                    overriddenIntervalMinutes = if (overridden.isEmpty()) {
+                        null
                     } else {
-                        append(", overriding the $baseInterval-minute default")
-                    }
-                }
-                conflictNotes += note
+                        intervalCandidates.first { it.first in overridden }.second
+                    },
+                    overriddenRuleIds = overridden
+                )
             }
         }
 

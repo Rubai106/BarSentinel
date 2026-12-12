@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -46,13 +47,17 @@ fun CountdownRing(
     mutedContentColor: Color = BentoMuted
 ) {
     val reducedMotion = LocalReducedMotion.current
+    // At 200% font scale the number and label outgrow a fixed ring and
+    // spill over the arc, so the ring grows with the text (capped, as
+    // the SOS button does).
+    val scaledSize = size * LocalDensity.current.fontScale.coerceIn(1f, 1.4f)
     val animatedFraction by animateFloatAsState(
         targetValue = fractionLeft.coerceIn(0f, 1f),
         animationSpec = if (reducedMotion) snap() else tween(durationMillis = 350),
         label = "countdownFraction"
     )
-    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.size(size)) {
+    Box(modifier = modifier.size(scaledSize), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.size(scaledSize)) {
             val stroke = 9.dp.toPx()
             val inset = stroke / 2f
             val arcSize = Size(this.size.width - stroke, this.size.height - stroke)

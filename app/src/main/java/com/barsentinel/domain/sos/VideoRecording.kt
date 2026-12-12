@@ -86,6 +86,9 @@ class VideoRecording {
     }
 
     companion object {
+        /** Hard cap so a forgotten SOS recording cannot fill the phone. */
+        const val MAX_DURATION_MILLIS = 30 * 60_000L
+
         /** Vault extension for SOS video: MPEG-4 video, no audio track (see SosVideoRecorder). */
         const val VIDEO_EXTENSION = "mp4"
 

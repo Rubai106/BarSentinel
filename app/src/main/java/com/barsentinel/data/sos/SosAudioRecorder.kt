@@ -1,6 +1,7 @@
 package com.barsentinel.data.sos
 
 import android.media.MediaRecorder
+import com.barsentinel.domain.sos.AudioRecording
 import java.io.File
 
 /**
@@ -22,6 +23,7 @@ class SosAudioRecorder {
 
     private var recorder: MediaRecorder? = null
     private var outputFile: File? = null
+    private var autoStoppedFile: File? = null
 
     /** True while the microphone is recording. */
     var isRecording: Boolean = false
@@ -30,17 +32,28 @@ class SosAudioRecorder {
     /** Starts recording into [outputFile]. False if already recording or the recorder failed. */
     fun start(outputFile: File): Boolean {
         if (isRecording) return false
+        autoStoppedFile = null
+        val candidate = @Suppress("DEPRECATION") MediaRecorder()
         val freshRecorder = try {
-            @Suppress("DEPRECATION")
-            MediaRecorder().apply {
+            candidate.apply {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                setMaxDuration(AudioRecording.MAX_DURATION_MILLIS.toInt())
+                setOnInfoListener { _, what, _ ->
+                    if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) {
+                        // Cap reached: keep the file, release the mic.
+                        autoStoppedFile = outputFile
+                        runCatching { stop() }
+                        releaseRecorder()
+                    }
+                }
                 setOutputFile(outputFile.absolutePath)
                 prepare()
                 start()
             }
         } catch (_: Exception) {
+            runCatching { candidate.release() }
             return false
         }
         recorder = freshRecorder
@@ -55,7 +68,11 @@ class SosAudioRecorder {
      * stop itself failed (in that case the file is unusable).
      */
     fun stop(): File? {
-        if (!isRecording) return null
+        if (!isRecording) {
+            val auto = autoStoppedFile
+            autoStoppedFile = null
+            return auto
+        }
         val file = outputFile
         val stoppedCleanly = try {
             recorder?.stop()

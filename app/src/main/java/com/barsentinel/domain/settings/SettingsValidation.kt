@@ -3,37 +3,51 @@ package com.barsentinel.domain.settings
 import com.barsentinel.domain.buddy.PhoneNormalization
 
 /**
- * Plain-language validation for the Settings screen (spec §11, screen 14).
- * Pure Kotlin, no Android: every function returns the exact message the
- * screen shows, or null when the value is fine. A blank own phone number
- * is allowed — it means no buddy request can reach this phone, and the
- * screen says so next to the field.
+ * Why a Settings value was refused, as a code. The domain never emits
+ * English: the display layer maps each code to a string resource in the
+ * advocate's language (see SettingsValidationError.toUiMessage in
+ * ui/Labels.kt).
+ */
+enum class SettingsValidationError {
+    PHONE_MISSING,
+    PHONE_HAS_LETTERS,
+    PHONE_TOO_SHORT,
+    PHONE_TOO_LONG,
+    CONTACT_NAME_MISSING,
+    CONTACT_NAME_TOO_LONG
+}
+
+/**
+ * Validation for the Settings screen (spec §11, screen 14). Pure Kotlin,
+ * no Android: every function returns the refusal code, or null when the
+ * value is fine. A blank own phone number is allowed — it means no buddy
+ * request can reach this phone, and the screen says so next to the field.
  */
 object SettingsValidation {
 
     /** The phone-number checks, shared by the own-phone field and contacts. */
-    fun validatePhone(raw: String): String? {
+    fun validatePhone(raw: String): SettingsValidationError? {
         val trimmed = raw.trim()
-        if (trimmed.isBlank()) return "Add a phone number."
+        if (trimmed.isBlank()) return SettingsValidationError.PHONE_MISSING
+        // Letters are refused outright, not silently stripped: a
+        // number typed with letters is a typo, and stripping them
+        // could leave a different person's number.
+        if (trimmed.any { it.isLetter() }) return SettingsValidationError.PHONE_HAS_LETTERS
         val digits = trimmed.filter { it.isDigit() }
-        if (digits.length < 7) {
-            return "That number looks too short. Check it and try again."
-        }
-        if (digits.length > 15) {
-            return "That number looks too long. Check it and try again."
-        }
+        if (digits.length < 7) return SettingsValidationError.PHONE_TOO_SHORT
+        if (digits.length > 15) return SettingsValidationError.PHONE_TOO_LONG
         return null
     }
 
     /** Blank is allowed: it means no buddy request can reach this phone. */
-    fun validateOwnPhone(raw: String): String? {
+    fun validateOwnPhone(raw: String): SettingsValidationError? {
         if (raw.isBlank()) return null
         return validatePhone(raw)
     }
 
-    fun validateContactName(name: String): String? {
-        if (name.isBlank()) return "Add a name for this contact."
-        if (name.trim().length > 100) return "That name is too long. Keep it under 100 characters."
+    fun validateContactName(name: String): SettingsValidationError? {
+        if (name.isBlank()) return SettingsValidationError.CONTACT_NAME_MISSING
+        if (name.trim().length > 100) return SettingsValidationError.CONTACT_NAME_TOO_LONG
         return null
     }
 
@@ -41,7 +55,7 @@ object SettingsValidation {
      * Both fields of a trusted contact. Returns the first problem found,
      * name first, so the screen shows one clear next step at a time.
      */
-    fun validateContact(name: String, phoneRaw: String): String? {
+    fun validateContact(name: String, phoneRaw: String): SettingsValidationError? {
         val nameError = validateContactName(name)
         if (nameError != null) return nameError
         return validatePhone(phoneRaw)

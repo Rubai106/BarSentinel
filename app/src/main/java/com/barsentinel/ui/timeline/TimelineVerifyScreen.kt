@@ -1,5 +1,6 @@
 package com.barsentinel.ui.timeline
 import com.barsentinel.ui.eventTypeLabel
+import com.barsentinel.ui.formatAppDateTime
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -26,7 +28,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -50,16 +51,15 @@ import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
 
 /**
  * Timeline + verify (spec §10, §11, Phase 3). One verdict card — Valid,
  * Broken at a named event, Record incomplete (anchor mismatch), or Empty —
- * plus the per-event list. The copy stays honest: the chain proves the
+ * plus the per-event list. The copy stays honest: the chain shows the
  * record has not changed since it was written, and the anchor catches
- * events cut off the end; neither proves the events themselves were true.
+ * events cut off the end; neither shows the events themselves were true.
  */
 @Composable
 fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
@@ -85,6 +85,8 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
                 // the event list (below the back button) could never be
                 // scrolled into view.
                 .weight(1f)
+                .align(Alignment.CenterHorizontally)
+                .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
@@ -117,12 +119,12 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
             val verdictOnContainer = when (state.verdict) {
                 is HashChain.Verification.Broken -> BentoBrick
                 is HashChain.Verification.AnchorMismatch -> BentoBrick
-                else -> Color.White
+                else -> BentoOnTile
             }
             val verdictDetailColor = when (state.verdict) {
                 is HashChain.Verification.Broken -> TextSecondary
                 is HashChain.Verification.AnchorMismatch -> TextSecondary
-                else -> Color.White.copy(alpha = 0.85f)
+                else -> BentoOnTileMuted
             }
             BentoColumnCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -173,7 +175,7 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
                                     Text(eventTypeLabel(event.eventType), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        formatLocalTime(event.timestampEpochMillis),
+                                        formatAppDateTime(event.timestampEpochMillis),
                                         color = TextSecondary,
                                         fontSize = 13.sp
                                     )
@@ -215,13 +217,26 @@ private fun verdictDetail(verdict: HashChain.Verification): String = when (verdi
         stringResource(R.string.timeline_valid_detail)
     HashChain.Verification.Empty ->
         stringResource(R.string.timeline_empty_detail)
-    is HashChain.Verification.Broken ->
-        verdict.reason
-    is HashChain.Verification.AnchorMismatch ->
-        verdict.reason
+    is HashChain.Verification.Broken -> when (verdict.reason) {
+        HashChain.BrokenReason.SEQUENCE_GAP -> stringResource(
+            R.string.chain_broken_sequence_gap,
+            verdict.expectedSequence ?: verdict.sequence,
+            verdict.sequence
+        )
+        HashChain.BrokenReason.PREVIOUS_HASH_BROKEN ->
+            stringResource(R.string.chain_broken_previous_hash)
+        HashChain.BrokenReason.HASH_MISMATCH ->
+            stringResource(R.string.chain_broken_hash_mismatch)
+    }
+    is HashChain.Verification.AnchorMismatch -> when (verdict.reason) {
+        HashChain.AnchorMismatchReason.EMPTY_BUT_ANCHORED ->
+            stringResource(R.string.chain_anchor_empty, verdict.anchorSequence)
+        HashChain.AnchorMismatchReason.TRUNCATED -> stringResource(
+            R.string.chain_anchor_truncated,
+            verdict.headSequence ?: verdict.anchorSequence,
+            verdict.anchorSequence
+        )
+        HashChain.AnchorMismatchReason.ANCHORED_EVENT_CHANGED ->
+            stringResource(R.string.chain_anchor_changed, verdict.anchorSequence)
+    }
 }
-
-private val timeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
-
-private fun formatLocalTime(epochMillis: Long): String =
-    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(timeFormatter)

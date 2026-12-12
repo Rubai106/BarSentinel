@@ -44,5 +44,7 @@
     <string name="venues_error_area_too_long">That area is too long — 100 characters at most.</string>
     <string name="venues_error_notes_too_long">Those notes are too long — 2,000 characters at most.</string>
     <string name="venues_error_last_visited_future">Last visited cannot be in the future.</string>
+    <string name="venues_save_failed">That venue note could not be saved. Try again.</string>
+    <string name="venues_delete_failed">That venue note could not be deleted. Try again.</string>
 
 </resources>

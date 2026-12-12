@@ -32,10 +32,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  *   (google-services.json present): without it, [isConfigured] is
  *   false, no listener is registered, and every call fails with a
  *   plain message instead of crashing.
- * - Error messages are mapped to plain language where the cause is known.
- *   For an unknown failure the message includes Firebase's own detail in
- *   brackets, so a failed sign-in on the device names its real cause
- *   instead of hiding it.
+ * - Failures are mapped to [AuthErrorCode]s. No English copy and no raw
+ *   exception class or message ever reaches the screen: the display
+ *   layer words each code in the advocate's language.
  */
 class FirebaseAuthRepository(context: Context) : AuthRepository {
 
@@ -92,12 +91,12 @@ class FirebaseAuthRepository(context: Context) : AuthRepository {
 
     override suspend fun register(displayName: String, email: String, password: String): AuthResult {
         if (!isConfigured) {
-            return AuthResult.Failed(NOT_CONFIGURED_MESSAGE)
+            return AuthResult.Failed(AuthErrorCode.NOT_CONFIGURED)
         }
         return runCatching {
             val result = auth().createUserWithEmailAndPassword(email, password).awaitTask()
             val user = result.user
-                ?: return AuthResult.Failed("Registration finished without a user. Try again.")
+                ?: return AuthResult.Failed(AuthErrorCode.UNKNOWN)
             // The display name is best effort: the profile row in Room
             // carries the name the advocate typed, so a failed profile
             // update never blocks registration.
@@ -108,42 +107,36 @@ class FirebaseAuthRepository(context: Context) : AuthRepository {
             }
             AuthResult.SignedIn(toSignedInUser(user).copy(displayName = displayName))
         }.getOrElse { error ->
-            AuthResult.Failed(mapError(error, invalidEmailMessage = "That email doesn't look right. Check it and try again."))
+            AuthResult.Failed(mapError(error, invalidCredentials = AuthErrorCode.INVALID_EMAIL))
         }
     }
 
     override suspend fun logIn(email: String, password: String): AuthResult {
         if (!isConfigured) {
-            return AuthResult.Failed(NOT_CONFIGURED_MESSAGE)
+            return AuthResult.Failed(AuthErrorCode.NOT_CONFIGURED)
         }
         return runCatching {
             val result = auth().signInWithEmailAndPassword(email, password).awaitTask()
             val user = result.user
-                ?: return AuthResult.Failed("Sign-in finished without a user. Try again.")
+                ?: return AuthResult.Failed(AuthErrorCode.UNKNOWN)
             AuthResult.SignedIn(toSignedInUser(user))
         }.getOrElse { error ->
             AuthResult.Failed(
-                mapError(
-                    error,
-                    invalidEmailMessage = "Wrong email or password. Try again."
-                )
+                mapError(error, invalidCredentials = AuthErrorCode.WRONG_CREDENTIALS)
             )
         }
     }
 
     override suspend fun sendPasswordReset(email: String): PasswordResetResult {
         if (!isConfigured) {
-            return PasswordResetResult.Failed(NOT_CONFIGURED_MESSAGE)
+            return PasswordResetResult.Failed(AuthErrorCode.NOT_CONFIGURED)
         }
         return runCatching {
             auth().sendPasswordResetEmail(email).awaitTask()
             PasswordResetResult.Sent
         }.getOrElse { error ->
             PasswordResetResult.Failed(
-                mapError(
-                    error,
-                    invalidEmailMessage = "That email doesn't look right. Check it and try again."
-                )
+                mapError(error, invalidCredentials = AuthErrorCode.INVALID_EMAIL)
             )
         }
     }
@@ -158,33 +151,27 @@ class FirebaseAuthRepository(context: Context) : AuthRepository {
         runCatching { auth().signOut() }
     }
 
-    private fun mapError(error: Throwable, invalidEmailMessage: String): String = when (error) {
-        is FirebaseAuthInvalidUserException ->
-            "No account with this email. Register first."
-        is FirebaseAuthUserCollisionException ->
-            "This account already exists. Log in instead."
-        is FirebaseAuthWeakPasswordException ->
-            "That password is too weak. Use at least 8 characters."
-        is FirebaseAuthInvalidCredentialsException -> invalidEmailMessage
-        is FirebaseTooManyRequestsException ->
-            "Too many tries. Wait a few minutes and try again."
-        is com.google.firebase.FirebaseNetworkException ->
-            "No network connection. Check your signal and try again."
-        else -> {
-            val detail = error.message.orEmpty()
-            when {
-                detail.contains("network", ignoreCase = true) ->
-                    "No network connection. Check your signal and try again."
-                else -> "Sign-in failed (${error.javaClass.simpleName}: ${detail.trim()}). Try again."
+    /**
+     * Maps a Firebase failure to a code. [invalidCredentials] is what an
+     * invalid-credentials failure means for the calling operation: a
+     * malformed email on register/reset, wrong email-or-password on
+     * login. Unknown failures stay UNKNOWN — the exception's class and
+     * message are never shown to the advocate.
+     */
+    private fun mapError(error: Throwable, invalidCredentials: AuthErrorCode): AuthErrorCode =
+        when (error) {
+            is FirebaseAuthInvalidUserException -> AuthErrorCode.NO_ACCOUNT
+            is FirebaseAuthUserCollisionException -> AuthErrorCode.ACCOUNT_EXISTS
+            is FirebaseAuthWeakPasswordException -> AuthErrorCode.WEAK_PASSWORD
+            is FirebaseAuthInvalidCredentialsException -> invalidCredentials
+            is FirebaseTooManyRequestsException -> AuthErrorCode.TOO_MANY_TRIES
+            is com.google.firebase.FirebaseNetworkException -> AuthErrorCode.NO_NETWORK
+            else -> if (error.message.orEmpty().contains("network", ignoreCase = true)) {
+                AuthErrorCode.NO_NETWORK
+            } else {
+                AuthErrorCode.UNKNOWN
             }
         }
-    }
-
-    private companion object {
-        const val NOT_CONFIGURED_MESSAGE =
-            "Firebase isn't set up on this build yet. Add google-services.json " +
-                "from your Firebase project to the app folder, then rebuild."
-    }
 }
 
 /** Awaits a Firebase [com.google.android.gms.tasks.Task] without the play-services coroutines dependency. */

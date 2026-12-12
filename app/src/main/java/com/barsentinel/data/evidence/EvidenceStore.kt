@@ -1,7 +1,13 @@
 package com.barsentinel.data.evidence
 
 import com.barsentinel.domain.evidence.VaultEncryption
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import javax.crypto.SecretKey
 
 /**
@@ -98,6 +104,14 @@ object EvidenceStore {
      */
     fun readBytes(file: File): ByteArray {
         val stored = file.readBytes()
+        if (isChunked(stored)) {
+            val provider = keyProvider
+                ?: throw IllegalStateException(
+                    "EvidenceStore: cannot read encrypted vault file ${file.name} — " +
+                        "no vault key provider configured."
+                )
+            return decryptChunked(stored, provider())
+        }
         if (!VaultEncryption.isEncrypted(stored)) return stored
         val provider = keyProvider
             ?: throw IllegalStateException(
@@ -106,6 +120,84 @@ object EvidenceStore {
             )
         return VaultEncryption.decrypt(stored, provider())
     }
+
+    /**
+     * Streaming save for large SOS recordings: copies + hashes the
+     * source in 64KB chunks (never whole-file in memory), encrypting
+     * chunk-by-chunk (BSV2: magic, then [int length][BSV1 envelope]
+     * records). Returns the vault file and plaintext SHA-256 hex.
+     * Without a key provider, streams plaintext (legacy fallback).
+     */
+    fun saveEvidenceFileStreaming(
+        dir: File,
+        id: String,
+        source: File,
+        extension: String
+    ): Pair<File, String> {
+        if (!dir.exists()) dir.mkdirs()
+        val outFile = File(dir, "$id.$extension")
+        val digest = MessageDigest.getInstance("SHA-256")
+        val provider = keyProvider
+        FileInputStream(source).use { input ->
+            DataOutputStream(FileOutputStream(outFile)).use { output ->
+                if (provider != null) output.write(CHUNKED_MAGIC)
+                val buffer = ByteArray(CHUNK_BYTES)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    if (read == 0) continue
+                    val chunk = buffer.copyOf(read)
+                    digest.update(chunk)
+                    if (provider != null) {
+                        val envelope = VaultEncryption.encrypt(chunk, provider())
+                        output.writeInt(envelope.size)
+                        output.write(envelope)
+                    } else {
+                        output.write(chunk)
+                    }
+                }
+            }
+        }
+        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+        return outFile to hash
+    }
+
+    /** Streaming SHA-256 of a plaintext file, chunk by chunk. */
+    fun sha256HexStreaming(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(CHUNK_BYTES)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                if (read > 0) digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun isChunked(bytes: ByteArray): Boolean =
+        bytes.size >= CHUNKED_MAGIC.size &&
+            CHUNKED_MAGIC.indices.all { bytes[it] == CHUNKED_MAGIC[it] }
+
+    private fun decryptChunked(stored: ByteArray, key: SecretKey): ByteArray {
+        val out = ByteArrayOutputStream()
+        DataInputStream(stored.inputStream()).use { input ->
+            val magic = ByteArray(CHUNKED_MAGIC.size)
+            input.readFully(magic)
+            while (input.available() > 0) {
+                val length = input.readInt()
+                require(length in 1..(CHUNK_BYTES + 1024)) { "Corrupt vault chunk" }
+                val envelope = ByteArray(length)
+                input.readFully(envelope)
+                out.write(VaultEncryption.decrypt(envelope, key))
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private val CHUNKED_MAGIC: ByteArray = byteArrayOf(0x42, 0x53, 0x56, 0x32) // BSV2
+    private const val CHUNK_BYTES = 64 * 1024
 
     /** Deletes the file. Returns true if it was deleted. */
     fun delete(file: File): Boolean = file.delete()

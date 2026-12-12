@@ -3,6 +3,8 @@ import com.barsentinel.ui.vaultEnvelopeLabel
 import com.barsentinel.ui.resolve
 import com.barsentinel.ui.evidenceTypeLabel
 import com.barsentinel.ui.UiMessage
+import com.barsentinel.ui.accessLogLabel
+import com.barsentinel.ui.formatAppDateTime
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
@@ -32,14 +34,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -52,7 +52,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +72,8 @@ import com.barsentinel.domain.evidence.EvidenceHash
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoBorder
 import com.barsentinel.ui.theme.BentoBrick
 import com.barsentinel.ui.theme.BentoBrickSoft
@@ -87,7 +88,6 @@ import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextMuted
-import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -95,9 +95,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 /**
@@ -116,25 +113,34 @@ data class VaultUiState(
 
 class VaultViewModel(
     container: AppContainer,
-    context: Context
+    private val context: Context
 ) : ViewModel() {
 
     private val evidenceDao = container.evidenceDao
     private val envelopeDao = container.envelopeDao
+    private val authRepository = container.authRepository
     private val evidenceDir = File(context.filesDir, "evidence")
 
     private val _state = MutableStateFlow(VaultUiState())
     val state: StateFlow<VaultUiState> = _state.asStateFlow()
 
     init {
+        // Owner-scoped: a second account starts with an empty vault.
+        val uid = authRepository.currentUser()?.uid
         viewModelScope.launch {
-            evidenceDao.getAll().collect { items ->
-                _state.update { it.copy(items = items, isLoading = false) }
+            if (uid == null) {
+                _state.update { it.copy(items = emptyList(), isLoading = false) }
+            } else {
+                evidenceDao.getAllForOwner(uid).collect { items ->
+                    _state.update { it.copy(items = items, isLoading = false) }
+                }
             }
         }
         viewModelScope.launch {
-            envelopeDao.getLatestVersions().collect { envelopes ->
-                _state.update { it.copy(envelopes = envelopes) }
+            if (uid != null) {
+                envelopeDao.getLatestVersionsForOwner(uid).collect { envelopes ->
+                    _state.update { it.copy(envelopes = envelopes) }
+                }
             }
         }
     }
@@ -216,7 +222,9 @@ class VaultViewModel(
                     fileReference = fileName,
                     sha256 = EvidenceHash.sha256Hex(bytes),
                     capturedAtEpochMillis = now,
-                    accessLogReference = "Captured ${formatTime(now)}"
+                    accessLogReference = "Captured ${formatTime(context, now)}",
+                    ownerId = authRepository.currentUser()?.uid
+                        ?: throw IllegalStateException("Nobody is signed in")
                 )
             )
             showMessage(
@@ -246,8 +254,7 @@ private data class PendingPhoto(val id: String, val file: File, val uri: Uri)
 
 @Composable
 fun VaultScreen(
-    onOpenEvidence: (String) -> Unit,
-    onBack: () -> Unit
+    onOpenEvidence: (String) -> Unit
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
@@ -309,17 +316,20 @@ fun VaultScreen(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
-            }
+            // Vault is a bottom-bar tab like Home/Envelopes/More, so it
+            // has no back arrow; the 14dp top padding matches theirs.
+            // weight(1f), not fillMaxSize(), so the bottom of the list
+            // can always be scrolled into view, and imePadding comes
+            // before the scroll so the keyboard shrinks the viewport.
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
                     .widthIn(max = 560.dp)
+                    .fillMaxWidth()
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp)
-                    .imePadding()
-                    .padding(bottom = 32.dp)
+                    .padding(top = 14.dp, bottom = 32.dp)
             ) {
                 Text(
                     stringResource(R.string.home_vault_title),
@@ -343,7 +353,7 @@ fun VaultScreen(
                     onClick = ::startPhotoCapture,
                     enabled = !state.isSaving,
                     containerColor = BentoTeal,
-                    contentColor = Color.White
+                    contentColor = BentoOnTile
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 BentoButton(
@@ -482,12 +492,12 @@ private fun EvidenceTile(
     val primaryColor = when (item.type) {
         "PHOTO" -> BentoInk
         "AUDIO" -> BentoMustardInk
-        else -> Color.White
+        else -> BentoOnTile
     }
     val secondaryColor = when (item.type) {
         "PHOTO" -> TextMuted
         "AUDIO" -> BentoMustardInk.copy(alpha = 0.8f)
-        else -> Color.White.copy(alpha = 0.85f)
+        else -> BentoOnTileMuted
     }
     val blockColor = when (item.type) {
         "PHOTO" -> BentoTeal
@@ -501,7 +511,7 @@ private fun EvidenceTile(
         "VIDEO" -> Icons.Filled.Videocam
         else -> Icons.Filled.Description
     }
-    val blockIconTint = if (item.type == "NOTE") BentoTeal else Color.White
+    val blockIconTint = if (item.type == "NOTE") BentoTeal else BentoOnTile
     val lastAccess = item.accessLogReference
         ?.substringAfterLast("; ")
         ?.trim()
@@ -533,7 +543,7 @@ private fun EvidenceTile(
                     stringResource(
                         R.string.vault_item_title,
                         evidenceTypeLabel(item.type),
-                        formatTime(item.capturedAtEpochMillis)
+                        formatAppDateTime(item.capturedAtEpochMillis)
                     ),
                     color = primaryColor,
                     fontSize = 16.sp,
@@ -562,7 +572,7 @@ private fun EvidenceTile(
             if (lastAccess != null) {
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    lastAccess,
+                    accessLogLabel(lastAccess),
                     color = secondaryColor,
                     fontSize = 12.sp
                 )
@@ -571,7 +581,9 @@ private fun EvidenceTile(
     }
 }
 
-private val timeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
-
-fun formatTime(epochMillis: Long): String =
-    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(timeFormatter)
+/**
+ * A timestamp in the in-app language, for stored access-log text
+ * written outside a composable (vault capture, SOS capture, viewed).
+ */
+fun formatTime(context: Context, epochMillis: Long): String =
+    formatAppDateTime(context, epochMillis)

@@ -1,4 +1,9 @@
 package com.barsentinel.ui.envelopes
+
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
+
+import com.barsentinel.ui.formatAppDateTime
 import com.barsentinel.ui.venueLabel
 import com.barsentinel.ui.tierLabel
 import com.barsentinel.ui.resolve
@@ -19,10 +24,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.content.ContextCompat
 import com.barsentinel.data.buddy.LocationMirrorWriter
 import com.barsentinel.data.buddy.LocationSharingScheduler
+import com.barsentinel.data.location.LocationSharingServiceController
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import com.barsentinel.data.local.LocationSharingStore
 import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTealSoft
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.background
@@ -88,9 +102,6 @@ import com.barsentinel.ui.theme.BentoTealDeep
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * Envelope detail (Feature 1). Real data only, from Room: latest version,
@@ -124,36 +135,151 @@ fun EnvelopeDetailScreen(
     val sharingStore = remember { LocationSharingStore(context.applicationContext) }
     val mirrorWriter = remember { LocationMirrorWriter(context.applicationContext) }
     var sharingOn by remember { mutableStateOf(false) }
+    var sharingPending by remember { mutableStateOf(false) }
+    var sharingError by remember { mutableStateOf<String?>(null) }
+    var approximateOnly by remember { mutableStateOf(false) }
     var pendingEnableSharing by remember { mutableStateOf(false) }
+    var showLocationRationale by remember { mutableStateOf(false) }
+    var locationPermissionDenied by remember { mutableStateOf(false) }
+    val sharingFailedText = stringResource(R.string.location_sharing_failed)
+    val serviceFailedText = stringResource(R.string.location_sharing_service_failed)
+
+    fun refreshPermissionState() {
+        val fine = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        approximateOnly = !fine && coarse
+        if (fine || coarse) locationPermissionDenied = false
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* FGS runs either way; notification visibility is the user's choice. */ }
 
     fun enableSharing() {
-        sharingStore.setSharing(envelopeId, true)
-        sharingOn = true
+        if (sharingPending) return
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        sharingPending = true
+        sharingError = null
         scope.launch {
-            mirrorWriter.publish(envelopeId)
+            val uid = envelope?.ownerId
+            sharingStore.setSharing(envelopeId, true, uid)
+            val published = mirrorWriter.publish(
+                envelopeId, uid, envelope?.status ?: "LIVE", envelope?.graceMinutes
+            )
+            val serviceStarted = LocationSharingServiceController.start(context)
             LocationSharingScheduler.schedule(context)
+            sharingPending = false
+            if (published && serviceStarted) {
+                sharingOn = true
+            } else {
+                // Honest revert: switch must not lie.
+                sharingStore.remove(envelopeId)
+                LocationSharingServiceController.stopIfNothingSharing(context)
+                LocationSharingScheduler.schedule(context)
+                sharingOn = false
+                sharingError = if (!serviceStarted) serviceFailedText else sharingFailedText
+                if (published) mirrorWriter.clear(envelopeId)
+            }
         }
     }
 
     fun disableSharing() {
-        sharingStore.setSharing(envelopeId, false)
-        sharingOn = false
-        scope.launch { mirrorWriter.clear(envelopeId) }
+        if (sharingPending) return
+        sharingPending = true
+        sharingError = null
+        scope.launch {
+            sharingStore.remove(envelopeId)
+            LocationSharingServiceController.stopIfNothingSharing(context)
+            LocationSharingScheduler.schedule(context)
+            val cleared = mirrorWriter.clear(envelopeId)
+            sharingPending = false
+            if (cleared) {
+                sharingOn = false
+            } else {
+                sharingOn = true
+                sharingStore.setSharing(envelopeId, true, envelope?.ownerId)
+                sharingError = sharingFailedText
+            }
+        }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        refreshPermissionState()
+        val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (granted && pendingEnableSharing) {
             pendingEnableSharing = false
             enableSharing()
         } else {
             pendingEnableSharing = false
+            if (!granted) locationPermissionDenied = true
         }
     }
 
-    LaunchedEffect(envelopeId) {
+    fun requestLocationPermission() {
+        pendingEnableSharing = true
+        locationPermissionLauncher.launch(
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+        )
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshPermissionState()
+                sharingOn = sharingStore.isSharingOn(envelopeId)
+                sharingError = sharingStore.serviceStartFailure() ?: sharingError
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(envelopeId, envelope?.status) {
         sharingOn = sharingStore.isSharingOn(envelopeId)
+        refreshPermissionState()
+        // Go-live (or reopen) with sharing on: start FGS from foreground.
+        if (sharingOn && envelope?.status == EnvelopeLifecycle.LIVE) {
+            if (!LocationSharingServiceController.start(context)) {
+                sharingError = serviceFailedText
+            }
+            LocationSharingScheduler.schedule(context)
+        }
+    }
+
+    if (showLocationRationale) {
+        AlertDialog(
+            onDismissRequest = { showLocationRationale = false },
+            title = { Text(stringResource(R.string.location_permission_rationale_title)) },
+            text = { Text(stringResource(R.string.location_permission_rationale_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLocationRationale = false
+                    requestLocationPermission()
+                }) { Text(stringResource(R.string.common_allow)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLocationRationale = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
     }
 
     Box(
@@ -167,7 +293,8 @@ fun EnvelopeDetailScreen(
             }
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp)
                     .padding(bottom = 24.dp)
@@ -220,44 +347,40 @@ fun EnvelopeDetailScreen(
                         },
                         onCheckIn = {
                             viewModel.checkIn()
-                            // While sharing is on, a check-in also refreshes
-                            // the mirror fix at once. The short delay lets
-                            // the ViewModel's own status-mirror write land
-                            // first — it carries no location, so an earlier
-                            // fix write could otherwise be overwritten by
-                            // it. The 15-minute worker refreshes anyway.
+                            // Status writes omit location, so no race:
+                            // refresh the fix at once.
                             if (sharingOn) {
                                 scope.launch {
-                                    delay(2000L)
-                                    mirrorWriter.publish(envelopeId)
+                                    mirrorWriter.publish(
+                                        envelopeId, envelope.ownerId,
+                                        envelope.status, envelope.graceMinutes
+                                    )
                                 }
                             }
                         },
                         onExtend = { viewModel.extend() },
                         onClose = {
                             viewModel.close()
-                            // Closing ends the live session, so sharing
-                            // stops with it: switch off locally and clear
-                            // the mirror once the close mirror write lands.
                             if (sharingOn) {
-                                sharingStore.setSharing(envelopeId, false)
+                                sharingStore.remove(envelopeId)
                                 sharingOn = false
-                                scope.launch {
-                                    delay(1000L)
-                                    mirrorWriter.clear(envelopeId)
-                                }
+                                LocationSharingServiceController
+                                    .stopIfNothingSharing(context)
+                                LocationSharingScheduler.schedule(context)
+                                scope.launch { mirrorWriter.clear(envelopeId) }
                             }
                         },
                         sharingOn = sharingOn,
+                        sharingPending = sharingPending,
+                        sharingError = sharingError,
+                        approximateOnly = approximateOnly,
+                        locationPermissionDenied = locationPermissionDenied,
                         onSharingChange = { enabled ->
                             if (enabled) {
                                 if (hasLocationPermission(context)) {
                                     enableSharing()
                                 } else {
-                                    pendingEnableSharing = true
-                                    locationPermissionLauncher.launch(
-                                        Manifest.permission.ACCESS_FINE_LOCATION
-                                    )
+                                    showLocationRationale = true
                                 }
                             } else {
                                 disableSharing()
@@ -317,6 +440,10 @@ private fun DetailContent(
     onExtend: () -> Unit,
     onClose: () -> Unit,
     sharingOn: Boolean,
+    sharingPending: Boolean = false,
+    sharingError: String? = null,
+    approximateOnly: Boolean = false,
+    locationPermissionDenied: Boolean = false,
     onSharingChange: (Boolean) -> Unit,
     onOpenTimeline: () -> Unit,
     onReportChange: () -> Unit,
@@ -349,15 +476,15 @@ private fun DetailContent(
     when (envelope.status) {
         EnvelopeLifecycle.LIVE, EnvelopeLifecycle.ACTIVE -> {
             focalColor = BentoTeal
-            focalTitleColor = Color.White
-            focalSecondaryColor = Color.White.copy(alpha = 0.85f)
+            focalTitleColor = BentoOnTile
+            focalSecondaryColor = BentoOnTileMuted
             pillContainerColor = BentoMustard
             pillContentColor = BentoMustardInk
         }
         EnvelopeLifecycle.ESCALATING -> {
             focalColor = BentoBrick
-            focalTitleColor = Color.White
-            focalSecondaryColor = Color.White.copy(alpha = 0.85f)
+            focalTitleColor = BentoOnTile
+            focalSecondaryColor = BentoOnTileMuted
             pillContainerColor = BentoSurface
             pillContentColor = BentoBrick
         }
@@ -372,8 +499,8 @@ private fun DetailContent(
         EnvelopeLifecycle.CLOSED_SOS,
         EnvelopeLifecycle.EXPIRED -> {
             focalColor = BentoSlate
-            focalTitleColor = Color.White
-            focalSecondaryColor = Color.White.copy(alpha = 0.85f)
+            focalTitleColor = BentoOnTile
+            focalSecondaryColor = BentoOnTileMuted
             pillContainerColor = BentoSurface
             pillContentColor = BentoSlate
         }
@@ -616,7 +743,7 @@ private fun DetailContent(
                         onClick = { showBuddyPicker = true },
                         enabled = !isBusy && !sendingBuddy,
                         containerColor = BentoSlate,
-                        contentColor = Color.White
+                        contentColor = BentoOnTile
                     )
                 }
             }
@@ -640,14 +767,14 @@ private fun DetailContent(
                     onClick = onOpenSos,
                     enabled = !isBusy,
                     containerColor = BentoSos,
-                    contentColor = Color.White
+                    contentColor = BentoOnTile
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
             // Live location sharing: per-envelope switch, on only while
             // LIVE and only with an accepted buddy to share with. Off
             // by default; turning it on writes one fresh fix to the
-            // mirror at once, and the worker refreshes it every
+            // mirror at once, and the foreground service refreshes it about every
             // 15 minutes until the envelope closes or it is switched off.
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -658,15 +785,19 @@ private fun DetailContent(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
+                    val sharingLabel = stringResource(R.string.location_sharing_title)
                     Switch(
                         checked = sharingOn,
                         onCheckedChange = onSharingChange,
-                        enabled = !isBusy && hasAcceptance,
+                        enabled = !isBusy && hasAcceptance && !sharingPending,
+                        modifier = Modifier.semantics {
+                            contentDescription = sharingLabel
+                        },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
+                            checkedThumbColor = BentoOnTile,
                             checkedTrackColor = BentoTeal,
                             checkedBorderColor = BentoTeal,
-                            uncheckedThumbColor = Color.White,
+                            uncheckedThumbColor = BentoOnTile,
                             uncheckedTrackColor = BentoBorder,
                             uncheckedBorderColor = BentoBorder
                         )
@@ -685,6 +816,42 @@ private fun DetailContent(
                         color = TextMuted,
                         fontSize = 13.sp
                     )
+                }
+                if (sharingPending) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.location_sharing_pending),
+                        color = TextMuted, fontSize = 13.sp
+                    )
+                }
+                if (sharingOn && approximateOnly) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.location_sharing_approximate),
+                        color = TextMuted, fontSize = 13.sp
+                    )
+                }
+                val sharingErrorValue = sharingError
+                if (sharingErrorValue != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(sharingErrorValue, color = BentoBrick, fontSize = 13.sp)
+                }
+                if (locationPermissionDenied) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.location_permission_denied),
+                        color = BentoBrick, fontSize = 13.sp
+                    )
+                    val detailContext = LocalContext.current
+                    TextButton(onClick = {
+                        val intent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", detailContext.packageName, null)
+                        )
+                        runCatching { detailContext.startActivity(intent) }
+                    }) {
+                        Text(stringResource(R.string.common_open_app_settings))
+                    }
                 }
                 if (sharingOn) {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -828,13 +995,13 @@ private fun GhostButton(text: String, onClick: () -> Unit, enabled: Boolean = tr
     }
 }
 
-private val timeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
-
 private fun hasLocationPermission(context: android.content.Context): Boolean =
     ContextCompat.checkSelfPermission(
-        context,
-        Manifest.permission.ACCESS_FINE_LOCATION
-    ) == PackageManager.PERMISSION_GRANTED
+        context, Manifest.permission.ACCESS_FINE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
 
-private fun formatLocalTime(epochMillis: Long): String =
-    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(timeFormatter)
+@Composable
+private fun formatLocalTime(epochMillis: Long): String = formatAppDateTime(epochMillis)

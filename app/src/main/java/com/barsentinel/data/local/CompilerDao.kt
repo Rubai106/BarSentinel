@@ -24,4 +24,13 @@ interface CompilerDao {
 
     @Query("SELECT * FROM precautions WHERE envelopeId = :envelopeId AND envelopeVersion = :version")
     fun getPrecautions(envelopeId: String, version: Int): Flow<List<PrecautionEntity>>
+
+    @Query("SELECT * FROM precautions WHERE envelopeId = :envelopeId AND envelopeVersion = :version")
+    suspend fun getPrecautionsList(envelopeId: String, version: Int): List<PrecautionEntity>
+
+    @Query("SELECT * FROM compiler_inputs WHERE envelopeId IN (:envelopeIds) ORDER BY envelopeId, envelopeVersion")
+    suspend fun getInputsForEnvelopes(envelopeIds: List<String>): List<CompilerInputEntity>
+
+    @Query("SELECT * FROM precautions WHERE envelopeId IN (:envelopeIds) ORDER BY envelopeId, envelopeVersion, ruleId")
+    suspend fun getPrecautionsForEnvelopes(envelopeIds: List<String>): List<PrecautionEntity>
 }

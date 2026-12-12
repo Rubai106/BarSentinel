@@ -1,5 +1,7 @@
 package com.barsentinel.ui.sos
 
+import com.barsentinel.ui.formatAppDateTime
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,7 +24,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +35,7 @@ import com.barsentinel.R
 import com.barsentinel.domain.timeline.SosHistoryFilter
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoBrick
 import com.barsentinel.ui.theme.BentoBrickSoft
@@ -44,9 +46,6 @@ import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * SOS history (completion build, job-list #17). Read-only list of SOS
@@ -62,7 +61,7 @@ fun SosHistoryScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
     val viewModel: SosHistoryViewModel = viewModel(
-        factory = SosHistoryViewModelFactory(app.container.timelineDao, app.container.envelopeDao)
+        factory = SosHistoryViewModelFactory(app.container.timelineDao, app.container.envelopeDao, app.container.authRepository)
     )
     val state by viewModel.state.collectAsState()
 
@@ -77,8 +76,10 @@ fun SosHistoryScreen(onBack: () -> Unit) {
         }
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                // weight(1f), not fillMaxSize(): see DirectoryScreen.
+                .weight(1f)
                 .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
                 .padding(bottom = 32.dp)
@@ -149,11 +150,11 @@ fun SosHistoryScreen(onBack: () -> Unit) {
                 BentoColumnCard(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = BentoSlate,
-                    contentColor = Color.White
+                    contentColor = BentoOnTile
                 ) {
                     Text(
                         stringResource(R.string.soshistory_note),
-                        color = Color.White,
+                        color = BentoOnTile,
                         fontSize = 13.sp
                     )
                 }
@@ -185,7 +186,5 @@ private fun sosOutcomeColors(outcome: SosHistoryFilter.SosOutcome) = when (outco
     SosHistoryFilter.SosOutcome.CLOSED -> BentoTealSoft to BentoTeal
 }
 
-private val timeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
-
-private fun formatLocalTime(epochMillis: Long): String =
-    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(timeFormatter)
+@Composable
+private fun formatLocalTime(epochMillis: Long): String = formatAppDateTime(epochMillis)

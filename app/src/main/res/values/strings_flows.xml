@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Wave 2 feature-flow strings. EN/BN parity is exact with values-bn. -->
+    <string name="flows_schedule_area_label">Area (broad label only)</string>
+    <string name="flows_schedule_area_hint">e.g. Court area, Dhanmondi — never a client address</string>
+    <string name="flows_schedule_start">Starts</string>
+    <string name="flows_schedule_end">Expected end</string>
+    <string name="flows_schedule_pick_start">Pick start date and time</string>
+    <string name="flows_schedule_pick_end">Pick end date and time</string>
+    <string name="flows_schedule_not_set">Not set yet</string>
+    <string name="flows_schedule_end_before_start">The expected end must be after the start. Pick a later end time.</string>
+    <string name="flows_schedule_required">Add the area and the start and end times to continue.</string>
+    <string name="flows_template_replace_title">Replace your answers?</string>
+    <string name="flows_template_replace_body">You already have answers saved. Using this template will replace them. Your area and times stay as they are.</string>
+    <string name="flows_template_replace_confirm">Use template</string>
+    <string name="flows_template_replace_keep">Keep my answers</string>
+    <string name="flows_revision_blocked">This plan can no longer be revised because it is closed or escalating. Start a new plan instead.</string>
+    <string name="flows_contact_duplicate_phone">A trusted contact with this phone number is already saved.</string>
+    <string name="flows_phone_letters">That number has letters in it. Use digits only, with an optional + at the start.</string>
+    <string name="flows_evidence_open">Open and check this item</string>
+    <string name="flows_evidence_opening">Opening…</string>
+    <string name="flows_evidence_verified">Hash verified — this file matches the SHA-256 recorded when it was captured.</string>
+    <string name="flows_evidence_mismatch">Hash does not match — this file is not the same as the one recorded at capture. Do not rely on it.</string>
+    <string name="flows_evidence_open_failed">This item could not be opened. The file may be missing or damaged.</string>
+    <string name="flows_evidence_open_with">Open with another app</string>
+    <string name="flows_evidence_no_app">No app on this phone can open this file.</string>
+    <string name="flows_evidence_attach_to">Attached to</string>
+    <string name="flows_evidence_unfiled">Not attached to a plan</string>
+    <string name="flows_evidence_reassigned">Attachment updated.</string>
+    <string name="flows_incident_error_type">Choose what kind of incident this was.</string>
+    <string name="flows_incident_error_time">Add when it happened.</string>
+    <string name="flows_incident_error_description">Write what happened — a short description is required.</string>
+    <string name="flows_incident_error_envelope">That plan no longer exists on this phone, so the report cannot be saved.</string>
+    <string name="flows_incident_error_evidence">One attached item does not belong to this plan. Remove it and try again.</string>
+    <string name="flows_incident_save_failed">The report could not be saved. Nothing was stored.</string>
+    <string name="flows_profile_year_future">Enrolment year cannot be in the future.</string>
+    <string name="flows_profile_photo_too_large">That photo is too large. Pick a smaller one.</string>
+    <string name="flows_profile_photo_type">That file is not a JPEG or PNG photo. Pick a photo instead.</string>
+    <string name="flows_delete_copy">This deletes every plan, timeline, vault item, report, venue note and contact on this phone, the vault and profile files, cached exports, and your BarSentinel account. Shared live location, your phone record and your buddy mirrors are cleared first. Buddy requests already sent may remain in Firestore. This cannot be undone.</string>
+    <string name="flows_export_copy">Downloads everything on this phone for your account — every plan version, timeline, reports, venue notes, check-ins, acceptances, profile and vault list — as one file. Photos are listed by name and hash only; the photos themselves are not included. Nothing is sent anywhere until you share it.</string>
+    <string name="venues_error_invalid_link">Pick the record this note links to, or choose no link.</string>
+</resources>

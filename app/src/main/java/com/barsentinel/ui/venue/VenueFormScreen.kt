@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -42,6 +44,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,6 +58,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.R
+import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.IncidentDao
@@ -67,6 +74,7 @@ import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.engagementLabel
 import com.barsentinel.ui.incidentCategoryLabel
 import com.barsentinel.ui.statusLabel
+import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BarSentinelShapes
 import com.barsentinel.ui.theme.BentoBorder
 import com.barsentinel.ui.theme.BentoBrick
@@ -81,8 +89,10 @@ import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextSecondary
-import java.util.Calendar
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -110,21 +120,27 @@ data class VenueFormUiState(
     val isLoading: Boolean = true,
     val notFound: Boolean = false,
     val isSaving: Boolean = false,
-    val saved: Boolean = false
+    val saved: Boolean = false,
+    val saveFailed: Boolean = false
 )
 
 /**
  * Add or edit one venue note. Route "venue/form/{venueId}", where
  * "new" adds and any other id edits that note. Editing preserves the
  * note's createdAt; updatedAt moves to the save. A chosen link kind
- * with no record picked saves as no link, never a dangling kind.
+ * with no record picked is refused with a plain message, never saved
+ * as a dangling kind or silently unlinked. Owner-scoped throughout:
+ * another account's note, plans and reports never appear here.
  */
 class VenueFormViewModel(
     private val venueId: String,
     private val venueDao: VenueDao,
     private val envelopeDao: EnvelopeDao,
-    private val incidentDao: IncidentDao
+    private val incidentDao: IncidentDao,
+    private val authRepository: AuthRepository? = null
 ) : ViewModel() {
+
+    private val uid: String? get() = authRepository?.currentUser()?.uid
 
     private val isNew: Boolean = venueId == "new"
     private var createdAtEpochMillis: Long? = null
@@ -133,20 +149,26 @@ class VenueFormViewModel(
     val state: StateFlow<VenueFormUiState> = _state.asStateFlow()
 
     init {
+        val ownerId = uid
         viewModelScope.launch {
-            envelopeDao.getLatestVersions().collect { envelopes ->
-                _state.update { it.copy(envelopes = envelopes) }
+            if (ownerId != null) {
+                envelopeDao.getLatestVersionsForOwner(ownerId).collect { envelopes ->
+                    _state.update { it.copy(envelopes = envelopes) }
+                }
             }
         }
         viewModelScope.launch {
-            incidentDao.getAll().collect { incidents ->
-                _state.update { it.copy(incidents = incidents) }
+            if (ownerId != null) {
+                incidentDao.getAllForOwner(ownerId).collect { incidents ->
+                    _state.update { it.copy(incidents = incidents) }
+                }
             }
         }
         viewModelScope.launch {
             try {
                 if (!isNew) {
                     val existing = venueDao.getById(venueId)
+                        ?.takeIf { it.ownerId == uid }
                     if (existing == null) {
                         _state.update { it.copy(notFound = true) }
                     } else {
@@ -166,8 +188,10 @@ class VenueFormViewModel(
                 // Wait for both pick lists so the form never shows a
                 // linked record as missing just because it is still
                 // loading.
-                envelopeDao.getLatestVersions().first()
-                incidentDao.getAll().first()
+                if (ownerId != null) {
+                    envelopeDao.getLatestVersionsForOwner(ownerId).first()
+                    incidentDao.getAllForOwner(ownerId).first()
+                }
             } finally {
                 _state.update { it.copy(isLoading = false) }
             }
@@ -175,16 +199,16 @@ class VenueFormViewModel(
     }
 
     fun update(transform: (VenueFormUiState) -> VenueFormUiState) {
-        _state.update { transform(it).copy(error = null) }
+        _state.update { transform(it).copy(error = null, saveFailed = false) }
     }
 
     /** Switching kind clears the picked record; re-tapping keeps it. */
     fun setLinkKind(kind: String) {
         _state.update {
             if (it.linkKind == kind) {
-                it.copy(error = null)
+                it.copy(error = null, saveFailed = false)
             } else {
-                it.copy(linkKind = kind, linkedId = null, error = null)
+                it.copy(linkKind = kind, linkedId = null, error = null, saveFailed = false)
             }
         }
     }
@@ -197,46 +221,53 @@ class VenueFormViewModel(
             area = current.area,
             notes = current.notes,
             lastVisitedEpochMillis = current.lastVisitedEpochMillis,
-            nowEpochMillis = endOfTodayLocalMillis()
+            nowEpochMillis = System.currentTimeMillis(),
+            linkKind = current.linkKind,
+            linkedId = current.linkedId,
+            todayUtcMidnightEpochMillis = todayUtcMidnightMillis()
         )
         if (error != null) {
             _state.update { it.copy(error = error) }
             return
         }
-        _state.update { it.copy(isSaving = true) }
+        _state.update { it.copy(isSaving = true, saveFailed = false) }
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            venueDao.insert(
-                VenueNoteEntity(
-                    id = if (isNew) UUID.randomUUID().toString() else venueId,
-                    name = current.name.trim(),
-                    area = current.area.trim(),
-                    notes = current.notes.trim(),
-                    lastVisitedEpochMillis = current.lastVisitedEpochMillis,
-                    linkKind = if (current.linkedId == null) "" else current.linkKind,
-                    linkedId = current.linkedId,
-                    createdAtEpochMillis = createdAtEpochMillis ?: now,
-                    updatedAtEpochMillis = now
+            runCatching {
+                val ownerId = uid ?: throw IllegalStateException("Nobody is signed in")
+                venueDao.insert(
+                    VenueNoteEntity(
+                        id = if (isNew) UUID.randomUUID().toString() else venueId,
+                        name = current.name.trim(),
+                        area = current.area.trim(),
+                        notes = current.notes.trim(),
+                        lastVisitedEpochMillis = current.lastVisitedEpochMillis,
+                        linkKind = if (current.linkedId == null) "" else current.linkKind,
+                        linkedId = current.linkedId,
+                        createdAtEpochMillis = createdAtEpochMillis ?: now,
+                        updatedAtEpochMillis = now,
+                        ownerId = ownerId
+                    )
                 )
-            )
-            _state.update { it.copy(isSaving = false, saved = true) }
+            }.onSuccess {
+                _state.update { it.copy(isSaving = false, saved = true) }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                // A failed save must say so, keep the typed note, and
+                // re-enable Save — never crash or stick on isSaving.
+                _state.update { it.copy(isSaving = false, saveFailed = true) }
+            }
         }
     }
 
     /**
-     * The last-visited value is UTC midnight of the picked day. In a
-     * UTC+ timezone that instant is still ahead of the clock in the
-     * early morning, so "now" for validation is the end of the local
-     * day: today is never in the future, tomorrow always is.
+     * The last-visited value is UTC midnight of the picked day, so
+     * validation compares calendar dates: the advocate's local today,
+     * encoded the same way. Today is never in the future, tomorrow
+     * always is, in every timezone.
      */
-    private fun endOfTodayLocalMillis(): Long {
-        val calendar = Calendar.getInstance()
-        calendar.set(Calendar.HOUR_OF_DAY, 23)
-        calendar.set(Calendar.MINUTE, 59)
-        calendar.set(Calendar.SECOND, 59)
-        calendar.set(Calendar.MILLISECOND, 999)
-        return calendar.timeInMillis
-    }
+    private fun todayUtcMidnightMillis(): Long =
+        LocalDate.now().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 }
 
 class VenueFormViewModelFactory(
@@ -252,7 +283,8 @@ class VenueFormViewModelFactory(
             venueId,
             container.venueDao,
             container.envelopeDao,
-            container.incidentDao
+            container.incidentDao,
+            container.authRepository
         ) as T
     }
 }
@@ -266,6 +298,7 @@ private fun venueErrorText(error: VenueError): String = when (error) {
     VenueError.NOTES_TOO_LONG -> stringResource(R.string.venues_error_notes_too_long)
     VenueError.LAST_VISITED_IN_FUTURE ->
         stringResource(R.string.venues_error_last_visited_future)
+    VenueError.INVALID_LINK -> stringResource(R.string.venues_error_invalid_link)
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -562,6 +595,32 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
                     }
                 }
 
+                if (state.saveFailed) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BentoColumnCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = BentoBrickSoft,
+                        contentColor = BentoBrick
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BentoIconChip(
+                                icon = Icons.Filled.WarningAmber,
+                                containerColor = BentoSurface,
+                                contentColor = BentoBrick
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                stringResource(R.string.venues_save_failed),
+                                color = BentoBrick,
+                                fontSize = 14.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(18.dp))
                 // The one obvious action.
                 BentoButton(
@@ -569,7 +628,7 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
                     onClick = { viewModel.save() },
                     enabled = !state.isSaving && !state.saved,
                     containerColor = BentoTeal,
-                    contentColor = Color.White
+                    contentColor = BentoOnTile
                 )
             }
         }
@@ -652,16 +711,26 @@ private fun ChoiceChip(
         onClick = onClick,
         shape = RoundedCornerShape(50),
         color = if (selected) BentoTeal else BentoSurfaceMuted,
-        contentColor = if (selected) Color.White else BentoInk,
-        border = BorderStroke(1.dp, if (selected) BentoTeal else BentoBorder)
+        contentColor = if (selected) BentoOnTile else BentoInk,
+        border = BorderStroke(1.dp, if (selected) BentoTeal else BentoBorder),
+        modifier = Modifier.semantics {
+            role = Role.RadioButton
+            this.selected = selected
+        }
     ) {
-        Text(
-            label,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-            color = if (selected) Color.White else BentoInk,
-            fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Normal
-        )
+        Box(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                label,
+                color = if (selected) BentoOnTile else BentoInk,
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Normal
+            )
+        }
     }
 }
 
@@ -674,7 +743,12 @@ private fun LinkOption(
     onClick: () -> Unit
 ) {
     BentoColumnCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                role = Role.RadioButton
+                this.selected = selected
+            },
         onClick = onClick,
         containerColor = if (selected) BentoTealSoft else BentoSurfaceMuted,
         contentColor = BentoInk

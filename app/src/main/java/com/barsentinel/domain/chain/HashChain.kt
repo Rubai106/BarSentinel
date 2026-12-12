@@ -8,8 +8,8 @@ import java.security.MessageDigest
  *
  *   event_hash = SHA-256(previous_hash | envelope_id | event_type | timestamp | canonical_payload)
  *
- * Timestamps use the canonical UTC epoch-millis form. The chain proves the
- * record has not changed since it was written; it does not prove the events
+ * Timestamps use the canonical UTC epoch-millis form. The chain shows the
+ * record has not changed since it was written; it does not show the events
  * themselves were true, and no screen may claim otherwise.
  *
  * Pure JVM code — no Android dependency — so the builder and verifier run as
@@ -32,17 +32,52 @@ object HashChain {
         val eventHash: String
     )
 
+    /**
+     * Why a chain failed verification, as a code plus the numbers the
+     * explanation needs. The domain never emits English: the display
+     * layer words each code in the advocate's language.
+     */
+    enum class BrokenReason {
+        /** Sequence gap or reorder: [Broken.expectedSequence] was due. */
+        SEQUENCE_GAP,
+        /** The event does not link to the preceding event's hash. */
+        PREVIOUS_HASH_BROKEN,
+        /** The event contents changed after writing. */
+        HASH_MISMATCH
+    }
+
+    /** Why the stored chain does not match the chain-head anchor. */
+    enum class AnchorMismatchReason {
+        /** No events stored, but an anchor was recorded before. */
+        EMPTY_BUT_ANCHORED,
+        /** The stored record ends before the anchored event. */
+        TRUNCATED,
+        /** The anchored event's hash no longer matches. */
+        ANCHORED_EVENT_CHANGED
+    }
+
     sealed interface Verification {
         data object Valid : Verification
         data object Empty : Verification
-        data class Broken(val sequence: Long, val reason: String) : Verification
+        data class Broken(
+            val sequence: Long,
+            val reason: BrokenReason,
+            /** Set for [BrokenReason.SEQUENCE_GAP]: the sequence that was due. */
+            val expectedSequence: Long? = null
+        ) : Verification
         /**
          * The chain itself is internally consistent, but it does not match
          * the chain-head anchor: events were cut off the end, or the event
          * at the anchored sequence was changed. See
          * [com.barsentinel.domain.timeline.TimelineChain.checkAnchor].
          */
-        data class AnchorMismatch(val reason: String) : Verification
+        data class AnchorMismatch(
+            val reason: AnchorMismatchReason,
+            /** The anchored sequence the record was checked against. */
+            val anchorSequence: Long,
+            /** Last stored sequence, for [AnchorMismatchReason.TRUNCATED]. */
+            val headSequence: Long? = null
+        ) : Verification
     }
 
     fun hashEvent(
@@ -101,13 +136,14 @@ object HashChain {
             if (event.sequence != expectedSequence) {
                 return Verification.Broken(
                     event.sequence,
-                    "Sequence gap or reorder: expected sequence $expectedSequence, found ${event.sequence}."
+                    BrokenReason.SEQUENCE_GAP,
+                    expectedSequence = expectedSequence
                 )
             }
             if (event.previousHash != expectedPrevious) {
                 return Verification.Broken(
                     event.sequence,
-                    "Previous-hash link broken: event does not link to the preceding event."
+                    BrokenReason.PREVIOUS_HASH_BROKEN
                 )
             }
             val recomputed = hashEvent(
@@ -120,7 +156,7 @@ object HashChain {
             if (recomputed != event.eventHash) {
                 return Verification.Broken(
                     event.sequence,
-                    "Event hash mismatch: the event contents changed after writing."
+                    BrokenReason.HASH_MISMATCH
                 )
             }
             expectedPrevious = event.eventHash

@@ -23,16 +23,43 @@ sealed interface AuthState {
     data class SignedIn(val user: SignedInUser) : AuthState
 }
 
-/** Outcome of a sign-in attempt. Messages are plain-language, for the screen. */
+/**
+ * Why an auth attempt failed, as a code. The repository never hands the
+ * screen English copy — and never a raw exception class or message: the
+ * display layer maps each code to a string resource in the advocate's
+ * language (see AuthViewModel).
+ */
+enum class AuthErrorCode {
+    /** Firebase is not configured on this build (no google-services.json). */
+    NOT_CONFIGURED,
+    /** No account exists for this email. */
+    NO_ACCOUNT,
+    /** An account already exists for this email. */
+    ACCOUNT_EXISTS,
+    /** The password does not meet Firebase's minimum. */
+    WEAK_PASSWORD,
+    /** The email address itself was refused as malformed. */
+    INVALID_EMAIL,
+    /** Wrong email or password (login does not say which). */
+    WRONG_CREDENTIALS,
+    /** Firebase is throttling attempts from this device. */
+    TOO_MANY_TRIES,
+    /** No network connection. */
+    NO_NETWORK,
+    /** The call finished without a user, or failed for an unknown reason. */
+    UNKNOWN
+}
+
+/** Outcome of a sign-in attempt. Failures carry a code, never copy. */
 sealed interface AuthResult {
     data class SignedIn(val user: SignedInUser) : AuthResult
-    data class Failed(val message: String) : AuthResult
+    data class Failed(val code: AuthErrorCode) : AuthResult
 }
 
 /** Outcome of asking Firebase to send a password-reset email. */
 sealed interface PasswordResetResult {
     data object Sent : PasswordResetResult
-    data class Failed(val message: String) : PasswordResetResult
+    data class Failed(val code: AuthErrorCode) : PasswordResetResult
 }
 
 /**

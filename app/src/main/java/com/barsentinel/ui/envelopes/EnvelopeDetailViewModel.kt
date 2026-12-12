@@ -22,6 +22,7 @@ import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.TimelineEventEntity
 import com.barsentinel.data.local.TimelineWriter
 import com.barsentinel.data.local.UserDao
+import com.barsentinel.data.settings.SettingsStore
 import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.buddy.PhoneNormalization
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /** One envelope's detail: latest version, buddy, check-ins, recent timeline. */
 data class EnvelopeDetailUiState(
@@ -64,7 +66,9 @@ data class EnvelopeDetailUiState(
     /** The buddy's uid once they accept; kept so mirror updates never wipe it. */
     val proposalBuddyUid: String? = null,
     /** True while a buddy request is being sent. */
-    val sendingBuddy: Boolean = false
+    val sendingBuddy: Boolean = false,
+    /** Current attempt's proposal doc id (new id per send/resend). */
+    val proposalId: String? = null
 )
 
 /**
@@ -98,7 +102,8 @@ class EnvelopeDetailViewModel(
     private val userDao: UserDao,
     private val authRepository: AuthRepository,
     private val buddyRepository: BuddyRepository,
-    private val chainHeadAnchor: ChainHeadAnchor? = null
+    private val chainHeadAnchor: ChainHeadAnchor? = null,
+    private val settingsStore: SettingsStore? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(EnvelopeDetailUiState())
@@ -119,7 +124,10 @@ class EnvelopeDetailViewModel(
     init {
         viewModelScope.launch {
             envelopeDao.getAllVersions(envelopeId).collect { versions ->
+                // Owner check: another account's plan reads as not found.
+                val uid = authRepository.currentUser()?.uid
                 val latest = versions.firstOrNull()
+                    ?.takeIf { uid != null && it.ownerId == uid }
                 _state.update { it.copy(envelope = latest, isLoading = false) }
                 if (latest != null) {
                     val key = Triple(latest.id, latest.version, latest.buddyId)
@@ -147,8 +155,15 @@ class EnvelopeDetailViewModel(
             }
         }
         viewModelScope.launch {
-            contactDao.getAll().collect { contacts ->
-                _state.update { it.copy(contacts = contacts) }
+            // Owner-scoped: the buddy picker and mirror trusted-contact
+            // phone only ever see this account's contacts.
+            val uid = authRepository.currentUser()?.uid
+            if (uid == null) {
+                _state.update { it.copy(contacts = emptyList()) }
+            } else {
+                contactDao.getAllForOwner(uid).collect { contacts ->
+                    _state.update { it.copy(contacts = contacts) }
+                }
             }
         }
         viewModelScope.launch {
@@ -188,9 +203,14 @@ class EnvelopeDetailViewModel(
      * [com.barsentinel.data.local.AcceptanceEntity] row, so the record
      * survives an app restart — not just the in-session flag.
      */
-    private fun observeProposalFor(envelope: EnvelopeEntity) {
+    private fun observeProposalFor(
+        envelope: EnvelopeEntity,
+        proposalIdOverride: String? = null
+    ) {
         proposalJob?.cancel()
-        val proposalId = proposalIdFor(envelope)
+        val proposalId = proposalIdOverride ?: _state.value.proposalId
+            ?: settingsStore?.proposalId(envelope.id, envelope.version)
+            ?: proposalIdFor(envelope)
         proposalJob = viewModelScope.launch {
             buddyRepository.observeProposal(proposalId).collect { proposal ->
                 val currentProposal = proposal
@@ -226,9 +246,27 @@ class EnvelopeDetailViewModel(
                             }
                         }
                     }
+                    if (currentProposal.status == ProposalStatus.ACCEPTED &&
+                        currentProposal.buddyUid != null &&
+                        _state.value.proposalBuddyUid != currentProposal.buddyUid
+                    ) {
+                        // Advocate binds buddyUid on the mirror (buddy
+                        // cannot write it). Status fields only; location
+                        // omitted, so sharing/SOS location is untouched.
+                        val env = _state.value.envelope ?: envelope
+                        pushMirror(
+                            mirrorFor(
+                                envelope = env,
+                                status = env.status,
+                                lastCheckInAt = _state.value.lastCheckInEpochMillis,
+                                nextCheckInDue = null
+                            ).copy(buddyUid = currentProposal.buddyUid)
+                        )
+                    }
                     val stateValue = _state.value
                     _state.update {
                         it.copy(
+                            proposalId = currentProposal.id,
                             proposalStatus = currentProposal.status,
                             proposalBuddyPhone = currentProposal.buddyPhone,
                             proposalBuddyUid = currentProposal.buddyUid,
@@ -256,7 +294,9 @@ class EnvelopeDetailViewModel(
         _state.update { it.copy(sendingBuddy = true, error = null, confirmation = null) }
         viewModelScope.launch {
             val proposal = Proposal(
-                id = proposalIdFor(envelope),
+                // New doc id per attempt: resend never overwrites an
+                // answered (declined) proposal; answer-once holds.
+                id = proposalIdFor(envelope) + "-" + UUID.randomUUID().toString(),
                 envelopeId = envelope.id,
                 version = envelope.version,
                 advocateUid = user.uid,
@@ -268,6 +308,7 @@ class EnvelopeDetailViewModel(
                 startEpochMillis = envelope.startEpochMillis,
                 expectedEndEpochMillis = envelope.expectedEndEpochMillis,
                 intervalMinutes = envelope.intervalMinutes,
+                graceMinutes = envelope.graceMinutes,
                 tier = envelope.tier,
                 status = ProposalStatus.PENDING,
                 createdAtEpochMillis = System.currentTimeMillis()
@@ -275,14 +316,38 @@ class EnvelopeDetailViewModel(
             when (val result = buddyRepository.sendProposal(proposal)) {
                 is BuddyResult.Ok -> {
                     lastSentContact = contact
+                    // Record who this version was sent to: the contact's
+                    // local id (buddyId is a contact id everywhere it is
+                    // read back), never the buddy's Firebase uid.
+                    runCatching {
+                        val fresh = envelopeDao.getLatestVersion(envelope.id)
+                        if (fresh != null && fresh.version == envelope.version &&
+                            fresh.buddyId != contact.id
+                        ) {
+                            envelopeDao.update(fresh.copy(buddyId = contact.id))
+                        }
+                    }
+                    settingsStore?.saveProposalId(envelope.id, envelope.version, proposal.id)
                     _state.update {
                         it.copy(
                             sendingBuddy = false,
+                            proposalId = proposal.id,
+                            proposalBuddyUid = null,
                             proposalStatus = ProposalStatus.PENDING,
                             proposalBuddyPhone = proposal.buddyPhone,
                             confirmation = UiMessage.Res(R.string.envelope_detail_request_sent, listOf(contact.name))
                         )
                     }
+                    observeProposalFor(envelope, proposal.id)
+                    // Mirror carries grace + status for the buddy.
+                    pushMirror(
+                        mirrorFor(
+                            envelope = envelope,
+                            status = envelope.status,
+                            lastCheckInAt = _state.value.lastCheckInEpochMillis,
+                            nextCheckInDue = null
+                        )
+                    )
                 }
                 is BuddyResult.Failed -> {
                     _state.update { it.copy(sendingBuddy = false, error = UiMessage.Text(result.message)) }
@@ -291,18 +356,23 @@ class EnvelopeDetailViewModel(
         }
     }
 
-    /** Re-sends the current version's request to the same contact (same document id overwrites). */
+    /** Re-sends as a NEW proposal document (answer-once preserved). */
     fun resendToBuddy() {
-        val contact = lastSentContact ?: return
+        val contact = lastSentContact ?: _state.value.contacts.firstOrNull { candidate ->
+            PhoneNormalization.normalize(candidate.phone) ==
+                _state.value.proposalBuddyPhone
+        } ?: return
         sendToBuddy(contact)
     }
 
     /** DRAFT -> PROPOSED. */
     fun propose() {
+        var actedOn: EnvelopeEntity? = null
         runAction(
             confirmation = UiMessage.Res(R.string.envelope_detail_plan_proposed),
             block = {
-                val envelope = currentEnvelope()
+                val envelope = freshEnvelope()
+                actedOn = envelope
                 check(EnvelopeLifecycle.canTransition(envelope.status, EnvelopeLifecycle.PROPOSED)) {
                     "Cannot propose an envelope in status ${envelope.status}"
                 }
@@ -316,7 +386,7 @@ class EnvelopeDetailViewModel(
                 )
             },
             mirrorUpdate = {
-                val envelope = currentEnvelope()
+                val envelope = actedOn ?: currentEnvelope()
                 pushMirror(mirrorFor(envelope, EnvelopeLifecycle.PROPOSED, null, null))
             }
         )
@@ -324,10 +394,12 @@ class EnvelopeDetailViewModel(
 
     /** PROPOSED -> LIVE. The buddy watches the mirror, so going live is visible to them. */
     fun markLive() {
+        var actedOn: EnvelopeEntity? = null
         runAction(
             confirmation = UiMessage.Res(R.string.envelope_detail_live),
             block = {
-                val envelope = currentEnvelope()
+                val envelope = freshEnvelope()
+                actedOn = envelope
                 check(EnvelopeLifecycle.canTransition(envelope.status, EnvelopeLifecycle.LIVE)) {
                     "Cannot mark an envelope in status ${envelope.status} live"
                 }
@@ -341,7 +413,7 @@ class EnvelopeDetailViewModel(
                 )
             },
             mirrorUpdate = {
-                val envelope = currentEnvelope()
+                val envelope = actedOn ?: currentEnvelope()
                 val now = System.currentTimeMillis()
                 pushMirror(
                     mirrorFor(
@@ -349,7 +421,9 @@ class EnvelopeDetailViewModel(
                         status = EnvelopeLifecycle.LIVE,
                         lastCheckInAt = null,
                         nextCheckInDue = now + envelope.intervalMinutes * 60_000L
-                    )
+                    ),
+                    clearLocation = true,
+                    clearSos = true
                 )
             }
         )
@@ -358,10 +432,12 @@ class EnvelopeDetailViewModel(
     /** Records an app check-in. Allowed only while LIVE; the envelope status does not change. */
     fun checkIn() {
         val now = System.currentTimeMillis()
+        var actedOn: EnvelopeEntity? = null
         runAction(
             confirmation = UiMessage.Res(R.string.envelope_detail_checked_in),
             block = {
-                val envelope = currentEnvelope()
+                val envelope = freshEnvelope()
+                actedOn = envelope
                 check(EnvelopeLifecycle.canCheckIn(envelope.status)) {
                     "Cannot check in while the envelope is ${envelope.status}"
                 }
@@ -384,7 +460,7 @@ class EnvelopeDetailViewModel(
                 )
             },
             mirrorUpdate = {
-                val envelope = currentEnvelope()
+                val envelope = actedOn ?: currentEnvelope()
                 pushMirror(
                     mirrorFor(
                         envelope = envelope,
@@ -399,16 +475,18 @@ class EnvelopeDetailViewModel(
 
     /** LIVE only: moves the expected end 30 minutes later, in place on the same version. */
     fun extend() {
+        var actedOn: EnvelopeEntity? = null
         runAction(
             confirmation = UiMessage.Res(R.string.envelope_detail_extended),
             block = {
-                val envelope = currentEnvelope()
+                val envelope = freshEnvelope()
                 check(EnvelopeLifecycle.canExtend(envelope.status)) {
                     "Cannot extend an envelope in status ${envelope.status}"
                 }
                 val extended = envelope.copy(
                     expectedEndEpochMillis = envelope.expectedEndEpochMillis + 30 * 60_000L
                 )
+                actedOn = extended
                 envelopeDao.update(extended)
                 timelineWriter.recordEvent(
                     envelopeId = envelope.id,
@@ -419,7 +497,7 @@ class EnvelopeDetailViewModel(
                 )
             },
             mirrorUpdate = {
-                val envelope = currentEnvelope()
+                val envelope = actedOn ?: currentEnvelope()
                 val stateValue = _state.value
                 // Only the expected end moves: the next due stays last check-in + interval.
                 val lastCheckIn = stateValue.lastCheckInEpochMillis ?: envelope.startEpochMillis
@@ -441,10 +519,12 @@ class EnvelopeDetailViewModel(
         // state may already hold the post-close envelope when the mirror
         // runs, so re-reading the status there could pick the wrong one.
         var closedStatus = EnvelopeLifecycle.CLOSED_SAFE
+        var actedOn: EnvelopeEntity? = null
         runAction(
             confirmation = UiMessage.Res(R.string.envelope_detail_closed),
             block = {
-                val envelope = currentEnvelope()
+                val envelope = freshEnvelope()
+                actedOn = envelope
                 check(EnvelopeLifecycle.canClose(envelope.status)) {
                     "Cannot close an envelope in status ${envelope.status}"
                 }
@@ -468,7 +548,7 @@ class EnvelopeDetailViewModel(
                 )
             },
             mirrorUpdate = {
-                val envelope = currentEnvelope()
+                val envelope = actedOn ?: currentEnvelope()
                 val stateValue = _state.value
                 pushMirror(
                     mirrorFor(
@@ -476,7 +556,9 @@ class EnvelopeDetailViewModel(
                         status = closedStatus,
                         lastCheckInAt = stateValue.lastCheckInEpochMillis,
                         nextCheckInDue = null
-                    )
+                    ),
+                    clearLocation = true,
+                    clearSos = true
                 )
             }
         )
@@ -484,6 +566,16 @@ class EnvelopeDetailViewModel(
 
     private fun currentEnvelope(): EnvelopeEntity =
         _state.value.envelope ?: throw IllegalStateException("Envelope not loaded yet")
+
+    /**
+     * The latest stored version, re-read inside the action transaction.
+     * Lifecycle guards run on this fresh row, never on the possibly
+     * stale screen state, so a transition another write already made
+     * cannot be replayed or overwritten.
+     */
+    private suspend fun freshEnvelope(): EnvelopeEntity =
+        envelopeDao.getLatestVersion(envelopeId)
+            ?: throw IllegalStateException("Envelope not found")
 
     /** Deterministic proposal document id: the advocate observes it later without storing the id. */
     private fun proposalIdFor(envelope: EnvelopeEntity): String = "${envelope.id}-v${envelope.version}"
@@ -515,6 +607,8 @@ class EnvelopeDetailViewModel(
         sosCategory = null,
         lastKnownLat = null,
         lastKnownLng = null,
+        sharingOn = null,
+        graceMinutes = envelope.graceMinutes,
         advocatePhone = advocatePhone,
         trustedContactPhone = _state.value.contacts
             .filter { it.phone.isNotBlank() }
@@ -526,36 +620,23 @@ class EnvelopeDetailViewModel(
     )
 
     /**
-     * Best-effort mirror write: failures are swallowed — Room is the
-     * truth, never the mirror. Before writing, merges with the mirror
-     * already in Firestore: fields this write does not set (SOS time
-     * and category, live location, phone numbers, buddy uid) fall back
-     * to what is already stored, so a check-in or close never wipes
-     * them. A closed envelope clears the live location instead —
-     * sharing ends when the envelope does.
+     * Best-effort status mirror write. Location fields are omitted
+     * entirely unless [clearLocation] — a check-in/extend/propose can
+     * never wipe or resurrect a shared/SOS fix. No read-merge race:
+     * field-level merge in the repository preserves untouched fields.
      */
-    private suspend fun pushMirror(mirror: EnvelopeMirror) {
+    private suspend fun pushMirror(
+        mirror: EnvelopeMirror,
+        clearLocation: Boolean = false,
+        clearSos: Boolean = false
+    ) {
         runCatching {
-            val existing = runCatching {
-                buddyRepository.observeMirror(mirror.envelopeId).first()
-            }.getOrNull()
-            val isClosed = mirror.status == EnvelopeLifecycle.CLOSED_SAFE ||
-                mirror.status == EnvelopeLifecycle.CLOSED_SOS ||
-                mirror.status == EnvelopeLifecycle.EXPIRED
-            val merged = if (existing != null) {
-                mirror.copy(
-                    buddyUid = mirror.buddyUid ?: existing.buddyUid,
-                    sosAtEpochMillis = mirror.sosAtEpochMillis ?: existing.sosAtEpochMillis,
-                    sosCategory = mirror.sosCategory ?: existing.sosCategory,
-                    lastKnownLat = if (isClosed) null else (mirror.lastKnownLat ?: existing.lastKnownLat),
-                    lastKnownLng = if (isClosed) null else (mirror.lastKnownLng ?: existing.lastKnownLng),
-                    advocatePhone = mirror.advocatePhone ?: existing.advocatePhone,
-                    trustedContactPhone = mirror.trustedContactPhone ?: existing.trustedContactPhone
-                )
-            } else {
-                mirror
-            }
-            buddyRepository.updateMirror(merged)
+            buddyRepository.updateMirror(
+                mirror,
+                includeLocation = false,
+                clearLocation = clearLocation,
+                clearSos = clearSos
+            )
         }
     }
 
@@ -613,7 +694,8 @@ class EnvelopeDetailViewModelFactory(
             userDao = container.database.userDao(),
             authRepository = container.authRepository,
             buddyRepository = container.buddyRepository,
-            chainHeadAnchor = container.chainHeadAnchor
+            chainHeadAnchor = container.chainHeadAnchor,
+            settingsStore = container.settingsStore
         ) as T
     }
 }

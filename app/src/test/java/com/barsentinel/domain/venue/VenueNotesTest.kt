@@ -152,4 +152,47 @@ class VenueNotesTest {
             sortedIds(listOf(Row("only", lastVisited = null, updatedAt = 1L)))
         )
     }
+
+    @Test
+    fun invalidLinkKindRejected() {
+        assertEquals(
+            VenueError.INVALID_LINK,
+            validateVenueNote("Court", "", "", null, now, linkKind = "CLIENT", linkedId = "x")
+        )
+        assertEquals(
+            VenueError.INVALID_LINK,
+            validateVenueNote("Court", "", "", null, now, linkKind = "ENVELOPE", linkedId = null)
+        )
+        assertEquals(
+            VenueError.INVALID_LINK,
+            validateVenueNote("Court", "", "", null, now, linkKind = "", linkedId = "stray")
+        )
+        assertNull(
+            validateVenueNote("Court", "", "", null, now, linkKind = "ENVELOPE", linkedId = "env-1")
+        )
+        assertNull(
+            validateVenueNote("Court", "", "", null, now, linkKind = "INCIDENT", linkedId = "env-1")
+        )
+    }
+
+    @Test
+    fun futureCheckComparesCalendarDatesInAnyTimezone() {
+        // Local today = 2026-12-12 (UTC-midnight encoding). Picking
+        // today passes and tomorrow fails regardless of the instant
+        // "now" falls at within the local day.
+        val today = 1_797_033_600_000L // 2026-12-12T00:00:00Z
+        assertNull(
+            validateVenueNote(
+                "Court", "", "", today, today - 12 * 3_600_000L,
+                todayUtcMidnightEpochMillis = today
+            )
+        )
+        assertEquals(
+            VenueError.LAST_VISITED_IN_FUTURE,
+            validateVenueNote(
+                "Court", "", "", today + 86_400_000L, today + 12 * 3_600_000L,
+                todayUtcMidnightEpochMillis = today
+            )
+        )
+    }
 }

@@ -1,4 +1,6 @@
 package com.barsentinel.ui.sos
+
+import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.resolve
 import com.barsentinel.ui.engagementLabel
 import com.barsentinel.ui.UiMessage
@@ -107,6 +109,17 @@ import com.barsentinel.domain.sos.SosMachine
 import com.barsentinel.domain.sos.SosPhase
 import com.barsentinel.domain.sos.SosRecipient
 import com.barsentinel.domain.sos.resolveSosRecipients
+import com.barsentinel.domain.sos.SosMessageTemplate
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.barsentinel.domain.timeline.TimelineChain
 import com.barsentinel.ui.vault.formatTime
 import com.barsentinel.ui.components.BentoCard
@@ -190,6 +203,10 @@ data class SosUiState(
     val videoSaved: Boolean = false,
     /** True once the user has answered the permission request at least once. */
     val permissionRequested: Boolean = false,
+    val permissionRequestedTypes: Set<String> = emptySet(),
+    /** Null until contacts load; 0 blocks arming. */
+    val recipientCount: Int? = null,
+    val locationApproximate: Boolean = false,
     /** Per-recipient SMS outbox state for this envelope: queued / sent / failed. Empty until SOS has fired. */
     val smsQueue: List<SmsQueueItem> = emptyList(),
     /** True while the biometric prompt should be showing. */
@@ -227,7 +244,8 @@ class SosViewModel(
     private val authRepository: AuthRepository,
     private val settingsStore: SettingsStore,
     private val sosSender: SosSender,
-    private val outboxDao: OutboxDao
+    private val outboxDao: OutboxDao,
+    private val targetEnvelopeId: String? = null
 ) : ViewModel() {
 
     private val machine = SosMachine(windowSeconds = settingsStore.sosWindowSeconds)
@@ -271,31 +289,76 @@ class SosViewModel(
 
     init {
         viewModelScope.launch {
-            envelopeDao.getLatestVersions().collect { versions ->
-                val live = versions.firstOrNull { envelope ->
+            // Owner-scoped: SOS only ever arms on this account's plans.
+            val uid = authRepository.currentUser()?.uid
+            if (uid == null) {
+                _state.update { it.copy(isLoading = false) }
+                return@launch
+            }
+            envelopeDao.getLatestVersionsForOwner(uid).collect { versions ->
+                // Target envelope first (route arg), else first LIVE,
+                // else ESCALATING so re-SOS is possible. Never blank
+                // the envelope mid-flow.
+                val chosen = versions.firstOrNull { envelope ->
+                    envelope.id == targetEnvelopeId &&
+                        (envelope.status == EnvelopeLifecycle.LIVE ||
+                            envelope.status == EnvelopeLifecycle.ESCALATING)
+                } ?: versions.firstOrNull { envelope ->
                     envelope.status == EnvelopeLifecycle.LIVE
+                } ?: versions.firstOrNull { envelope ->
+                    envelope.status == EnvelopeLifecycle.ESCALATING
                 }
                 val currentEnvelope = _state.value.envelope
-                // Only a LIVE envelope replaces the one in flight: once SOS
-                // fires the envelope becomes ESCALATING, so a later emission
-                // has no LIVE envelope — clearing it here would blank the
-                // screen mid-flow.
-                if (live != null) {
-                    _state.update { it.copy(envelope = live, isLoading = false) }
-                    if (live.id != currentEnvelope?.id) {
-                        loadBuddy(live)
-                        observeQueue(live.id)
+                if (chosen != null) {
+                    if (_state.value.phase == SosPhase.IDLE ||
+                        currentEnvelope == null
+                    ) {
+                        _state.update { it.copy(envelope = chosen, isLoading = false) }
+                    } else {
+                        _state.update { it.copy(isLoading = false) }
+                    }
+                    if (chosen.id != currentEnvelope?.id) {
+                        loadBuddy(chosen)
+                        observeQueue(chosen.id)
+                        loadRecipientCount(chosen)
                     }
                 } else {
                     _state.update { it.copy(isLoading = false) }
                 }
             }
         }
+        viewModelScope.launch {
+            val uid = authRepository.currentUser()?.uid
+            if (uid != null) {
+                contactDao.getAllForOwner(uid).collect {
+                    _state.value.envelope?.let { loadRecipientCount(it) }
+                }
+            }
+        }
+    }
+
+    private fun loadRecipientCount(envelope: EnvelopeEntity) {
+        viewModelScope.launch {
+            val buddy = envelope.buddyId?.let { contactDao.getById(it) }
+                ?.takeIf { it.ownerId == envelope.ownerId }
+            val contacts = contactDao.getAllForOwnerList(envelope.ownerId)
+            val count = resolveSosRecipients(
+                buddy?.name, buddy?.phone,
+                contacts.map { SosRecipient(it.name, it.phone) }
+            ).size
+            _state.update { it.copy(recipientCount = count) }
+        }
+    }
+
+    /** Accessibility arm: same device-auth gate as tap/hold. */
+    fun accessibilityArm() {
+        tapStarted()
     }
 
     private fun loadBuddy(envelope: EnvelopeEntity) {
         viewModelScope.launch {
             val buddy = envelope.buddyId?.let { buddyId -> contactDao.getById(buddyId) }
+                ?.takeIf { it.ownerId == envelope.ownerId }
             _state.update { it.copy(buddyName = buddy?.name) }
         }
     }
@@ -305,9 +368,24 @@ class SosViewModel(
         queueJob?.cancel()
         queueJob = viewModelScope.launch {
             outboxDao.observeByEnvelope(envelopeId).collect { rows ->
+                val latestBatchMillis = rows.maxOfOrNull {
+                    SmsOutbox.batchMillisFromId(it.id)
+                } ?: 0L
+                if (latestBatchMillis > 0L) {
+                    runCatching {
+                        outboxDao.pruneTerminalExceptBatch(
+                            envelopeId, SmsOutbox.batchIdPrefix(latestBatchMillis)
+                        )
+                    }
+                }
+                val displayRows = if (latestBatchMillis > 0L) {
+                    rows.filter {
+                        SmsOutbox.batchMillisFromId(it.id) == latestBatchMillis
+                    }
+                } else rows
                 _state.update { state ->
                     state.copy(
-                        smsQueue = rows.map { row ->
+                        smsQueue = displayRows.map { row ->
                             SmsQueueItem(
                                 recipientPhone = row.recipientPhone,
                                 state = row.state,
@@ -334,6 +412,35 @@ class SosViewModel(
                 permissionRequested = true
             )
         }
+    }
+
+    fun onPermissionResult(type: String, granted: Boolean) {
+        _state.update { state ->
+            val types = state.permissionRequestedTypes + type
+            when (type) {
+                "sms" -> state.copy(
+                    smsPermissionGranted = granted,
+                    permissionRequested = true, permissionRequestedTypes = types
+                )
+                "location" -> state.copy(
+                    locationPermissionGranted = granted,
+                    permissionRequestedTypes = types
+                )
+                "audio" -> state.copy(
+                    audioPermissionGranted = granted,
+                    permissionRequestedTypes = types
+                )
+                "camera" -> state.copy(
+                    cameraPermissionGranted = granted,
+                    permissionRequestedTypes = types
+                )
+                else -> state
+            }
+        }
+    }
+
+    fun setLocationApproximate(approximate: Boolean) {
+        _state.update { it.copy(locationApproximate = approximate) }
     }
 
     /** The once-on-open check: records the state without counting as the user having answered. */
@@ -376,6 +483,7 @@ class SosViewModel(
         if (currentEnvelope == null) return
         if (currentState.lockState != LockState.READY) return
         if (currentState.smsPermissionGranted != true) return
+        if ((currentState.recipientCount ?: 0) <= 0) return
         if (currentState.isBusy || currentState.phase != SosPhase.IDLE) return
         if (!machine.startHold(System.currentTimeMillis())) return
         _state.update { it.copy(phase = SosPhase.HOLDING, holdProgress = 0f, error = null, confirmation = null) }
@@ -414,6 +522,7 @@ class SosViewModel(
         if (currentEnvelope == null) return
         if (currentState.lockState != LockState.READY) return
         if (currentState.smsPermissionGranted != true) return
+        if ((currentState.recipientCount ?: 0) <= 0) return
         if (currentState.isBusy || currentState.phase != SosPhase.IDLE) return
         if (!machine.tapToAuthenticate(System.currentTimeMillis())) return
         _state.update { it.copy(phase = SosPhase.AUTHENTICATING, holdProgress = 0f, error = null, confirmation = null, authRequested = true) }
@@ -502,6 +611,11 @@ class SosViewModel(
             return
         }
         _state.update { it.copy(isBusy = true, error = null, confirmation = null) }
+        // Confirmed (window expired): recording starts NOW, in parallel
+        // with SMS/mirror — not after them.
+        machine.markSent()
+        startAudioRecording(currentEnvelope.id)
+        viewModelScope.launch { startVideoRecording(currentEnvelope.id) }
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val signedInUser = authRepository.currentUser()
@@ -512,22 +626,36 @@ class SosViewModel(
                 else -> "Advocate"
             }
             val buddy = currentEnvelope.buddyId?.let { buddyId -> contactDao.getById(buddyId) }
-            val trustedContacts = contactDao.getAll().first()
+                ?.takeIf { it.ownerId == currentEnvelope.ownerId }
+            val trustedContacts = contactDao.getAllForOwnerList(currentEnvelope.ownerId)
             val trustedRecipients = trustedContacts.map { contact ->
                 SosRecipient(name = contact.name, phoneNormalized = contact.phone)
             }
             val recipients = resolveSosRecipients(buddy?.name, buddy?.phone, trustedRecipients)
             val category = _state.value.category
+            val categoryLabel = SOS_CATEGORIES.firstOrNull { it.first == category }
+                ?.second?.let { appContext.getString(it) } ?: category
+            val template = SosMessageTemplate(
+                template = appContext.getString(R.string.sos_sms_template),
+                locationUnavailable = appContext.getString(
+                    R.string.sos_sms_location_unavailable
+                )
+            )
             val result = runCatching {
-                sosSender.sendSos(advocateName, category, recipients, envelopeId = currentEnvelope.id)
+                sosSender.sendSos(
+                    advocateName, category, recipients,
+                    envelopeId = currentEnvelope.id,
+                    template = template,
+                    categoryLabel = categoryLabel
+                )
             }.getOrElse { error ->
-                // The send itself failed: leave ARMED, or the screen would
-                // sit on "Sending in 0 seconds" with no countdown running.
-                machine.cancel()
                 _state.update {
                     it.copy(
                         isBusy = false,
-                        phase = SosPhase.CANCELLED,
+                        phase = SosPhase.SENT,
+                        envelope = currentEnvelope.copy(
+                            status = EnvelopeLifecycle.ESCALATING
+                        ),
                         error = UiMessage.Res(
                             R.string.sos_send_failed_reason,
                             listOf(error.message ?: "unknown error")
@@ -537,7 +665,8 @@ class SosViewModel(
                 return@launch
             }
             val locationNote = if (result.location == null) "; location unavailable" else ""
-            val detail = "SOS $category: ${result.sentCount} of ${result.attemptedCount} texts sent$locationNote"
+            val detail = "SOS $category: ${result.sentCount} of ${result.attemptedCount} " +
+                "texts sent, ${result.queuedCount} queued, ${result.failedCount} failed$locationNote"
             // Local record first: the timeline is the record of what this phone did.
             // The status change and the timeline event are one Room transaction:
             // an SOS that leaves the envelope LIVE with an SOS event (or the
@@ -573,6 +702,10 @@ class SosViewModel(
                         sosCategory = category,
                         lastKnownLat = result.location?.latitude,
                         lastKnownLng = result.location?.longitude,
+                        locationUpdatedAtEpochMillis =
+                            if (result.location != null) now else null,
+                        locationAccuracyMeters = result.location?.accuracyMeters,
+                        graceMinutes = currentEnvelope.graceMinutes,
                         updatedAtEpochMillis = now
                     )
                 } else {
@@ -585,6 +718,10 @@ class SosViewModel(
                         sosCategory = category,
                         lastKnownLat = result.location?.latitude,
                         lastKnownLng = result.location?.longitude,
+                        locationUpdatedAtEpochMillis =
+                            if (result.location != null) now else null,
+                        locationAccuracyMeters = result.location?.accuracyMeters,
+                        graceMinutes = currentEnvelope.graceMinutes,
                         advocatePhone = signedInUser?.let { userDao.getById(it.uid)?.phone }
                             ?.takeIf { it.isNotBlank() },
                         trustedContactPhone = trustedContacts
@@ -596,14 +733,8 @@ class SosViewModel(
                         updatedAtEpochMillis = now
                     )
                 }
-                buddyRepository.updateMirror(mirror)
+                buddyRepository.updateMirror(mirror, includeLocation = true)
             }
-            machine.markSent()
-            // SOS is confirmed: start audio recording. The 3-second hold
-            // above is untouched — this only runs after SOS has fired.
-            startAudioRecording(currentEnvelope.id)
-            // And video, same gate: only a confirmed SOS starts it.
-            startVideoRecording(currentEnvelope.id)
             val sentCount = result.sentCount
             val attemptedCount = result.attemptedCount
             val confirmation: UiMessage = when {
@@ -656,7 +787,7 @@ class SosViewModel(
         val now = System.currentTimeMillis()
         val id = UUID.randomUUID().toString()
         if (!audioRecording.start(
-                sosConfirmed = machine.phase == SosPhase.SENT,
+                sosConfirmed = true, // window expired = confirmed SOS
                 envelopeId = envelopeId,
                 nowEpochMillis = now,
                 nonce = id.take(8)
@@ -665,7 +796,8 @@ class SosViewModel(
             _state.update { it.copy(audioUnavailable = true) }
             return
         }
-        val tempFile = File(appContext.cacheDir, audioRecording.fileName ?: "sos-audio-$id.m4a")
+        val tempDir = File(appContext.cacheDir, "sos-recordings").apply { mkdirs() }
+        val tempFile = File(tempDir, audioRecording.fileName ?: "sos-audio-$id.m4a")
         if (!audioRecorder.start(tempFile)) {
             audioRecording.stop(AudioStopReason.SOS_CANCELLED)
             audioRecording.reset()
@@ -676,6 +808,12 @@ class SosViewModel(
         audioRecordingId = id
         audioEnvelopeId = envelopeId
         _state.update { it.copy(isRecordingAudio = true, audioUnavailable = false) }
+        viewModelScope.launch {
+            delay(AudioRecording.MAX_DURATION_MILLIS)
+            if (_state.value.isRecordingAudio) {
+                stopAudioRecording(AudioStopReason.USER_STOP)
+            }
+        }
     }
 
     /**
@@ -699,10 +837,9 @@ class SosViewModel(
         val envelopeId = audioEnvelopeId ?: return
         viewModelScope.launch {
             runCatching {
-                val bytes = EvidenceStore.readBytes(tempFile)
-                if (bytes.isEmpty()) return@runCatching
-                val file = EvidenceStore.saveEvidenceFile(
-                    evidenceDir, id, bytes, AudioRecording.AUDIO_EXTENSION
+                if (tempFile.length() == 0L) return@runCatching
+                val (file, hash) = EvidenceStore.saveEvidenceFileStreaming(
+                    evidenceDir, id, tempFile, AudioRecording.AUDIO_EXTENSION
                 )
                 val now = System.currentTimeMillis()
                 evidenceDao.insert(
@@ -711,9 +848,11 @@ class SosViewModel(
                         envelopeId = envelopeId,
                         type = "AUDIO",
                         fileReference = file.name,
-                        sha256 = EvidenceHash.sha256Hex(bytes),
+                        sha256 = hash,
                         capturedAtEpochMillis = now,
-                        accessLogReference = "Captured ${formatTime(now)} — SOS audio"
+                        accessLogReference = "Captured ${formatTime(appContext, now)} — SOS audio",
+                        ownerId = envelopeDao.getLatestVersion(envelopeId)?.ownerId
+                            ?: authRepository.currentUser()?.uid ?: ""
                     )
                 )
                 _state.update { it.copy(audioSaved = true) }
@@ -747,7 +886,7 @@ class SosViewModel(
         val now = System.currentTimeMillis()
         val id = UUID.randomUUID().toString()
         if (!videoRecording.start(
-                sosConfirmed = machine.phase == SosPhase.SENT,
+                sosConfirmed = true, // window expired = confirmed SOS
                 envelopeId = envelopeId,
                 nowEpochMillis = now,
                 nonce = id.take(8)
@@ -756,7 +895,8 @@ class SosViewModel(
             _state.update { it.copy(videoUnavailable = true) }
             return
         }
-        val tempFile = File(appContext.cacheDir, videoRecording.fileName ?: "sos-video-$id.mp4")
+        val tempDir = File(appContext.cacheDir, "sos-recordings").apply { mkdirs() }
+        val tempFile = File(tempDir, videoRecording.fileName ?: "sos-video-$id.mp4")
         if (!videoRecorder.start(lifecycleOwner, tempFile, appContext)) {
             videoRecording.stop(VideoStopReason.SOS_CANCELLED)
             videoRecording.reset()
@@ -767,6 +907,12 @@ class SosViewModel(
         videoRecordingId = id
         videoEnvelopeId = envelopeId
         _state.update { it.copy(isRecordingVideo = true, videoUnavailable = false, videoPermissionDenied = false) }
+        viewModelScope.launch {
+            delay(VideoRecording.MAX_DURATION_MILLIS)
+            if (_state.value.isRecordingVideo) {
+                stopVideoRecording(VideoStopReason.USER_STOP)
+            }
+        }
     }
 
     /**
@@ -793,10 +939,9 @@ class SosViewModel(
             val id = videoRecordingId ?: return@launch
             val envelopeId = videoEnvelopeId ?: return@launch
             runCatching {
-                val bytes = EvidenceStore.readBytes(tempFile)
-                if (bytes.isEmpty()) return@runCatching
-                val file = EvidenceStore.saveEvidenceFile(
-                    evidenceDir, id, bytes, VideoRecording.VIDEO_EXTENSION
+                if (tempFile.length() == 0L) return@runCatching
+                val (file, hash) = EvidenceStore.saveEvidenceFileStreaming(
+                    evidenceDir, id, tempFile, VideoRecording.VIDEO_EXTENSION
                 )
                 val now = System.currentTimeMillis()
                 evidenceDao.insert(
@@ -805,9 +950,11 @@ class SosViewModel(
                         envelopeId = envelopeId,
                         type = "VIDEO",
                         fileReference = file.name,
-                        sha256 = EvidenceHash.sha256Hex(bytes),
+                        sha256 = hash,
                         capturedAtEpochMillis = now,
-                        accessLogReference = "Captured ${formatTime(now)} — SOS video"
+                        accessLogReference = "Captured ${formatTime(appContext, now)} — SOS video",
+                        ownerId = envelopeDao.getLatestVersion(envelopeId)?.ownerId
+                            ?: authRepository.currentUser()?.uid ?: ""
                     )
                 )
                 _state.update { it.copy(videoSaved = true) }
@@ -856,7 +1003,8 @@ class SosViewModel(
 
 class SosViewModelFactory(
     private val container: AppContainer,
-    private val appContext: Context
+    private val appContext: Context,
+    private val targetEnvelopeId: String? = null
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -876,7 +1024,8 @@ class SosViewModelFactory(
             authRepository = container.authRepository,
             settingsStore = container.settingsStore,
             sosSender = SosSender(appContext, container.outboxDao),
-            outboxDao = container.outboxDao
+            outboxDao = container.outboxDao,
+            targetEnvelopeId = targetEnvelopeId
         ) as T
     }
 }
@@ -893,12 +1042,15 @@ class SosViewModelFactory(
 @Composable
 fun SosScreen(
     onBack: () -> Unit,
-    onStartEnvelope: () -> Unit
+    onStartEnvelope: () -> Unit,
+    envelopeId: String? = null
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
     val viewModel: SosViewModel = viewModel(
-        factory = SosViewModelFactory(app.container, context.applicationContext)
+        factory = SosViewModelFactory(
+            app.container, context.applicationContext, envelopeId
+        )
     )
     val state by viewModel.state.collectAsState()
     val stateValue = state
@@ -909,14 +1061,17 @@ fun SosScreen(
     val authRequested = stateValue.authRequested
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    val permissionLauncher = rememberLauncherForActivityResult(
+    // Separate, honestly labelled permission requests.
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> viewModel.onPermissionResult("sms", granted) }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        val smsResult = results[Manifest.permission.SEND_SMS] == true
-        val locationResult = results[Manifest.permission.ACCESS_FINE_LOCATION] == true
-        val audioResult = results[Manifest.permission.RECORD_AUDIO] == true
-        val cameraResult = results[Manifest.permission.CAMERA] == true
-        viewModel.onPermissionsResult(smsResult, locationResult, audioResult, cameraResult)
+        val fine = results[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        val coarse = results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        viewModel.setLocationApproximate(!fine && coarse)
+        viewModel.onPermissionResult("location", fine || coarse)
     }
 
     // Microphone on its own: asked when texting is already allowed but
@@ -924,7 +1079,7 @@ fun SosScreen(
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        viewModel.onAudioPermissionResult(granted)
+        viewModel.onPermissionResult("audio", granted)
     }
 
     // Camera on its own: same pattern as the microphone, so SOS video
@@ -932,7 +1087,7 @@ fun SosScreen(
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        viewModel.onCameraPermissionResult(granted)
+        viewModel.onPermissionResult("camera", granted)
     }
 
     // CameraX binds video to this screen's lifecycle: hand it over once.
@@ -949,8 +1104,9 @@ fun SosScreen(
         }
     }
 
-    // Device-auth readiness, checked once when the screen opens.
-    LaunchedEffect(Unit) {
+    // Device-auth + permissions rechecked on every resume (H11/M14):
+    // setting a screen lock in Settings and returning must unlock SOS.
+    fun recheckLockAndPermissions() {
         val checkedLockState = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             // The platform prompt the gate uses needs API 28+.
             LockState.UNAVAILABLE
@@ -977,6 +1133,20 @@ fun SosScreen(
         val cameraCheck = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
         viewModel.setInitialPermissions(smsCheck, locationCheck, audioCheck, cameraCheck)
+        val coarseCheck = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!locationCheck && coarseCheck) {
+            viewModel.onPermissionResult("location", true)
+        }
+        viewModel.setLocationApproximate(!locationCheck && coarseCheck)
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) recheckLockAndPermissions()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // The biometric prompt, launched when the hold completes and auth is due.
@@ -1033,26 +1203,36 @@ fun SosScreen(
         context.startActivity(settingsIntent)
     }
 
-    fun requestSosPermissions() {
-        permissionLauncher.launch(
+    fun requestSmsPermission() {
+        smsPermissionLauncher.launch(Manifest.permission.SEND_SMS)
+    }
+    fun requestLocationPermission() {
+        locationPermissionLauncher.launch(
             arrayOf(
-                Manifest.permission.SEND_SMS,
                 Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.RECORD_AUDIO,
-                Manifest.permission.CAMERA
+                Manifest.permission.ACCESS_COARSE_LOCATION
             )
         )
+    }
+    fun openAppSettings() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null)
+        )
+        runCatching { context.startActivity(intent) }
     }
 
     val holdEnabled = envelope != null &&
         lockState == LockState.READY &&
         smsGranted == true &&
+        (stateValue.recipientCount ?: 0) > 0 &&
         !stateValue.isBusy &&
         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
 
     val tapEnabled = envelope != null &&
         lockState == LockState.READY &&
         smsGranted == true &&
+        (stateValue.recipientCount ?: 0) > 0 &&
         !stateValue.isBusy &&
         phase == SosPhase.IDLE
 
@@ -1071,7 +1251,8 @@ fun SosScreen(
             }
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .widthIn(max = 560.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp)
@@ -1085,7 +1266,13 @@ fun SosScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    stringResource(R.string.sos_intro),
+                    stringResource(
+                        if (viewModel.sosConfirmationMode == SosConfirmationMode.TAP) {
+                            R.string.sos_intro_tap
+                        } else {
+                            R.string.sos_intro
+                        }
+                    ),
                     color = TextMuted,
                     fontSize = 14.sp
                 )
@@ -1097,18 +1284,18 @@ fun SosScreen(
                     BentoColumnCard(
                         modifier = Modifier.fillMaxWidth(),
                         containerColor = BentoTeal,
-                        contentColor = Color.White
+                        contentColor = BentoOnTile
                     ) {
                         Text(
                             stringResource(R.string.sos_no_live),
-                            color = Color.White,
+                            color = BentoOnTile,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             stringResource(R.string.sos_no_live_hint),
-                            color = Color.White,
+                            color = BentoOnTile,
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(14.dp))
@@ -1136,6 +1323,12 @@ fun SosScreen(
                             stringResource(R.string.sos_buddy, buddyName),
                             color = TextSecondary,
                             fontSize = 13.sp
+                        )
+                    }
+                    if (stateValue.locationApproximate) {
+                        Text(
+                            stringResource(R.string.location_sharing_approximate),
+                            color = TextMuted, fontSize = 13.sp
                         )
                     }
                     Spacer(modifier = Modifier.height(18.dp))
@@ -1209,10 +1402,79 @@ fun SosScreen(
                             )
                             Spacer(modifier = Modifier.height(14.dp))
                             BentoButton(
-                                text = stringResource(R.string.sos_allow_permissions),
-                                onClick = { requestSosPermissions() }
+                                text = stringResource(R.string.sos_sms_allow),
+                                onClick = { requestSmsPermission() }
                             )
                         }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    if (stateValue.recipientCount == 0 &&
+                        (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
+                    ) {
+                        BentoColumnCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = BentoMustardSoft
+                        ) {
+                            Text(
+                                stringResource(R.string.sos_no_recipients_title),
+                                color = TextPrimary, fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                stringResource(R.string.sos_no_recipients_body),
+                                color = TextSecondary, fontSize = 13.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    if (stateValue.locationPermissionGranted == false &&
+                        (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
+                    ) {
+                        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                stringResource(R.string.sos_location_permission_title),
+                                color = TextPrimary, fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                stringResource(R.string.sos_location_permission_body),
+                                color = TextSecondary, fontSize = 13.sp
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            BentoButton(
+                                text = stringResource(R.string.sos_location_allow),
+                                onClick = { requestLocationPermission() }
+                            )
+                            if ("location" in stateValue.permissionRequestedTypes) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    stringResource(R.string.sos_permission_denied_settings),
+                                    color = TextMuted, fontSize = 13.sp
+                                )
+                                BentoButton(
+                                    text = stringResource(R.string.common_open_app_settings),
+                                    onClick = { openAppSettings() },
+                                    containerColor = BentoSurfaceMuted,
+                                    contentColor = TextPrimary
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    if (smsGranted == false &&
+                        "sms" in stateValue.permissionRequestedTypes
+                    ) {
+                        BentoButton(
+                            text = stringResource(R.string.common_open_app_settings),
+                            onClick = { openAppSettings() },
+                            containerColor = BentoSurfaceMuted,
+                            contentColor = TextPrimary
+                        )
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
@@ -1240,6 +1502,15 @@ fun SosScreen(
                                 text = stringResource(R.string.sos_audio_allow),
                                 onClick = { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
                             )
+                            if ("audio" in stateValue.permissionRequestedTypes) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                BentoButton(
+                                    text = stringResource(R.string.common_open_app_settings),
+                                    onClick = { openAppSettings() },
+                                    containerColor = BentoSurfaceMuted,
+                                    contentColor = TextPrimary
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.height(14.dp))
                     }
@@ -1268,6 +1539,15 @@ fun SosScreen(
                                 text = stringResource(R.string.sos_video_allow),
                                 onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
                             )
+                            if ("camera" in stateValue.permissionRequestedTypes) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                BentoButton(
+                                    text = stringResource(R.string.common_open_app_settings),
+                                    onClick = { openAppSettings() },
+                                    containerColor = BentoSurfaceMuted,
+                                    contentColor = TextPrimary
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.height(14.dp))
                     }
@@ -1276,11 +1556,11 @@ fun SosScreen(
                         BentoColumnCard(
                             modifier = Modifier.fillMaxWidth(),
                             containerColor = BentoSos,
-                            contentColor = Color.White
+                            contentColor = BentoOnTile
                         ) {
                             Text(
                                 stringResource(R.string.sos_sending_in, stateValue.cancelSecondsRemaining),
-                                color = Color.White,
+                                color = BentoOnTile,
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 textAlign = TextAlign.Center,
@@ -1289,7 +1569,7 @@ fun SosScreen(
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 stringResource(R.string.sos_sending_hint),
-                                color = Color.White,
+                                color = BentoOnTile,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
@@ -1309,11 +1589,11 @@ fun SosScreen(
                         BentoColumnCard(
                             modifier = Modifier.fillMaxWidth(),
                             containerColor = BentoSlate,
-                            contentColor = Color.White
+                            contentColor = BentoOnTile
                         ) {
                             Text(
                                 stringResource(R.string.sos_confirming),
-                                color = Color.White,
+                                color = BentoOnTile,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
@@ -1332,18 +1612,18 @@ fun SosScreen(
                         BentoColumnCard(
                             modifier = Modifier.fillMaxWidth(),
                             containerColor = confirmationColor,
-                            contentColor = Color.White
+                            contentColor = BentoOnTile
                         ) {
                             Text(
                                 confirmation.resolve(),
-                                color = Color.White,
+                                color = BentoOnTile,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 stringResource(R.string.sos_sms_not_guaranteed),
-                                color = Color.White,
+                                color = BentoOnTile,
                                 fontSize = 13.sp
                             )
                             Spacer(modifier = Modifier.height(14.dp))
@@ -1438,9 +1718,17 @@ fun SosScreen(
                                 text = stringResource(R.string.sos_audio_stop),
                                 onClick = { viewModel.stopAudioRecording(AudioStopReason.USER_STOP) },
                                 containerColor = BentoBrick,
-                                contentColor = Color.White
+                                contentColor = BentoOnTile
                             )
                         }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
+                    if (stateValue.isRecordingAudio || stateValue.isRecordingVideo) {
+                        Text(
+                            stringResource(R.string.sos_recording_leave_note),
+                            color = TextMuted, fontSize = 13.sp
+                        )
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
@@ -1492,7 +1780,7 @@ fun SosScreen(
                                 text = stringResource(R.string.sos_video_stop),
                                 onClick = { viewModel.stopVideoRecording(VideoStopReason.USER_STOP) },
                                 containerColor = BentoBrick,
-                                contentColor = Color.White
+                                contentColor = BentoOnTile
                             )
                         }
                         Spacer(modifier = Modifier.height(14.dp))
@@ -1559,10 +1847,16 @@ fun SosScreen(
                             ) {
                                 rowCategories.forEach { (category, categoryRes) ->
                                     val selectedCategory = stateValue.category == category
+                                    val categoryLabel = stringResource(categoryRes)
                                     BentoCard(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .heightIn(min = 64.dp),
+                                            .heightIn(min = 64.dp)
+                                            .semantics(mergeDescendants = true) {
+                                                role = Role.RadioButton
+                                                selected = selectedCategory
+                                                contentDescription = categoryLabel
+                                            },
                                         onClick = if (categoryEnabled) {
                                             { viewModel.setCategory(category) }
                                         } else {
@@ -1574,7 +1868,7 @@ fun SosScreen(
                                             else -> BentoSurfaceMuted
                                         },
                                         contentColor = when {
-                                            selectedCategory -> Color.White
+                                            selectedCategory -> BentoOnTile
                                             categoryEnabled -> TextPrimary
                                             else -> TextMuted
                                         }
@@ -1582,7 +1876,7 @@ fun SosScreen(
                                         Text(
                                             stringResource(categoryRes),
                                             color = when {
-                                                selectedCategory -> Color.White
+                                                selectedCategory -> BentoOnTile
                                                 categoryEnabled -> TextPrimary
                                                 else -> TextMuted
                                             },
@@ -1636,13 +1930,35 @@ fun SosScreen(
                             },
                             label = "sosHoldProgress"
                         )
+                        val armLabel = stringResource(R.string.sos_arm_accessibility)
                         Box(
                             modifier = Modifier
                                 .size(sosButtonSize)
                                 .align(Alignment.CenterHorizontally)
                                 .shadow(6.dp, CircleShape)
                                 .clip(CircleShape)
-                                .background(Color.White)
+                                .background(BentoOnTile)
+                                .semantics(mergeDescendants = true) {
+                                    role = Role.Button
+                                    contentDescription = sosButtonLabel
+                                    stateDescription = if (phase == SosPhase.HOLDING) {
+                                        "${(stateValue.holdProgress * 100).toInt()}%"
+                                    } else {
+                                        sosButtonLabel
+                                    }
+                                    onClick(label = armLabel) {
+                                        if (sosButtonEnabled) {
+                                            viewModel.accessibilityArm()
+                                            true
+                                        } else false
+                                    }
+                                    onLongClick(label = armLabel) {
+                                        if (sosButtonEnabled) {
+                                            viewModel.accessibilityArm()
+                                            true
+                                        } else false
+                                    }
+                                }
                                 .then(
                                     if (isTapMode) {
                                         Modifier.clickable(enabled = tapEnabled) { viewModel.tapStarted() }
@@ -1696,7 +2012,7 @@ fun SosScreen(
                             ) {
                                 Text(
                                     sosButtonLabel,
-                                    color = Color.White,
+                                    color = BentoOnTile,
                                     fontSize = 19.sp,
                                     lineHeight = 24.sp,
                                     fontWeight = FontWeight.ExtraBold,
@@ -1719,27 +2035,27 @@ fun SosScreen(
                     BentoColumnCard(
                         modifier = Modifier.fillMaxWidth(),
                         containerColor = BentoSlate,
-                        contentColor = Color.White
+                        contentColor = BentoOnTile
                     ) {
                         // SMS honesty before arming; after sending, the
                         // confirmation tile above carries this line instead.
                         if (phase != SosPhase.SENT && phase != SosPhase.CANCELLED) {
                             Text(
                                 stringResource(R.string.sos_sms_not_guaranteed),
-                                color = Color.White,
+                                color = BentoOnTile,
                                 fontSize = 13.sp
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                         }
                         Text(
                             stringResource(R.string.sos_dialler_note),
-                            color = Color.White,
+                            color = BentoOnTile,
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             stringResource(R.string.sos_no_response_promised),
-                            color = Color.White,
+                            color = BentoOnTile,
                             fontSize = 13.sp
                         )
                     }

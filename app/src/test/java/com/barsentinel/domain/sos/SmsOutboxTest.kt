@@ -131,4 +131,26 @@ class SmsOutboxTest {
         }
         assertEquals(SmsOutbox.STATE_QUEUED, entry.state)
     }
+
+    @Test
+    fun claimMovesToSendingAndExpiredLeaseIsDue() {
+        val claimed = SmsOutbox.claim(queued(), t0)!!
+        assertEquals(SmsOutbox.STATE_SENDING, claimed.state)
+        assertFalse(SmsOutbox.isShownAsSent(claimed.state))
+        assertTrue(SmsOutbox.dueForRetry(listOf(claimed), t0).isEmpty())
+        assertEquals(
+            1,
+            SmsOutbox.dueForRetry(
+                listOf(claimed), t0 + SmsOutbox.CLAIM_LEASE_MILLIS
+            ).size
+        )
+    }
+
+    @Test
+    fun latestBatchOnly() {
+        val old = queued(id = "sos-1000-a")
+        val new = queued(id = "sos-2000-b")
+        assertEquals(listOf(new), SmsOutbox.latestBatch(listOf(old, new)))
+        assertEquals(2000L, SmsOutbox.batchMillisFromId(new.id))
+    }
 }

@@ -12,61 +12,65 @@ sealed interface BuddyResult {
 }
 
 /**
- * Buddy proposals and the envelope status mirror, behind one interface
- * (spec §11, screens 6–7). The app's screens talk only to this
- * contract; [FirestoreBuddyRepository] is the only implementation.
+ * Buddy proposals and the envelope status mirror.
  *
- * Identity: the buddy is addressed by their normalised phone number
- * ([com.barsentinel.domain.buddy.PhoneNormalization]). The buddy's own
- * app matches proposals against the number they saved in Settings, and
- * [saveOwnPhone] records that number under their uid so the security
- * rules can check it. Acceptance is the step that binds the buddy's
- * uid to the proposal and the mirror — before that, the proposal
- * carries no uid at all.
+ * Identity: buddy addressed by normalised phone; [saveOwnPhone]
+ * records it under their uid for the security rules. Acceptance binds
+ * buddyUid on the PROPOSAL only — the advocate binds it on the mirror
+ * on their next mirror push (the buddy cannot write the mirror under
+ * the rules). Watching queries proposals by buddyPhone so the rules
+ * can prove readability, then filters ACCEPTED + own uid on device.
  *
- * Data rule: proposals and mirrors carry the envelope type and area
- * label only — no client names, no case numbers, no location while
- * the envelope is healthy.
+ * Mirror writes are field-level: a status write omits location fields
+ * entirely; only the location writer / SOS write / explicit clear
+ * touch them.
  */
 interface BuddyRepository {
-    /** True when Firebase is configured on this build (google-services.json present). */
     val isConfigured: Boolean
 
-    /** Records this user's own phone number under their uid (for the security rules). */
     suspend fun saveOwnPhone(uid: String, phoneNormalized: String): BuddyResult
 
-    /** Sends a proposal for one exact envelope version. */
+    /** Clears the own-phone record (phone removed in Settings / sign-out / delete). */
+    suspend fun clearOwnPhone(uid: String): BuddyResult
+
+    /** Sends a proposal. Each attempt must use a NEW proposal doc id. */
     suspend fun sendProposal(proposal: Proposal): BuddyResult
 
-    /**
-     * Pending proposals addressed to this normalised phone number, newest first.
-     * The state — not just the list — because offline the list may never
-     * arrive: [BuddyListState.Loading] while waiting, [BuddyListState.Loaded]
-     * with the proposals (empty when there really are none), and
-     * [BuddyListState.Unavailable] when the load failed or timed out, so
-     * the screen never claims "no requests" for a list it could not load.
-     */
     fun observeIncoming(buddyPhoneNormalized: String): Flow<BuddyListState>
 
-    /** One proposal, live — follows accept/decline as it happens. */
     fun observeProposal(proposalId: String): Flow<Proposal?>
 
-    /** Accepts a pending proposal; binds the buddy's uid to it and the mirror. */
+    /** Accepts; binds buddyUid on the proposal only, never the mirror. */
     suspend fun acceptProposal(proposalId: String, buddyUid: String): BuddyResult
 
-    /** Declines a pending proposal. */
-    suspend fun declineProposal(proposalId: String): BuddyResult
+    /** Declines; writes buddyUid too (rules require it on any answer). */
+    suspend fun declineProposal(proposalId: String, buddyUid: String): BuddyResult
 
-    /**
-     * Envelopes this buddy accepted and is watching, newest first.
-     * Same states as [observeIncoming]: the screen must tell "could not
-     * load" apart from "watching nothing".
-     */
     fun observeWatching(buddyUid: String): Flow<BuddyListState>
 
-    /** The live status mirror of one envelope. */
     fun observeMirror(envelopeId: String): Flow<EnvelopeMirror?>
 
-    /** Writes (or merges) the status mirror for one envelope. */
-    suspend fun updateMirror(mirror: EnvelopeMirror): BuddyResult
+    /**
+     * Status mirror merge.
+     * @param includeLocation true only for the SOS write carrying a fix.
+     * @param clearLocation delete location fields + sharingOn=false (close/go-live).
+     * @param clearSos delete sosAt/sosCategory (close/go-live: SOS expires).
+     * @param clearPhones delete advocate/trusted phones (sign-out/delete).
+     */
+    suspend fun updateMirror(
+        mirror: EnvelopeMirror,
+        includeLocation: Boolean = false,
+        clearLocation: Boolean = false,
+        clearSos: Boolean = false,
+        clearPhones: Boolean = false
+    ): BuddyResult
+
+    /**
+     * Sign-out/delete cleanup, BEFORE the account goes: clear location
+     * + phones on each mirror (delete doc where rules allow), clear
+     * own phone. Best-effort per envelope; returns first failure.
+     * Callers must also clear LocationSharingStore + stop the location
+     * foreground service (see AccountCleanup).
+     */
+    suspend fun clearMirrorsAndPhone(uid: String, envelopeIds: List<String>): BuddyResult
 }

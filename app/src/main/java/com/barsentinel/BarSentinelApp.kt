@@ -9,34 +9,39 @@ import androidx.work.Configuration
 import androidx.work.ListenableWorker
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
+import com.barsentinel.data.buddy.AccountCleanup
 import com.barsentinel.data.buddy.BuddyWorkerFactory
 import com.barsentinel.data.buddy.LocationSharingScheduler
 import com.barsentinel.data.buddy.MissedCheckInScheduler
 import com.barsentinel.data.buddy.MissedCheckInWorker
+import com.barsentinel.data.location.LocationSharingService
+import com.barsentinel.data.sos.SmsRetryScheduler
 import com.barsentinel.data.sos.SmsRetryWorkerFactory
+import com.barsentinel.data.auth.AuthState
 import com.barsentinel.di.AppContainer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
- * Application entry point. Holds the [AppContainer], the single place where
- * the database and repositories are built (Phase 1 uses explicit construction
- * instead of a DI framework; Hilt arrives with the backend in Phase 3 —
- * see docs/architecture.md).
- *
- * Also owns the missed-check-in notification channel and the WorkManager
- * configuration: the [BuddyWorkerFactory] hands the container to the
- * [MissedCheckInWorker], so the worker reads the same repositories as
- * the screens.
+ * Application entry point. [container] is lazy: WorkManager may ask
+ * for [workManagerConfiguration] before [onCreate] finishes, and a
+ * lateinit container read there crashed initialisation.
  */
 class BarSentinelApp : Application(), Configuration.Provider {
-    lateinit var container: AppContainer
-        private set
+
+    val container: AppContainer by lazy { AppContainer(applicationContext) }
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(applicationContext)
-        createMissedCheckInChannel()
+        createChannels()
         MissedCheckInScheduler.schedule(this)
+        // Backstop only when something is sharing (scheduler checks).
         LocationSharingScheduler.schedule(this)
+        // Drain any queued SOS texts left from a previous run.
+        runCatching { SmsRetryScheduler.enqueueNow(this) }
+        observeSignOut()
     }
 
     override val workManagerConfiguration: Configuration
@@ -44,28 +49,56 @@ class BarSentinelApp : Application(), Configuration.Provider {
             .setWorkerFactory(AppWorkerFactory(container))
             .build()
 
-    private fun createMissedCheckInChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
+    /**
+     * On sign-out, stop location sharing locally at once. Mirror/phone
+     * clearing must happen BEFORE sign-out (Settings call site, see
+     * AccountCleanup) — after sign-out Firestore denies the writes.
+     */
+    private fun observeSignOut() {
+        var wasSignedIn = false
+        container.authRepository.let { auth ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            scope.launch {
+                auth.authState.collect { state ->
+                    when (state) {
+                        is AuthState.SignedIn -> wasSignedIn = true
+                        AuthState.SignedOut -> {
+                            if (wasSignedIn) {
+                                wasSignedIn = false
+                                AccountCleanup.clearLocalSharing(this@BarSentinelApp)
+                            }
+                        }
+                        AuthState.Loading -> Unit
+                    }
+                }
+            }
+        }
+    }
+
+    private fun createChannels() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(
+            NotificationChannel(
                 MissedCheckInWorker.CHANNEL_ID,
-                "Missed check-ins",
+                getString(R.string.missed_checkin_channel_name),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Alerts when an envelope you watch misses a check-in"
+                description = getString(R.string.missed_checkin_channel_description)
             }
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(channel)
-        }
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                LocationSharingService.CHANNEL_ID,
+                getString(R.string.location_sharing_channel_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = getString(R.string.location_sharing_channel_description)
+            }
+        )
     }
 }
 
-/**
- * One WorkManager factory for every worker in the app: the buddy
- * workers (missed check-in + live location sharing, via
- * [BuddyWorkerFactory]) and the offline SMS retry worker. Each
- * delegate answers only for the worker class names it owns and
- * returns null otherwise, so an unknown worker is never built.
- */
 class AppWorkerFactory(private val container: AppContainer) : WorkerFactory() {
     private val buddy = BuddyWorkerFactory(container)
     private val smsRetry = SmsRetryWorkerFactory(container)

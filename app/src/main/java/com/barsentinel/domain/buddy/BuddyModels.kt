@@ -30,12 +30,16 @@ data class Proposal(
     val startEpochMillis: Long,
     val expectedEndEpochMillis: Long,
     val intervalMinutes: Int,
+    /** Advocate's missed-check-in grace, carried to the buddy (never read from buddy Room). */
+    val graceMinutes: Int = DEFAULT_GRACE_MINUTES,
     val tier: String,
     /** PENDING, ACCEPTED, DECLINED. */
     val status: String = ProposalStatus.PENDING,
     val createdAtEpochMillis: Long,
     val decidedAtEpochMillis: Long? = null
 )
+
+const val DEFAULT_GRACE_MINUTES = 30
 
 object ProposalStatus {
     const val PENDING = "PENDING"
@@ -80,6 +84,14 @@ data class EnvelopeMirror(
     val sosCategory: String? = null,
     val lastKnownLat: Double? = null,
     val lastKnownLng: Double? = null,
+    /** True only while advocate explicitly shares; null = status write omits/unknown. */
+    val sharingOn: Boolean? = null,
+    /** When the shared fix was taken; null when no fix is shared. */
+    val locationUpdatedAtEpochMillis: Long? = null,
+    /** Fix accuracy in metres; large values mean approximate. */
+    val locationAccuracyMeters: Double? = null,
+    /** Advocate grace carried on mirror as fallback if proposal predates grace field. */
+    val graceMinutes: Int? = null,
     /** The advocate's own phone, from their profile. Null when not set. */
     val advocatePhone: String? = null,
     /** The advocate's first trusted contact other than the buddy. Null when none. */
@@ -98,8 +110,33 @@ object MissedCheckIn {
     fun isMissed(mirror: EnvelopeMirror, nowEpochMillis: Long, graceMinutes: Int): Boolean {
         if (mirror.status != "LIVE") return false
         val due = mirror.nextCheckInDueEpochMillis ?: return false
-        return nowEpochMillis > due + graceMinutes * 60_000L
+        return nowEpochMillis > due + graceMinutes.coerceAtLeast(0) * 60_000L
     }
+
+    /** Grace from Firestore only: proposal first, then mirror, then default. */
+    fun graceFor(proposal: Proposal?, mirror: EnvelopeMirror?): Int =
+        proposal?.graceMinutes?.takeIf { it >= 0 }
+            ?: mirror?.graceMinutes?.takeIf { it >= 0 }
+            ?: DEFAULT_GRACE_MINUTES
+
+    fun isMissed(proposal: Proposal?, mirror: EnvelopeMirror, nowEpochMillis: Long): Boolean =
+        isMissed(mirror, nowEpochMillis, graceFor(proposal, mirror))
+
+    /** One missed episode = one next-due value; a new check-in moves it. */
+    fun episodeKey(envelopeId: String, mirror: EnvelopeMirror): String? =
+        mirror.nextCheckInDueEpochMillis?.let { "$envelopeId:$it" }
+}
+
+/** SOS presentation expires with the episode: stale sosAt alone never alerts. */
+object SosPresentation {
+    fun isActiveSos(mirror: EnvelopeMirror?): Boolean =
+        mirror != null && mirror.sosAtEpochMillis != null && mirror.status == "ESCALATING"
+
+    fun isClosedSos(mirror: EnvelopeMirror?): Boolean =
+        mirror?.status == "CLOSED_SOS"
+
+    fun shouldShowSosLocation(mirror: EnvelopeMirror?): Boolean =
+        isActiveSos(mirror) || isClosedSos(mirror)
 }
 
 /**

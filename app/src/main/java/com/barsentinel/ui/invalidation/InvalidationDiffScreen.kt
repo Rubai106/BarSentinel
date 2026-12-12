@@ -2,6 +2,8 @@ package com.barsentinel.ui.invalidation
 import com.barsentinel.ui.tierLabel
 import com.barsentinel.ui.precautionLevelLabel
 import com.barsentinel.ui.changedFieldLabel
+import com.barsentinel.ui.precautionActionLabel
+import com.barsentinel.ui.precautionTriggerLabel
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.draft.CompileDraftStore
 import com.barsentinel.data.draft.DraftAnswers
 import com.barsentinel.data.draft.RevisionStore
@@ -58,6 +61,8 @@ import com.barsentinel.domain.compiler.EngagementCompiler
 import com.barsentinel.domain.compiler.EngagementType
 import com.barsentinel.domain.compiler.Invalidation
 import com.barsentinel.domain.compiler.Precaution
+import com.barsentinel.domain.compiler.PrecautionLevel
+import com.barsentinel.domain.compiler.RiskTier
 import com.barsentinel.domain.compiler.Travel
 import com.barsentinel.domain.compiler.VenueFamiliarity
 import com.barsentinel.ui.components.BentoCard
@@ -79,6 +84,8 @@ import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -103,6 +110,8 @@ import kotlinx.coroutines.launch
 data class InvalidationDiffUiState(
     val envelopeId: String,
     val version: Int? = null,
+    /** Stored status of the latest version; only DRAFT/PROPOSED/LIVE may revise. */
+    val status: String? = null,
     val original: CompilerInput? = null,
     val edited: CompilerInput? = null,
     val originalResult: CompileResult? = null,
@@ -116,8 +125,12 @@ class InvalidationDiffViewModel(
     envelopeId: String,
     private val envelopeDao: EnvelopeDao,
     private val compilerDao: CompilerDao,
-    private val baseIntervalMinutes: Int = EngagementCompiler.DEFAULT_INTERVAL_MINUTES
+    private val baseIntervalMinutes: Int = EngagementCompiler.DEFAULT_INTERVAL_MINUTES,
+    private val authRepository: AuthRepository? = null
 ) : ViewModel() {
+
+    /** Rule ids the advocate dismissed on the stored version. */
+    private var dismissedRuleIds: Set<String> = emptySet()
 
     private val _state = MutableStateFlow(InvalidationDiffUiState(envelopeId = envelopeId))
     val state: StateFlow<InvalidationDiffUiState> = _state.asStateFlow()
@@ -128,23 +141,62 @@ class InvalidationDiffViewModel(
                 val versions = envelopeDao.getAllVersions(envelopeId).first()
                 val latest = versions.maxByOrNull { it.version }
                     ?: throw IllegalStateException("No versions for $envelopeId")
+                // Owner check: another account's plan reads as not found.
+                val uid = authRepository?.currentUser()?.uid
+                check(uid != null && latest.ownerId == uid) {
+                    "Envelope belongs to another account"
+                }
                 val stored = compilerDao.getInput(envelopeId, latest.version)
                     ?: throw IllegalStateException("No stored input for $envelopeId v${latest.version}")
-                stored.toCompilerInput() to latest.version
-            }.onSuccess { (original, version) ->
-                val result = EngagementCompiler.compile(original, baseIntervalMinutes)
+                val original = stored.toCompilerInput()
+                // Baseline is what was actually stored for this version —
+                // its tier, its interval, its ACTIVE precautions — not a
+                // fresh compile, which would resurrect dismissed
+                // precautions and hide a since-changed default interval.
+                val storedPrecautions =
+                    compilerDao.getPrecautionsList(envelopeId, latest.version)
+                dismissedRuleIds = storedPrecautions
+                    .filter { it.state != "ACTIVE" }
+                    .map { it.ruleId }
+                    .toSet()
+                val baseline = CompileResult(
+                    precautions = storedPrecautions
+                        .filter { it.state == "ACTIVE" }
+                        .map { storedPrecaution ->
+                            Precaution(
+                                ruleId = storedPrecaution.ruleId,
+                                level = runCatching {
+                                    PrecautionLevel.valueOf(storedPrecaution.level)
+                                }.getOrDefault(PrecautionLevel.RECOMMENDED),
+                                action = storedPrecaution.action,
+                                triggerText = storedPrecaution.triggerText,
+                                // R-08's connectivity arg is not stored;
+                                // the stored answers carry it.
+                                args = if (storedPrecaution.ruleId == "R-08") {
+                                    listOf(original.connectivity.name)
+                                } else {
+                                    emptyList()
+                                }
+                            )
+                        },
+                    tier = runCatching { RiskTier.valueOf(latest.tier) }
+                        .getOrDefault(RiskTier.STANDARD),
+                    rulesetVersion = latest.rulesetVersion,
+                    intervalMinutes = latest.intervalMinutes,
+                    conflictNotes = emptyList()
+                )
+                Triple(original, latest, baseline)
+            }.onSuccess { (original, latest, baseline) ->
+                val editedResult = EngagementCompiler.compile(original, baseIntervalMinutes)
                 _state.update {
                     it.copy(
-                        version = version,
+                        version = latest.version,
+                        status = latest.status,
                         original = original,
                         edited = original,
-                        originalResult = result,
-                        editedResult = result,
-                        diff = Invalidation.diff(
-                            original, original, result,
-                            buddyChanged = false,
-                            baseIntervalMinutes = baseIntervalMinutes
-                        ),
+                        originalResult = baseline,
+                        editedResult = editedResult,
+                        diff = diffAgainstBaseline(original, original, baseline),
                         isLoading = false
                     )
                 }
@@ -163,13 +215,39 @@ class InvalidationDiffViewModel(
             current.copy(
                 edited = edited,
                 editedResult = EngagementCompiler.compile(edited, baseIntervalMinutes),
-                diff = Invalidation.diff(
-                    original, edited, originalResult,
-                    buddyChanged = false,
-                    baseIntervalMinutes = baseIntervalMinutes
-                )
+                diff = diffAgainstBaseline(original, edited, originalResult)
             )
         }
+    }
+
+    /**
+     * Diffs against the stored baseline. A precaution the advocate
+     * already dismissed on this version is not "newly required" just
+     * because the edited answers still trigger it — dismissing it was
+     * already decided for this plan — so dismissed rule ids are
+     * filtered out and materiality is recomputed without them. The
+     * buddy is never edited in this flow (it carries over to the new
+     * version), so buddyChanged is always false here.
+     */
+    private fun diffAgainstBaseline(
+        original: CompilerInput,
+        edited: CompilerInput,
+        baseline: CompileResult
+    ): Invalidation.Diff {
+        val raw = Invalidation.diff(
+            original, edited, baseline,
+            buddyChanged = false,
+            baseIntervalMinutes = baseIntervalMinutes
+        )
+        val newlyRequired = raw.newlyRequired.filter { it.ruleId !in dismissedRuleIds }
+        val material = raw.tierChanged || raw.intervalChanged ||
+            raw.invalidated.any { it.level == PrecautionLevel.REQUIRED } ||
+            newlyRequired.any { it.level == PrecautionLevel.REQUIRED }
+        return raw.copy(
+            newlyRequired = newlyRequired,
+            isMaterial = material,
+            reacceptanceRequired = material
+        )
     }
 
     private fun com.barsentinel.data.local.CompilerInputEntity.toCompilerInput(): CompilerInput =
@@ -198,7 +276,8 @@ class InvalidationDiffViewModelFactory(
             envelopeId,
             container.envelopeDao,
             container.compilerDao,
-            container.settingsStore.defaultIntervalMinutes
+            container.settingsStore.defaultIntervalMinutes,
+            container.authRepository
         ) as T
     }
 }
@@ -281,6 +360,24 @@ fun InvalidationDiffScreen(
                     Text(stringResource(R.string.invalidation_go_back), color = BentoTeal, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
+            state.status != null && state.status !in setOf("DRAFT", "PROPOSED", "LIVE") -> {
+                BentoCard(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
+                    containerColor = BentoMustardSoft,
+                    contentColor = BentoInk
+                ) {
+                    Text(
+                        stringResource(R.string.invalidation_status_not_revisable),
+                        color = TextPrimary,
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                TextButton(onClick = onBack) {
+                    Text(stringResource(R.string.invalidation_go_back), color = BentoTeal, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             else -> {
                 val edited = state.edited
                 val diff = state.diff
@@ -300,11 +397,11 @@ fun InvalidationDiffScreen(
                     BentoColumnCard(
                         modifier = Modifier.fillMaxWidth(),
                         containerColor = BentoTeal,
-                        contentColor = Color.White
+                        contentColor = BentoOnTile
                     ) {
                         Text(
                             stringResource(R.string.invalidation_edit_hint),
-                            color = Color.White,
+                            color = BentoOnTile,
                             fontSize = 15.sp,
                             lineHeight = 20.sp,
                             fontWeight = FontWeight.SemiBold
@@ -364,11 +461,11 @@ fun InvalidationDiffScreen(
                                         onClick = { viewModel.updateEdited { it.copy(durationMinutes = minutes) } },
                                         modifier = Modifier.weight(1f),
                                         containerColor = if (edited.durationMinutes == minutes) BentoTeal else BentoSurface,
-                                        contentColor = if (edited.durationMinutes == minutes) Color.White else BentoInk
+                                        contentColor = if (edited.durationMinutes == minutes) BentoOnTile else BentoInk
                                     ) {
                                         Text(
                                             label,
-                                            color = if (edited.durationMinutes == minutes) Color.White else TextPrimary,
+                                            color = if (edited.durationMinutes == minutes) BentoOnTile else TextPrimary,
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier.weight(1f),
@@ -487,11 +584,11 @@ fun InvalidationDiffScreen(
                                     BentoColumnCard(
                                         modifier = Modifier.weight(1.2f),
                                         containerColor = BentoSlate,
-                                        contentColor = Color.White
+                                        contentColor = BentoOnTile
                                     ) {
                                         Text(
                                             stringResource(R.string.invalidation_tier, tierLabel(originalResult.tier.name), tierLabel(editedResult.tier.name)),
-                                            color = Color.White,
+                                            color = BentoOnTile,
                                             fontSize = 15.sp,
                                             lineHeight = 20.sp,
                                             fontWeight = FontWeight.ExtraBold
@@ -502,11 +599,11 @@ fun InvalidationDiffScreen(
                                     BentoColumnCard(
                                         modifier = Modifier.weight(1f),
                                         containerColor = BentoTeal,
-                                        contentColor = Color.White
+                                        contentColor = BentoOnTile
                                     ) {
                                         Text(
                                             stringResource(R.string.invalidation_interval, originalResult.intervalMinutes, editedResult.intervalMinutes),
-                                            color = Color.White,
+                                            color = BentoOnTile,
                                             fontSize = 15.sp,
                                             lineHeight = 20.sp,
                                             fontWeight = FontWeight.ExtraBold
@@ -537,11 +634,11 @@ fun InvalidationDiffScreen(
                             BentoCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 containerColor = BentoBrick,
-                                contentColor = Color.White
+                                contentColor = BentoOnTile
                             ) {
                                 Text(
                                     stringResource(R.string.precautions_reacceptance_pending),
-                                    color = Color.White,
+                                    color = BentoOnTile,
                                     fontSize = 14.sp,
                                     lineHeight = 19.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -617,12 +714,12 @@ private fun DiffSelectableOption(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
         containerColor = if (selected) BentoTeal else BentoSurface,
-        contentColor = if (selected) Color.White else BentoInk
+        contentColor = if (selected) BentoOnTile else BentoInk
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 label,
-                color = if (selected) Color.White else TextPrimary,
+                color = if (selected) BentoOnTile else TextPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -630,7 +727,7 @@ private fun DiffSelectableOption(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     description,
-                    color = if (selected) Color.White.copy(alpha = 0.85f) else TextMuted,
+                    color = if (selected) BentoOnTileMuted else TextMuted,
                     fontSize = 13.sp
                 )
             }
@@ -639,7 +736,7 @@ private fun DiffSelectableOption(
         Box(
             modifier = Modifier
                 .size(22.dp)
-                .border(2.dp, if (selected) Color.White else BentoBorder, CircleShape),
+                .border(2.dp, if (selected) BentoOnTile else BentoBorder, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             if (selected) {
@@ -672,8 +769,8 @@ private fun PrecautionRow(
             fontWeight = FontWeight.ExtraBold
         )
         Spacer(modifier = Modifier.height(4.dp))
-        Text(precaution.action, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(precautionActionLabel(precaution), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(2.dp))
-        Text(precaution.triggerText, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(precautionTriggerLabel(precaution), color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }

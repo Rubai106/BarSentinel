@@ -164,4 +164,30 @@ class BuddyModelsTest {
         val mirror = liveMirror(nextDue = 10_000L)
         assertTrue(MissedCheckIn.isMissed(mirror, 10_001L, 0))
     }
+
+    @Test
+    fun graceComesFromProposalThenMirror() {
+        val mirror = liveMirror(nextDue = 10_000L).copy(graceMinutes = 7)
+        assertEquals(7, MissedCheckIn.graceFor(null, mirror))
+        assertEquals(DEFAULT_GRACE_MINUTES, MissedCheckIn.graceFor(null, liveMirror(1L)))
+    }
+
+    @Test
+    fun staleSosAtDoesNotPresentAsActiveSos() {
+        val closed = liveMirror(nextDue = null).copy(
+            status = "CLOSED_SAFE", sosAtEpochMillis = 123L
+        )
+        assertFalse(SosPresentation.isActiveSos(closed))
+        assertFalse(SosPresentation.shouldShowSosLocation(closed))
+        val escalating = closed.copy(status = "ESCALATING")
+        assertTrue(SosPresentation.isActiveSos(escalating))
+    }
+
+    @Test
+    fun missedEpisodeKeyUsesNextDue() {
+        assertEquals(
+            "env-1:10000",
+            MissedCheckIn.episodeKey("env-1", liveMirror(nextDue = 10_000L))
+        )
+    }
 }

@@ -49,6 +49,14 @@ class SettingsStore(context: Context) {
             prefs.edit().putString(KEY_OWN_PHONE, value).apply()
         }
 
+    /** Latest buddy proposal doc id per envelope version (new id per attempt). */
+    fun proposalId(envelopeId: String, version: Int): String? =
+        prefs.getString("proposal:$envelopeId:v$version", null)
+
+    fun saveProposalId(envelopeId: String, version: Int, proposalId: String) {
+        prefs.edit().putString("proposal:$envelopeId:v$version", proposalId).apply()
+    }
+
     fun clearAll() {
         prefs.edit().clear().apply()
     }

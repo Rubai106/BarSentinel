@@ -23,4 +23,10 @@ interface IncidentDao {
 
     @Query("SELECT * FROM incident_records WHERE envelopeId = :envelopeId")
     suspend fun getByEnvelope(envelopeId: String): IncidentRecordEntity?
+
+    @Query("SELECT * FROM incident_records WHERE ownerId = :ownerId ORDER BY envelopeId ASC")
+    fun getAllForOwner(ownerId: String): Flow<List<IncidentRecordEntity>>
+
+    @Query("SELECT * FROM incident_records WHERE ownerId = :ownerId ORDER BY envelopeId ASC")
+    suspend fun getAllForOwnerList(ownerId: String): List<IncidentRecordEntity>
 }

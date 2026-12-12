@@ -6,9 +6,12 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Room database (spec §13): 13 spec entities + venue notes, version 4. Schema export is
- * off for Phase 1; from the first release onward, migrations are tested and
- * the timeline and vault must survive every upgrade intact.
+ * Room database (spec §13), version 5. Schema export is on: the build
+ * must pass room.schemaLocation to KSP (app/schemas) or Room refuses
+ * to compile — see the wave-2 cross-file note for app/build.gradle.kts.
+ * Migrations are additive where possible; the timeline hash chain and
+ * vault must survive every upgrade intact (v5 never touches
+ * timeline_events or evidence file contents).
  */
 @Database(
     entities = [
@@ -19,16 +22,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PrecautionEntity::class,
         AcceptanceEntity::class,
         CheckInEntity::class,
-        EscalationEntity::class,
-        LocationFixEntity::class,
         TimelineEventEntity::class,
         EvidenceItemEntity::class,
         OutboxMessageEntity::class,
         IncidentRecordEntity::class,
         VenueNoteEntity::class
     ],
-    version = 4,
-    exportSchema = false
+    version = 5,
+    exportSchema = true
 )
 abstract class BarSentinelDatabase : RoomDatabase() {
     abstract fun envelopeDao(): EnvelopeDao
@@ -86,6 +87,48 @@ abstract class BarSentinelDatabase : RoomDatabase() {
                         "`updatedAtEpochMillis` INTEGER NOT NULL, " +
                         "PRIMARY KEY(`id`))"
                 )
+            }
+        }
+
+        /**
+         * v4 -> v5 (wave 2, owner scoping + dead tables):
+         * - contacts / evidence_items / incident_records / venue_notes
+         *   gain ownerId. Evidence and incidents backfill from their
+         *   envelope's owner; contacts and venue notes backfill from
+         *   the sole user row when exactly one account exists on the
+         *   device, otherwise stay "" (unattributable, shown to nobody
+         *   by the owner-scoped queries rather than leaked).
+         * - escalations and location_fixes are dropped: no code read
+         *   or wrote them (escalation state lives in the mirror/SOS
+         *   flow, location in LocationSharingStore + Firestore).
+         * timeline_events is untouched, so hash chains verify as before.
+         * The builder must register this migration
+         * (AppContainer.addMigrations) or Room will refuse the upgrade.
+         */
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE contacts ADD COLUMN ownerId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE evidence_items ADD COLUMN ownerId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE incident_records ADD COLUMN ownerId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE venue_notes ADD COLUMN ownerId TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    "UPDATE evidence_items SET ownerId = COALESCE(" +
+                        "(SELECT ownerId FROM envelopes WHERE envelopes.id = evidence_items.envelopeId LIMIT 1), '')"
+                )
+                db.execSQL(
+                    "UPDATE incident_records SET ownerId = COALESCE(" +
+                        "(SELECT ownerId FROM envelopes WHERE envelopes.id = incident_records.envelopeId LIMIT 1), '')"
+                )
+                db.execSQL(
+                    "UPDATE contacts SET ownerId = (SELECT id FROM users LIMIT 1) " +
+                        "WHERE (SELECT COUNT(*) FROM users) = 1"
+                )
+                db.execSQL(
+                    "UPDATE venue_notes SET ownerId = (SELECT id FROM users LIMIT 1) " +
+                        "WHERE (SELECT COUNT(*) FROM users) = 1"
+                )
+                db.execSQL("DROP TABLE IF EXISTS escalations")
+                db.execSQL("DROP TABLE IF EXISTS location_fixes")
             }
         }
 

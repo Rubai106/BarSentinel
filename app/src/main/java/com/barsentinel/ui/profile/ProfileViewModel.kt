@@ -12,17 +12,23 @@ import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.buddy.BuddyResult
 import com.barsentinel.data.buddy.FirestoreBuddyRepository
 import com.barsentinel.data.local.UserDao
+import com.barsentinel.data.settings.SettingsStore
+import com.barsentinel.domain.buddy.PhoneNormalization
 import com.barsentinel.data.local.UserEntity
 import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.profile.ProfileValidation
 import com.barsentinel.ui.UiMessage
+import com.barsentinel.ui.toUiMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.Year
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Profile (completion build, job-list #4): the advocate's own photo,
@@ -44,15 +50,25 @@ data class ProfileUiState(
     val isSaving: Boolean = false,
     val message: UiMessage? = null,
     val messageIsError: Boolean = false,
-    val notSignedIn: Boolean = false
+    val notSignedIn: Boolean = false,
+    /** Settings own-phone, exposed so the QR card can fall back to it. */
+    val settingsPhone: String = ""
 )
 
 class ProfileViewModel(
     private val userDao: UserDao,
     private val authRepository: AuthRepository,
     private val buddyRepository: FirestoreBuddyRepository?,
-    context: Context
+    context: Context,
+    private val settingsStore: SettingsStore? = null
 ) : ViewModel() {
+
+    /**
+     * Photo file replaced/removed in the UI but not yet saved. It is
+     * deleted only after a successful save, so abandoning the edit
+     * (or a failed save) never destroys the current photo.
+     */
+    private var pendingPhotoDelete: String = ""
 
     private val profileDir = File(context.filesDir, "profile")
 
@@ -67,10 +83,14 @@ class ProfileViewModel(
                 return@launch
             }
             val existing = userDao.getById(user.uid)
+            val settingsPhone = settingsStore?.ownPhone.orEmpty()
             _state.update {
                 it.copy(
                     displayName = existing?.displayName ?: user.displayName ?: "",
-                    phone = existing?.phone ?: "",
+                    // Single source of truth: profile row, falling back
+                    // to the Settings own-phone when the row has none.
+                    phone = existing?.phone?.takeIf { phone -> phone.isNotBlank() } ?: settingsPhone,
+                    settingsPhone = settingsPhone,
                     email = existing?.email ?: user.email,
                     chamber = existing?.chamber ?: "",
                     practiceAreas = existing?.practiceAreas ?: "",
@@ -101,22 +121,55 @@ class ProfileViewModel(
         replacePhoto(file.absolutePath)
     }
 
-    /** Called with a gallery Uri: copy its bytes into internal storage. */
+    /**
+     * Called with a gallery Uri: copy its bytes into internal storage.
+     * Type-checked (JPEG/PNG only, by MIME and magic bytes), bounded
+     * to [MAX_PHOTO_BYTES], and stored with the extension that matches
+     * the real type.
+     */
     fun onGalleryUri(resolver: ContentResolver, uri: Uri) {
         viewModelScope.launch {
+            val mime = runCatching { resolver.getType(uri) }.getOrNull()
+            if (mime != null && mime != "image/jpeg" && mime != "image/png") {
+                showMessage(UiMessage.Res(R.string.flows_profile_photo_type), isError = true)
+                return@launch
+            }
             val bytes = try {
-                resolver.openInputStream(uri)?.use { it.readBytes() }
+                withContext(Dispatchers.IO) {
+                    resolver.openInputStream(uri)?.use { input ->
+                        val buffer = ByteArray(MAX_PHOTO_BYTES + 1)
+                        var total = 0
+                        while (true) {
+                            val read = input.read(buffer, total, buffer.size - total)
+                            if (read < 0) break
+                            total += read
+                            if (total > MAX_PHOTO_BYTES) break
+                        }
+                        if (total > MAX_PHOTO_BYTES) null else buffer.copyOf(total)
+                    }
+                }
             } catch (_: Exception) {
                 null
             }
             if (bytes == null) {
-                showMessage(UiMessage.Res(R.string.profile_gallery_read_failed), isError = true)
+                // Null here is either unreadable or over the bound;
+                // the size message covers the bound, read failure the rest.
+                showMessage(UiMessage.Res(R.string.flows_profile_photo_too_large), isError = true)
+                return@launch
+            }
+            val isPng = bytes.size >= 4 &&
+                bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
+                bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()
+            val isJpeg = bytes.size >= 3 &&
+                bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()
+            if (!isPng && !isJpeg) {
+                showMessage(UiMessage.Res(R.string.flows_profile_photo_type), isError = true)
                 return@launch
             }
             if (!profileDir.exists()) profileDir.mkdirs()
-            val file = File(profileDir, "photo-${UUID.randomUUID()}.jpg")
+            val file = File(profileDir, "photo-${UUID.randomUUID()}.${if (isPng) "png" else "jpg"}")
             try {
-                file.writeBytes(bytes)
+                withContext(Dispatchers.IO) { file.writeBytes(bytes) }
             } catch (_: Exception) {
                 showMessage(UiMessage.Res(R.string.profile_photo_not_saved), isError = true)
                 return@launch
@@ -128,13 +181,15 @@ class ProfileViewModel(
     fun removePhoto() {
         val oldPath = _state.value.photoPath
         _state.update { it.copy(photoPath = "") }
-        deleteQuietly(oldPath)
+        if (oldPath.isNotBlank()) pendingPhotoDelete = oldPath
     }
 
     private fun replacePhoto(newPath: String) {
         val oldPath = _state.value.photoPath
         _state.update { it.copy(photoPath = newPath) }
-        if (oldPath != newPath) deleteQuietly(oldPath)
+        // Old file deleted only after the save that points at the new
+        // one succeeds (see save()).
+        if (oldPath.isNotBlank() && oldPath != newPath) pendingPhotoDelete = oldPath
     }
 
     private fun deleteQuietly(path: String) {
@@ -154,11 +209,23 @@ class ProfileViewModel(
         practiceAreas: String,
         enrolmentYear: String
     ) {
+        // Dynamic cap: enrolment year may not be in the future. (The
+        // fixed 2026 cap inside ProfileValidation is the i18n fixer's
+        // file; this check keeps the rule correct every year.)
+        val year = enrolmentYear.trim().toIntOrNull()
+        if (year != null && year > Year.now().value) {
+            showMessage(UiMessage.Res(R.string.flows_profile_year_future), isError = true)
+            return
+        }
+        if (phone.any { it.isLetter() }) {
+            showMessage(UiMessage.Res(R.string.flows_phone_letters), isError = true)
+            return
+        }
         val validationError = ProfileValidation.validateProfile(
             displayName, phone, chamber, practiceAreas, enrolmentYear
         )
         if (validationError != null) {
-            showMessage(UiMessage.Text(validationError), isError = true)
+            showMessage(validationError.toUiMessage(), isError = true)
             return
         }
         val user = authRepository.currentUser()
@@ -166,7 +233,9 @@ class ProfileViewModel(
             _state.update { it.copy(notSignedIn = true) }
             return
         }
-        val normalizedPhone = ProfileValidation.normalizedPhone(phone)
+        // Normalise the same way buddy matching does, so the mirror,
+        // Settings and the profile row all carry one form.
+        val normalizedPhone = if (phone.isBlank()) "" else PhoneNormalization.normalize(phone)
         val trimmedName = displayName.trim()
         _state.update { it.copy(isSaving = true, message = null, messageIsError = false) }
         viewModelScope.launch {
@@ -189,16 +258,26 @@ class ProfileViewModel(
                     photoPath = _state.value.photoPath
                 )
                 userDao.insert(entity)
+                // Keep Settings in sync: one own-phone value everywhere.
+                settingsStore?.ownPhone = normalizedPhone
                 // Mirror name + phone for buddy lookups. A failure here
                 // never loses the local save — the screen says so plainly.
                 val remote = buddyRepository?.saveUserRecord(user.uid, trimmedName, normalizedPhone)
                 remote as? BuddyResult.Failed
             }.onSuccess { remoteFailure ->
+                // Save landed: the replaced/removed photo file can go.
+                if (pendingPhotoDelete.isNotBlank() &&
+                    pendingPhotoDelete != _state.value.photoPath
+                ) {
+                    deleteQuietly(pendingPhotoDelete)
+                }
+                pendingPhotoDelete = ""
                 _state.update {
                     it.copy(
                         isSaving = false,
                         displayName = trimmedName,
                         phone = normalizedPhone,
+                        settingsPhone = normalizedPhone,
                         chamber = chamber.trim(),
                         practiceAreas = practiceAreas.trim(),
                         enrolmentYear = enrolmentYear.trim(),
@@ -228,6 +307,10 @@ class ProfileViewModel(
     fun showMessage(message: UiMessage, isError: Boolean) {
         _state.update { it.copy(message = message, messageIsError = isError) }
     }
+
+    private companion object {
+        const val MAX_PHOTO_BYTES = 10 * 1024 * 1024
+    }
 }
 
 class ProfileViewModelFactory(
@@ -243,7 +326,8 @@ class ProfileViewModelFactory(
             container.userDao,
             container.authRepository,
             container.buddyRepository as? FirestoreBuddyRepository,
-            context.applicationContext
+            context.applicationContext,
+            container.settingsStore
         ) as T
     }
 }

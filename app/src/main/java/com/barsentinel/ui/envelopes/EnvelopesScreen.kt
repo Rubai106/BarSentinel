@@ -1,4 +1,6 @@
 package com.barsentinel.ui.envelopes
+
+import com.barsentinel.ui.formatAppDateTime
 import com.barsentinel.ui.engagementLabel
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
@@ -35,6 +37,8 @@ import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoBrick
 import com.barsentinel.ui.theme.BentoInk
 import com.barsentinel.ui.theme.BentoMustard
@@ -47,9 +51,6 @@ import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * Envelopes list (Feature 1). Every envelope the advocate has saved, latest
@@ -75,14 +76,14 @@ fun EnvelopesScreen(
     ) {
         Column(
             modifier = Modifier
+                // widthIn BEFORE fillMaxSize: after it, the cap is a
+                // no-op and tiles stretch edge to edge on wide screens.
+                .align(Alignment.TopCenter)
+                .widthIn(max = 560.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
                 .padding(top = 14.dp, bottom = 24.dp)
-                // Wide screens (600dp+): keep the list at a readable
-                // width instead of stretching the tiles edge to edge.
-                .widthIn(max = 560.dp)
-                .align(Alignment.TopCenter)
         ) {
             Text(
                 stringResource(R.string.envelopes_title),
@@ -172,15 +173,15 @@ private fun EnvelopeTile(envelope: EnvelopeEntity, onClick: () -> Unit) {
     when (envelope.status) {
         "LIVE", "ACTIVE" -> {
             containerColor = BentoTeal
-            titleColor = Color.White
-            secondaryColor = Color.White.copy(alpha = 0.85f)
+            titleColor = BentoOnTile
+            secondaryColor = BentoOnTileMuted
             pillContainerColor = BentoMustard
             pillContentColor = BentoMustardInk
         }
         "ESCALATING" -> {
             containerColor = BentoBrick
-            titleColor = Color.White
-            secondaryColor = Color.White.copy(alpha = 0.85f)
+            titleColor = BentoOnTile
+            secondaryColor = BentoOnTileMuted
             pillContainerColor = BentoSurface
             pillContentColor = BentoBrick
         }
@@ -193,8 +194,8 @@ private fun EnvelopeTile(envelope: EnvelopeEntity, onClick: () -> Unit) {
         }
         "CLOSED_SAFE", "CLOSED_SOS", "EXPIRED" -> {
             containerColor = BentoSlate
-            titleColor = Color.White
-            secondaryColor = Color.White.copy(alpha = 0.85f)
+            titleColor = BentoOnTile
+            secondaryColor = BentoOnTileMuted
             pillContainerColor = BentoSurface
             pillContentColor = BentoSlate
         }
@@ -248,7 +249,6 @@ private fun EnvelopeTile(envelope: EnvelopeEntity, onClick: () -> Unit) {
     }
 }
 
-private val timeFormatter = DateTimeFormatter.ofPattern("d MMM, HH:mm")
-
+@Composable
 private fun formatLocalTime(epochMillis: Long): String =
-    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(timeFormatter)
+    formatAppDateTime(epochMillis, "d MMM, HH:mm")

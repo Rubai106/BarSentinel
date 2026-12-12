@@ -1,5 +1,7 @@
 package com.barsentinel.ui.venue
 
+import com.barsentinel.ui.appLocale
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +52,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.R
+import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.IncidentDao
@@ -65,8 +67,11 @@ import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.engagementLabel
 import com.barsentinel.ui.incidentCategoryLabel
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoBrickSoft
 import com.barsentinel.ui.theme.BentoInk
 import com.barsentinel.ui.theme.BentoMustardInk
 import com.barsentinel.ui.theme.BentoMustardSoft
@@ -78,8 +83,8 @@ import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -97,14 +102,23 @@ data class VenuesUiState(
     val isLoading: Boolean = true
 )
 
-class VenuesViewModel(venueDao: VenueDao) : ViewModel() {
+class VenuesViewModel(
+    venueDao: VenueDao,
+    authRepository: AuthRepository? = null
+) : ViewModel() {
 
     private val _state = MutableStateFlow(VenuesUiState())
     val state: StateFlow<VenuesUiState> = _state.asStateFlow()
 
     init {
+        // Owner-scoped: a second account sees none of the first's notes.
+        val uid = authRepository?.currentUser()?.uid
         viewModelScope.launch {
-            venueDao.getAll().collect { notes ->
+            if (uid == null) {
+                _state.update { it.copy(venues = emptyList(), isLoading = false) }
+                return@launch
+            }
+            venueDao.getAllForOwner(uid).collect { notes ->
                 _state.update {
                     it.copy(
                         venues = sortVenuesByRecency(
@@ -128,7 +142,7 @@ class VenuesViewModelFactory(
         require(modelClass.isAssignableFrom(VenuesViewModel::class.java)) {
             "Unknown ViewModel class: ${modelClass.name}"
         }
-        return VenuesViewModel(container.venueDao) as T
+        return VenuesViewModel(container.venueDao, container.authRepository) as T
     }
 }
 
@@ -137,7 +151,9 @@ data class VenueDetailUiState(
     val envelopes: List<EnvelopeEntity> = emptyList(),
     val incidents: List<IncidentRecordEntity> = emptyList(),
     val isLoading: Boolean = true,
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    val isDeleting: Boolean = false,
+    val deleteFailed: Boolean = false
 )
 
 /**
@@ -149,15 +165,23 @@ class VenueDetailViewModel(
     private val venueId: String,
     private val venueDao: VenueDao,
     envelopeDao: EnvelopeDao,
-    incidentDao: IncidentDao
+    incidentDao: IncidentDao,
+    private val authRepository: AuthRepository? = null
 ) : ViewModel() {
+
+    private val uid: String? get() = authRepository?.currentUser()?.uid
 
     private val _state = MutableStateFlow(VenueDetailUiState())
     val state: StateFlow<VenueDetailUiState> = _state.asStateFlow()
 
     init {
+        val ownerId = uid
         viewModelScope.launch {
-            venueDao.getAll().collect { notes ->
+            if (ownerId == null) {
+                _state.update { it.copy(venue = null, isLoading = false) }
+                return@launch
+            }
+            venueDao.getAllForOwner(ownerId).collect { notes ->
                 _state.update {
                     it.copy(
                         venue = notes.firstOrNull { note -> note.id == venueId },
@@ -167,22 +191,39 @@ class VenueDetailViewModel(
             }
         }
         viewModelScope.launch {
-            envelopeDao.getLatestVersions().collect { envelopes ->
-                _state.update { it.copy(envelopes = envelopes) }
+            if (ownerId != null) {
+                envelopeDao.getLatestVersionsForOwner(ownerId).collect { envelopes ->
+                    _state.update { it.copy(envelopes = envelopes) }
+                }
             }
         }
         viewModelScope.launch {
-            incidentDao.getAll().collect { incidents ->
-                _state.update { it.copy(incidents = incidents) }
+            if (ownerId != null) {
+                incidentDao.getAllForOwner(ownerId).collect { incidents ->
+                    _state.update { it.copy(incidents = incidents) }
+                }
             }
         }
     }
 
     fun delete() {
-        if (_state.value.deleted) return
+        if (_state.value.deleted || _state.value.isDeleting) return
+        _state.update { it.copy(isDeleting = true, deleteFailed = false) }
         viewModelScope.launch {
-            venueDao.delete(venueId)
-            _state.update { it.copy(deleted = true) }
+            runCatching {
+                val ownerId = uid ?: throw IllegalStateException("Nobody is signed in")
+                check(venueDao.deleteOwned(venueId, ownerId) == 1) { "Note not found" }
+            }
+                .onSuccess {
+                    _state.update { it.copy(isDeleting = false, deleted = true) }
+                }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    // A failed delete must say so and leave the note
+                    // (and the Delete action) usable, never crash or
+                    // stick in a deleting state.
+                    _state.update { it.copy(isDeleting = false, deleteFailed = true) }
+                }
         }
     }
 }
@@ -200,7 +241,8 @@ class VenueDetailViewModelFactory(
             venueId,
             container.venueDao,
             container.envelopeDao,
-            container.incidentDao
+            container.incidentDao,
+            container.authRepository
         ) as T
     }
 }
@@ -231,11 +273,17 @@ internal fun VenueScaffold(
         }
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                // weight(1f), not fillMaxSize(): a fillMaxSize child of
+                // this Column measures a full screen tall, so the bottom
+                // (below the back button) could never be scrolled into
+                // view. imePadding comes before the scroll so the
+                // keyboard shrinks the viewport instead of covering it.
+                .weight(1f)
                 .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .then(if (ime) Modifier.imePadding() else Modifier)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
-                .then(if (ime) Modifier.imePadding() else Modifier)
                 .padding(bottom = 32.dp),
             content = content
         )
@@ -259,15 +307,19 @@ internal fun VenueLoading() {
  * picked in the date picker, so it is formatted in UTC: formatting
  * in the local timezone would show the previous day west of UTC.
  */
+@Composable
 internal fun formatVenueDate(utcMidnightMillis: Long): String {
-    val format = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault())
+    val format = DateFormat.getDateInstance(
+        DateFormat.MEDIUM, appLocale(LocalContext.current)
+    )
     format.timeZone = TimeZone.getTimeZone("UTC")
     return format.format(Date(utcMidnightMillis))
 }
 
 /** A real timestamp (an envelope start), shown in local time. */
+@Composable
 internal fun formatRecordDate(epochMillis: Long): String =
-    DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault())
+    DateFormat.getDateInstance(DateFormat.MEDIUM, appLocale(LocalContext.current))
         .format(Date(epochMillis))
 
 /**
@@ -343,7 +395,7 @@ fun VenuesScreen(
             text = stringResource(R.string.venues_add),
             onClick = onAddVenue,
             containerColor = BentoTeal,
-            contentColor = Color.White
+            contentColor = BentoOnTile
         )
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -477,7 +529,7 @@ fun VenueDetailScreen(
                 BentoColumnCard(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = BentoTeal,
-                    contentColor = Color.White
+                    contentColor = BentoOnTile
                 ) {
                     BentoIconChip(
                         icon = Icons.Filled.Place,
@@ -487,7 +539,7 @@ fun VenueDetailScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         venue.name,
-                        color = Color.White,
+                        color = BentoOnTile,
                         fontSize = 26.sp,
                         lineHeight = 31.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -496,7 +548,7 @@ fun VenueDetailScreen(
                         Spacer(modifier = Modifier.height(5.dp))
                         Text(
                             venue.area,
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = BentoOnTileMuted,
                             fontSize = 14.sp,
                             lineHeight = 19.sp
                         )
@@ -577,17 +629,35 @@ fun VenueDetailScreen(
                     }
                 }
 
+                if (state.deleteFailed) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BentoColumnCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = BentoBrickSoft,
+                        contentColor = BentoBrick
+                    ) {
+                        Text(
+                            stringResource(R.string.venues_delete_failed),
+                            color = BentoBrick,
+                            fontSize = 14.sp,
+                            lineHeight = 19.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(18.dp))
                 // The one obvious action.
                 BentoButton(
                     text = stringResource(R.string.venues_edit),
                     onClick = { onEdit(venue.id) },
                     containerColor = BentoTeal,
-                    contentColor = Color.White
+                    contentColor = BentoOnTile
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 TextButton(
                     onClick = { showDeleteConfirm = true },
+                    enabled = !state.isDeleting,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 ) {
                     Icon(

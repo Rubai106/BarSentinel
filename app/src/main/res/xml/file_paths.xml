@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <files-path name="evidence" path="evidence/" />
-    <!-- Settings export: the export JSON is written to cacheDir and shared
-         through this provider path. Cache files are private to the app;
-         the share grants one-time read access to the chosen app only. -->
-    <!-- Incident PDF export: the generated PDF is also written to
-         cacheDir (incident-report-<envelopeId>.pdf) and shared through
-         this same cache path — no separate path is needed. -->
-    <cache-path name="export" path="." />
+    <files-path name="profile" path="profile/" />
+    <!-- Cache sharing is narrowed to the two subdirs that are actually
+         shared: exports/ (Settings export JSON, incident PDF) and
+         evidence-open/ (decrypted audio/video opened with another app).
+         SOS recordings stay in cacheDir/sos-recordings and are never
+         shared, so they are deliberately not listed. -->
+    <cache-path name="exports" path="exports/" />
+    <cache-path name="evidence_open" path="evidence-open/" />
 </paths>

@@ -23,8 +23,18 @@ data class DraftAnswers(
     val counterparty: Counterparty? = null,
     val counterpartySet: Boolean = false,
     val travel: Travel? = null,
-    val connectivity: Connectivity? = null
+    val connectivity: Connectivity? = null,
+    /** Broad area label typed by the advocate; never a client address. */
+    val areaLabel: String = "",
+    /** Real schedule picked in the wizard; null until picked. */
+    val startEpochMillis: Long? = null,
+    val endEpochMillis: Long? = null
 ) {
+    /** Area + a real, forward-running schedule are all present. */
+    val hasSchedule: Boolean
+        get() = areaLabel.isNotBlank() && startEpochMillis != null &&
+            endEpochMillis != null && endEpochMillis > startEpochMillis
+
     /** True when every question has an answer (counterparty may be deliberately null). */
     val isComplete: Boolean
         get() = type != null && venue != null && afterDark != null && durationMinutes != null &&
@@ -64,8 +74,9 @@ data class DraftAnswers(
  * SharedPreferences on every change, so leaving the wizard — or the app
  * being killed — never loses them. This stores only the wizard's own
  * answers (no names, no case details); the draft is cleared once the plan
- * is saved to Room. Dismissals made on the review page are not part of the
- * draft: leaving the flow resets them.
+ * is saved to Room. Dismissals made on the review page are autosaved
+ * alongside the answers ([saveDismissals]) so leaving and returning
+ * keeps them; they clear with the draft.
  */
 class CompileDraftStore(context: Context) {
 
@@ -80,8 +91,27 @@ class CompileDraftStore(context: Context) {
         counterparty = enumOrNull<Counterparty>(KEY_COUNTERPARTY),
         counterpartySet = prefs.getBoolean(KEY_COUNTERPARTY_SET, false),
         travel = enumOrNull<Travel>(KEY_TRAVEL),
-        connectivity = enumOrNull<Connectivity>(KEY_CONNECTIVITY)
+        connectivity = enumOrNull<Connectivity>(KEY_CONNECTIVITY),
+        areaLabel = prefs.getString(KEY_AREA, "") ?: "",
+        startEpochMillis = if (prefs.contains(KEY_START)) prefs.getLong(KEY_START, 0L) else null,
+        endEpochMillis = if (prefs.contains(KEY_END)) prefs.getLong(KEY_END, 0L) else null
     )
+
+    /** Dismissed precautions (rule id -> reason), autosaved with the draft. */
+    fun loadDismissals(): Map<String, String> {
+        val raw = prefs.getString(KEY_DISMISSALS, null) ?: return emptyMap()
+        return raw.split("\n").mapNotNull { line ->
+            val sep = line.indexOf('\t')
+            if (sep <= 0) null else line.substring(0, sep) to line.substring(sep + 1)
+        }.toMap()
+    }
+
+    fun saveDismissals(dismissals: Map<String, String>) {
+        val raw = dismissals.entries.joinToString("\n") { (ruleId, reason) ->
+            ruleId + "\t" + reason.replace("\n", " ").replace("\t", " ")
+        }
+        prefs.edit().putString(KEY_DISMISSALS, raw).apply()
+    }
 
     fun save(answers: DraftAnswers) {
         prefs.edit().apply {
@@ -94,12 +124,23 @@ class CompileDraftStore(context: Context) {
             putBoolean(KEY_COUNTERPARTY_SET, answers.counterpartySet)
             putEnum(KEY_TRAVEL, answers.travel)
             putEnum(KEY_CONNECTIVITY, answers.connectivity)
+            putString(KEY_AREA, answers.areaLabel)
+            if (answers.startEpochMillis != null) putLong(KEY_START, answers.startEpochMillis) else remove(KEY_START)
+            if (answers.endEpochMillis != null) putLong(KEY_END, answers.endEpochMillis) else remove(KEY_END)
             apply()
         }
     }
 
+    /** Synchronous flush, called on step change so a kill mid-wizard loses nothing. */
+    fun saveAndFlush(answers: DraftAnswers, dismissals: Map<String, String>) {
+        save(answers)
+        saveDismissals(dismissals)
+        // commit() on an empty edit flushes the queued apply() writes.
+        prefs.edit().commit()
+    }
+
     fun clear() {
-        prefs.edit().clear().apply()
+        prefs.edit().clear().commit()
     }
 
     private inline fun <reified T : Enum<T>> enumOrNull(key: String): T? {
@@ -122,5 +163,9 @@ class CompileDraftStore(context: Context) {
         const val KEY_COUNTERPARTY_SET = "counterparty_set"
         const val KEY_TRAVEL = "travel"
         const val KEY_CONNECTIVITY = "connectivity"
+        const val KEY_AREA = "area_label"
+        const val KEY_START = "start_epoch_millis"
+        const val KEY_END = "end_epoch_millis"
+        const val KEY_DISMISSALS = "dismissals"
     }
 }

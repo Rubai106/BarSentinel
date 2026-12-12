@@ -39,7 +39,9 @@ data class ContactEntity(
     @androidx.room.PrimaryKey val id: String,
     val name: String,
     val phone: String,
-    val relationshipLabel: String
+    val relationshipLabel: String,
+    /** Owning account uid (v5). "" only on rows predating scoping that could not be attributed. */
+    val ownerId: String = ""
 )
 
 /**

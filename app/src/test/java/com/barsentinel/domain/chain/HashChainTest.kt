@@ -68,7 +68,7 @@ class HashChainTest {
         assertTrue(result is HashChain.Verification.Broken)
         result as HashChain.Verification.Broken
         assertEquals(3L, result.sequence)
-        assertTrue(result.reason.contains("hash mismatch", ignoreCase = true))
+        assertEquals(HashChain.BrokenReason.HASH_MISMATCH, result.reason)
     }
 
     @Test

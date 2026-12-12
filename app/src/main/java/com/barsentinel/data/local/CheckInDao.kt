@@ -17,4 +17,7 @@ interface CheckInDao {
 
     @Query("SELECT COUNT(*) FROM check_ins WHERE envelopeId = :envelopeId")
     suspend fun countByEnvelope(envelopeId: String): Int
+
+    @Query("SELECT * FROM check_ins WHERE envelopeId IN (:envelopeIds) ORDER BY timestampEpochMillis ASC")
+    suspend fun getForEnvelopes(envelopeIds: List<String>): List<CheckInEntity>
 }

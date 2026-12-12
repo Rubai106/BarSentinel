@@ -1,4 +1,7 @@
 package com.barsentinel.ui.more
+
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
@@ -100,7 +103,7 @@ fun MoreScreen(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = onOpenProfile,
                 containerColor = BentoTeal,
-                contentColor = Color.White
+                contentColor = BentoOnTile
             ) {
                 Box(
                     modifier = Modifier
@@ -119,14 +122,14 @@ fun MoreScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.profile_title),
-                        color = Color.White,
+                        color = BentoOnTile,
                         fontSize = 19.sp,
                         lineHeight = 24.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         stringResource(R.string.profile_more_sub),
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = BentoOnTileMuted,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
                     )
@@ -134,7 +137,7 @@ fun MoreScreen(
                 Icon(
                     Icons.Filled.ChevronRight,
                     contentDescription = null,
-                    tint = Color.White
+                    tint = BentoOnTile
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -242,8 +245,8 @@ fun MoreScreen(
                     subtitle = stringResource(R.string.more_scenarios_sub),
                     onClick = onOpenScenarios,
                     containerColor = BentoSlate,
-                    titleColor = Color.White,
-                    subtitleColor = Color.White.copy(alpha = 0.85f),
+                    titleColor = BentoOnTile,
+                    subtitleColor = BentoOnTileMuted,
                     chipColor = BentoSurface,
                     chipContentColor = BentoSlate,
                     modifier = Modifier.weight(1f).fillMaxHeight()

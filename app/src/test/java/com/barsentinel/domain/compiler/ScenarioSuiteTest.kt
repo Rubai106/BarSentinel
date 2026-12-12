@@ -44,8 +44,11 @@ class ScenarioSuiteTest {
         val result = EngagementCompiler.compile(input)
         assertEquals(15, result.intervalMinutes)
         assertEquals(1, result.conflictNotes.size)
-        assertTrue(result.conflictNotes.single().contains("R-05"))
-        assertTrue(result.conflictNotes.single().contains("15 minutes"))
+        val note = result.conflictNotes.single()
+        assertEquals("R-05", note.winnerRuleId)
+        assertEquals(15, note.intervalMinutes)
+        assertEquals(20, note.overriddenIntervalMinutes)
+        assertEquals(listOf("R-02", "R-08"), note.overriddenRuleIds)
     }
 
     @Test

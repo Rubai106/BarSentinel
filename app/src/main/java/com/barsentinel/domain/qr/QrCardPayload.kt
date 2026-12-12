@@ -49,20 +49,33 @@ object QrCardPayload {
     }
 
     /**
-     * Reads a card back. Any vCard with a name (FN) and a phone (TEL) is
-     * accepted — the BarSentinel marker is not required, so a vCard QR made
-     * by another app still scans in as a contact. Anything that is not a
-     * vCard, or has no usable name or phone, returns null.
+     * Reads a card back. Any complete vCard (BEGIN:VCARD … END:VCARD)
+     * with a name (FN) and a phone-like TEL is accepted — the
+     * BarSentinel marker is not required, so a vCard QR made by another
+     * app still scans in as a contact. A card missing END:VCARD is
+     * truncated and rejected, as is a TEL with letters or too few/many
+     * digits. Folded lines (a line starting with a space or tab, per
+     * RFC 6350 §3.2) are unfolded before parsing.
      */
     fun parse(text: String): QrCard? {
         var sawBegin = false
+        var sawEnd = false
         var name = ""
         var phone = ""
         var chamber = ""
         var practiceAreas = ""
         var enrolmentYear = ""
 
-        for (rawLine in text.split(Regex("\r\n|\r|\n"))) {
+        // Unfold first: a continuation line starts with one space/tab
+        // that is not part of the value (RFC 6350 \u00a73.2).
+        val unfolded = text.split(Regex("\\r\\n|\\r|\\n"))
+            .fold(mutableListOf<String>()) { acc, line ->
+                if ((line.startsWith(" ") || line.startsWith("\t")) && acc.isNotEmpty()) {
+                    acc[acc.lastIndex] = acc.last() + line.substring(1)
+                } else acc += line
+                acc
+            }
+        for (rawLine in unfolded) {
             val line = rawLine.trim()
             if (line.isEmpty()) continue
             val colon = line.indexOf(':')
@@ -77,6 +90,7 @@ object QrCardPayload {
             val value = unescape(line.substring(colon + 1)).trim()
             when (property) {
                 "BEGIN" -> if (value.equals("VCARD", ignoreCase = true)) sawBegin = true
+                "END" -> if (value.equals("VCARD", ignoreCase = true)) sawEnd = true
                 "FN" -> if (name.isEmpty()) name = value
                 "TEL" -> if (phone.isEmpty()) {
                     phone = value.removePrefix("tel:").removePrefix("TEL:").trim()
@@ -99,7 +113,7 @@ object QrCardPayload {
             }
         }
 
-        if (!sawBegin || name.isBlank() || phone.isBlank()) return null
+        if (!sawBegin || !sawEnd || name.isBlank() || !isPhoneLike(phone)) return null
         return QrCard(
             name = name,
             phone = phone,
@@ -107,6 +121,16 @@ object QrCardPayload {
             practiceAreas = practiceAreas,
             enrolmentYear = enrolmentYear
         )
+    }
+
+    /** Digits with an optional leading +, separators allowed; 7–15 digits. */
+    private fun isPhoneLike(phone: String): Boolean {
+        val trimmed = phone.trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isLetter() }) return false
+        if (!trimmed.all { it.isDigit() || it in "+()-. " }) return false
+        if (trimmed.count { it == '+' } > 1) return false
+        if ('+' in trimmed && !trimmed.startsWith("+")) return false
+        return trimmed.count { it.isDigit() } in 7..15
     }
 
     /** vCard value escaping: backslash first, then newline, comma, semicolon. */

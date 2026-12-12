@@ -3,20 +3,20 @@
     <!-- Emergency resource directory: verified numbers only.
          The numbers themselves live in domain data, not here. -->
     <string name="more_directory">Emergency numbers</string>
-    <string name="more_directory_sub">Verified helplines, tap to call</string>
+    <string name="more_directory_sub">Emergency helplines, tap to call</string>
     <string name="directory_title">Emergency numbers</string>
     <string name="directory_intro">Tap a number to open your dialler. The app never calls by itself.</string>
     <string name="directory_group_emergency">Emergency</string>
     <string name="directory_group_helplines">Helplines</string>
     <string name="directory_group_legal_aid">Legal aid</string>
     <string name="directory_national_emergency_name">National Emergency Service</string>
-    <string name="directory_national_emergency_desc">Police, fire and ambulance · Toll-free, 24/7</string>
+    <string name="directory_national_emergency_desc">Police, fire and ambulance</string>
     <string name="directory_women_children_name">Women and children helpline</string>
-    <string name="directory_women_children_desc">For violence against women and children (Ministry of Women and Children Affairs) · Toll-free, 24/7</string>
+    <string name="directory_women_children_desc">For violence against women and children (Ministry of Women and Children Affairs)</string>
     <string name="directory_child_name">Child Helpline</string>
-    <string name="directory_child_desc">Help for children (Department of Social Services) · Toll-free, 24/7</string>
+    <string name="directory_child_desc">Help for children (Department of Social Services)</string>
     <string name="directory_legal_aid_name">Government legal aid helpline</string>
-    <string name="directory_legal_aid_desc">Legal aid from the government (NLASO) · Toll-free</string>
+    <string name="directory_legal_aid_desc">Legal aid from the government (NLASO)</string>
     <string name="directory_call">Call</string>
     <string name="directory_no_dialler">No dialler app found on this phone.</string>
 </resources>

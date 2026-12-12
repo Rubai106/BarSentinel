@@ -19,6 +19,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import com.barsentinel.ui.buddy.BuddyIncomingScreen
 import com.barsentinel.ui.buddy.BuddyWatchingScreen
 import com.barsentinel.ui.components.BarSentinelBottomBar
@@ -115,8 +117,21 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                     HomeScreen(
                         onStartEnvelope = { navController.navigate(Routes.COMPILE) },
                         onOpenPrivacy = { navController.navigate(Routes.PRIVACY_CENTRE) },
-                        onOpenVault = { navController.navigate(Routes.VAULT) },
-                        onOpenEnvelopes = { navController.navigate(Routes.ENVELOPES) },
+                        // Home tiles to tab destinations switch tabs the
+                        // same way the bottom bar does, so Vault/Envelopes
+                        // never stack on top of Home.
+                        onOpenVault = {
+                            navController.navigate(Routes.VAULT) {
+                                popUpTo(Routes.HOME)
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenEnvelopes = {
+                            navController.navigate(Routes.ENVELOPES) {
+                                popUpTo(Routes.HOME)
+                                launchSingleTop = true
+                            }
+                        },
                         onOpenEnvelope = { id -> navController.navigate(Routes.envelopeDetail(id)) },
                         onSignOut = onSignOut
                     )
@@ -129,8 +144,7 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                 }
                 composable(Routes.VAULT) {
                     VaultScreen(
-                        onOpenEvidence = { id -> navController.navigate(Routes.evidenceDetail(id)) },
-                        onBack = { navController.popBackStack() }
+                        onOpenEvidence = { id -> navController.navigate(Routes.evidenceDetail(id)) }
                     )
                 }
                 composable(Routes.EVIDENCE_DETAIL) { backStackEntry ->
@@ -199,9 +213,6 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                 composable(Routes.INCIDENTS) {
                     IncidentsScreen(
                         onOpenIncident = { id -> navController.navigate(Routes.incidentDetail(id)) },
-                        // The envelope picker lives inside the list screen;
-                        // nothing to navigate to when it opens.
-                        onNewReport = {},
                         onNewReportFor = { id -> navController.navigate(Routes.incidentForm(id)) },
                         onOpenEvidence = { id -> navController.navigate(Routes.evidenceDetail(id)) },
                         onBack = { navController.popBackStack() }
@@ -226,12 +237,6 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                 composable(Routes.COMPILE) {
                     CompileFlowScreen(onExit = { navController.popBackStack() })
                 }
-                // The review is the final page of the compile flow; opening
-                // this route starts the flow, which reaches the review page
-                // once the questions are answered.
-                composable(Routes.PRECAUTIONS) {
-                    CompileFlowScreen(onExit = { navController.popBackStack() })
-                }
                 composable(Routes.ENVELOPE_DETAIL) { backStackEntry ->
                     val envelopeId = backStackEntry.arguments?.getString("envelopeId").orEmpty()
                     EnvelopeDetailScreen(
@@ -240,7 +245,7 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                         onOpenTimeline = { id -> navController.navigate(Routes.timeline(id)) },
                         onReportChange = { id -> navController.navigate(Routes.invalidationDiff(id)) },
                         onReportIncident = { id -> navController.navigate(Routes.incidentForm(id)) },
-                        onOpenSos = { navController.navigate(Routes.SOS) }
+                        onOpenSos = { navController.navigate(Routes.sos(envelopeId)) }
                     )
                 }
                 composable(Routes.INVALIDATION_DIFF) { backStackEntry ->
@@ -263,10 +268,20 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                         onBack = { navController.popBackStack() }
                     )
                 }
-                composable(Routes.SOS) {
+                composable(
+                    Routes.SOS,
+                    arguments = listOf(
+                        navArgument("envelopeId") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        }
+                    )
+                ) { backStackEntry ->
                     SosScreen(
                         onBack = { navController.popBackStack() },
-                        onStartEnvelope = { navController.navigate(Routes.COMPILE) }
+                        onStartEnvelope = { navController.navigate(Routes.COMPILE) },
+                        envelopeId = backStackEntry.arguments?.getString("envelopeId")
                     )
                 }
                 composable(Routes.TIMELINE) { backStackEntry ->

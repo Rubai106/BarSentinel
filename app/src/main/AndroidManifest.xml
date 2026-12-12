@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Phase 1 requests no permissions. Location, notifications, SMS and
-         camera arrive with the phases that use them (see docs/architecture.md),
-         each requested in context with a plain-language explanation. -->
+    <!-- Each permission is requested in context with a plain-language
+         explanation. No ACCESS_BACKGROUND_LOCATION: live sharing uses a
+         visible location foreground service the advocate switches on. -->
     <!-- Backup is off on purpose: drafts, envelopes, contacts and timelines
          are safety records that stay on this phone. Nothing in the app is
          backed up to a cloud account. -->
@@ -17,11 +17,13 @@
     <!-- SOS: one text to the buddy and trusted contacts, sent from this
          phone. Requested only when SOS is armed, with a plain explanation. -->
     <uses-permission android:name="android.permission.SEND_SMS" />
-    <!-- Offline SMS queue: SosSender checks connectivity before sending, and
-         SmsRetryWorker only runs when the phone is back online. -->
+    <!-- Network state for Firestore/WorkManager constraints. SMS itself
+         needs cellular only and is attempted regardless of internet. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- SOS location: a fix is read only when SOS fires, never in the
-         background and never while an envelope is healthy. -->
+    <!-- Location: read when SOS fires, or while the advocate has live
+         sharing switched on for a LIVE envelope (visible foreground
+         service, persistent notification). Never while healthy and
+         not sharing. Fine + coarse: approximate is accepted. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- SOS audio: the microphone records only while a confirmed SOS is
@@ -31,6 +33,9 @@
     <!-- Missed check-in alert: the buddy's phone posts a local
          notification. Android 13+ asks for this at runtime. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Live location sharing foreground service (location type). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <application
         android:name=".BarSentinelApp"
@@ -63,6 +68,12 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Visible location sharing: only while LIVE + sharing on. -->
+        <service
+            android:name=".data.location.LocationSharingService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
     </application>
 
 </manifest>

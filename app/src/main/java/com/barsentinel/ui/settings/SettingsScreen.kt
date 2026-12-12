@@ -2,6 +2,7 @@ package com.barsentinel.ui.settings
 import com.barsentinel.ui.resolve
 import com.barsentinel.ui.formatFileSize
 import com.barsentinel.ui.UiMessage
+import com.barsentinel.ui.toUiMessage
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 import android.app.Activity
@@ -75,22 +76,34 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.data.auth.AuthRepository
+import com.barsentinel.data.buddy.AccountCleanup
 import com.barsentinel.data.buddy.BuddyRepository
 import com.barsentinel.data.buddy.BuddyResult
 import com.barsentinel.data.draft.CompileDraftStore
 import com.barsentinel.data.draft.RevisionStore
 import com.barsentinel.data.local.BarSentinelDatabase
 import com.barsentinel.data.local.ChainHeadAnchor
+import com.barsentinel.data.local.AcceptanceDao
+import com.barsentinel.data.local.CheckInDao
+import com.barsentinel.data.local.CompilerDao
 import com.barsentinel.data.local.ContactDao
 import com.barsentinel.data.local.ContactEntity
 import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EvidenceDao
 import com.barsentinel.data.local.IncidentDao
 import com.barsentinel.data.local.TimelineDao
+import com.barsentinel.data.local.VenueDao
 import com.barsentinel.data.local.UserDao
 import com.barsentinel.data.settings.SettingsStore
 import com.barsentinel.di.AppContainer
+import com.barsentinel.domain.buddy.PhoneNormalization
+import com.barsentinel.domain.settings.ExportAcceptance
 import com.barsentinel.domain.settings.ExportBuilder
+import com.barsentinel.domain.settings.ExportCheckIn
+import com.barsentinel.domain.settings.ExportCompilerInput
+import com.barsentinel.domain.settings.ExportPrecaution
+import com.barsentinel.domain.settings.ExportProfile
+import com.barsentinel.domain.settings.ExportVenueNote
 import com.barsentinel.domain.settings.ExportContact
 import com.barsentinel.domain.settings.ExportEnvelope
 import com.barsentinel.domain.settings.ExportEvidence
@@ -118,6 +131,8 @@ import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealDeep
 import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.Success
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
@@ -130,8 +145,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Settings (spec §11, screen 14): language, check-in default, SOS
@@ -175,8 +192,14 @@ class SettingsViewModel(
     private val database: BarSentinelDatabase,
     private val cacheDir: File,
     private val chainHeadAnchor: ChainHeadAnchor? = null,
-    private val appContext: Context? = null
+    private val appContext: Context? = null,
+    private val venueDao: VenueDao? = null,
+    private val compilerDao: CompilerDao? = null,
+    private val checkInDao: CheckInDao? = null,
+    private val acceptanceDao: AcceptanceDao? = null
 ) : ViewModel() {
+
+    private val currentUid: String? get() = authRepository.currentUser()?.uid
 
     private val _state = MutableStateFlow(
         SettingsUiState(
@@ -191,11 +214,32 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
-            contactDao.getAll().collect { contacts ->
-                _state.update { it.copy(contacts = contacts, isLoading = false) }
+            // Owner-scoped: a second account never sees the first's contacts.
+            val uid = currentUid
+            if (uid == null) {
+                _state.update { it.copy(contacts = emptyList(), isLoading = false) }
+            } else {
+                contactDao.getAllForOwner(uid).collect { contacts ->
+                    _state.update { it.copy(contacts = contacts, isLoading = false) }
+                }
+            }
+        }
+        viewModelScope.launch {
+            // Own phone single source of truth: SettingsStore mirrors
+            // the profile row; if they drift (profile edited first),
+            // adopt the profile value here.
+            val uid = currentUid ?: return@launch
+            val profilePhone = runCatching { userDao.getById(uid)?.phone }.getOrNull()
+            if (!profilePhone.isNullOrBlank() && profilePhone != settingsStore.ownPhone) {
+                settingsStore.ownPhone = profilePhone
+                _state.update { it.copy(ownPhone = profilePhone) }
             }
         }
     }
+
+    /** Letters (or stray symbols) in a phone field, checked before save. */
+    private fun phoneHasLetters(raw: String): Boolean =
+        raw.trim().any { it.isLetter() }
 
     fun clearFeedback() {
         _state.update { it.copy(message = null, error = null) }
@@ -260,9 +304,13 @@ class SettingsViewModel(
 
     /** Saves the own phone number in Settings, the profile row, and the buddy lookup. */
     fun saveOwnPhone(raw: String) {
+        if (phoneHasLetters(raw)) {
+            _state.update { it.copy(error = UiMessage.Res(R.string.flows_phone_letters), message = null) }
+            return
+        }
         val validationError = SettingsValidation.validateOwnPhone(raw)
         if (validationError != null) {
-            _state.update { it.copy(error = UiMessage.Text(validationError), message = null) }
+            _state.update { it.copy(error = validationError.toUiMessage(), message = null) }
             return
         }
         val normalized = if (raw.isBlank()) "" else SettingsValidation.normalizedPhone(raw)
@@ -277,12 +325,16 @@ class SettingsViewModel(
                     if (profile != null) {
                         userDao.insert(profile.copy(phone = normalized))
                     }
-                    if (normalized.isNotEmpty()) {
-                        val result = buddyRepository.saveOwnPhone(uid, normalized)
-                        val failed = result as? BuddyResult.Failed
-                        if (failed != null) {
-                            throw IllegalStateException(failed.message)
-                        }
+                    val result = if (normalized.isNotEmpty()) {
+                        buddyRepository.saveOwnPhone(uid, normalized)
+                    } else {
+                        // Blank means removed: clear the buddy lookup too,
+                        // or requests keep arriving at a removed number.
+                        buddyRepository.clearOwnPhone(uid)
+                    }
+                    val failed = result as? BuddyResult.Failed
+                    if (failed != null) {
+                        throw IllegalStateException(failed.message)
                     }
                 }
                 normalized
@@ -319,32 +371,47 @@ class SettingsViewModel(
 
     /** Adds a trusted contact. Name and phone are both required. */
     fun addContact(name: String, phoneRaw: String, relationshipLabel: String) {
+        if (phoneHasLetters(phoneRaw)) {
+            _state.update { it.copy(error = UiMessage.Res(R.string.flows_phone_letters), message = null) }
+            return
+        }
         val validationError = SettingsValidation.validateContact(name, phoneRaw)
         if (validationError != null) {
-            _state.update { it.copy(error = UiMessage.Text(validationError), message = null) }
+            _state.update { it.copy(error = validationError.toUiMessage(), message = null) }
             return
         }
         _state.update { it.copy(isBusy = true, message = null, error = null) }
         viewModelScope.launch {
             runCatching {
+                val uid = currentUid ?: throw IllegalStateException("Nobody is signed in")
+                val normalized = SettingsValidation.normalizedPhone(phoneRaw)
+                val duplicate = contactDao.getAllForOwnerList(uid).any {
+                    PhoneNormalization.normalize(it.phone) == normalized
+                }
+                check(!duplicate) { "duplicate" }
                 contactDao.insert(
                     ContactEntity(
                         id = UUID.randomUUID().toString(),
                         name = name.trim(),
-                        phone = SettingsValidation.normalizedPhone(phoneRaw),
-                        relationshipLabel = relationshipLabel.trim()
+                        phone = normalized,
+                        relationshipLabel = relationshipLabel.trim(),
+                        ownerId = uid
                     )
                 )
             }.onSuccess {
                 _state.update {
                     it.copy(isBusy = false, message = UiMessage.Res(R.string.settings_contact_added), error = null)
                 }
-            }.onFailure {
+            }.onFailure { failure ->
                 _state.update {
                     it.copy(
                         isBusy = false,
                         message = null,
-                        error = UiMessage.Res(R.string.settings_contact_add_failed)
+                        error = if (failure.message == "duplicate") {
+                            UiMessage.Res(R.string.flows_contact_duplicate_phone)
+                        } else {
+                            UiMessage.Res(R.string.settings_contact_add_failed)
+                        }
                     )
                 }
             }
@@ -352,38 +419,46 @@ class SettingsViewModel(
     }
 
     /**
-     * Edits a trusted contact. There is no ContactDao update, so edit is
-     * delete + insert with the same id — the buddy picker and SOS
-     * recipients read contacts by id, so the contact keeps its identity.
+     * Edits a trusted contact with one atomic UPDATE, keeping its id —
+     * the buddy picker and SOS recipients read contacts by id.
      */
     fun updateContact(id: String, name: String, phoneRaw: String, relationshipLabel: String) {
+        if (phoneHasLetters(phoneRaw)) {
+            _state.update { it.copy(error = UiMessage.Res(R.string.flows_phone_letters), message = null) }
+            return
+        }
         val validationError = SettingsValidation.validateContact(name, phoneRaw)
         if (validationError != null) {
-            _state.update { it.copy(error = UiMessage.Text(validationError), message = null) }
+            _state.update { it.copy(error = validationError.toUiMessage(), message = null) }
             return
         }
         _state.update { it.copy(isBusy = true, message = null, error = null) }
         viewModelScope.launch {
             runCatching {
-                contactDao.delete(id)
-                contactDao.insert(
-                    ContactEntity(
-                        id = id,
-                        name = name.trim(),
-                        phone = SettingsValidation.normalizedPhone(phoneRaw),
-                        relationshipLabel = relationshipLabel.trim()
-                    )
+                val uid = currentUid ?: throw IllegalStateException("Nobody is signed in")
+                val normalized = SettingsValidation.normalizedPhone(phoneRaw)
+                val duplicate = contactDao.getAllForOwnerList(uid).any {
+                    it.id != id && PhoneNormalization.normalize(it.phone) == normalized
+                }
+                check(!duplicate) { "duplicate" }
+                val rows = contactDao.updateOwned(
+                    id, uid, name.trim(), normalized, relationshipLabel.trim()
                 )
+                check(rows == 1) { "contact not found" }
             }.onSuccess {
                 _state.update {
                     it.copy(isBusy = false, message = UiMessage.Res(R.string.settings_contact_updated), error = null)
                 }
-            }.onFailure {
+            }.onFailure { failure ->
                 _state.update {
                     it.copy(
                         isBusy = false,
                         message = null,
-                        error = UiMessage.Res(R.string.settings_contact_update_failed)
+                        error = if (failure.message == "duplicate") {
+                            UiMessage.Res(R.string.flows_contact_duplicate_phone)
+                        } else {
+                            UiMessage.Res(R.string.settings_contact_update_failed)
+                        }
                     )
                 }
             }
@@ -393,7 +468,10 @@ class SettingsViewModel(
     fun deleteContact(id: String) {
         _state.update { it.copy(isBusy = true, message = null, error = null) }
         viewModelScope.launch {
-            runCatching { contactDao.delete(id) }
+            runCatching {
+                val uid = currentUid
+                if (uid != null) contactDao.deleteOwned(id, uid) else contactDao.delete(id)
+            }
                 .onSuccess {
                     _state.update {
                         it.copy(isBusy = false, message = UiMessage.Res(R.string.settings_contact_removed), error = null)
@@ -413,89 +491,170 @@ class SettingsViewModel(
 
     /**
      * Builds the real export JSON from Room and writes it to
-     * cacheDir/barsentinel-export.json. Evidence is metadata only
-     * (file reference + hash); no file bytes, no passwords, no
-     * credentials ever leave the phone through this file.
+     * cacheDir/exports/barsentinel-export.json, off the main thread. Every
+     * envelope version, venue notes, compiler inputs/precautions
+     * (dismissals included), profile, check-ins and acceptances are
+     * included; contacts are a fresh owner-scoped DAO read, never the
+     * possibly-stale UI state. Evidence is metadata only.
      */
     fun exportData() {
         _state.update { it.copy(isBusy = true, message = null, error = null) }
         viewModelScope.launch {
             runCatching {
-                val envelopes = envelopeDao.getLatestVersions().first()
-                val timelineEvents = envelopes.flatMap { envelope ->
-                    timelineDao.getAllList(envelope.id).map { event ->
-                        ExportTimelineEvent(
-                            envelopeId = event.envelopeId,
-                            sequence = event.sequence,
-                            type = event.type,
-                            timestampEpochMillis = event.timestampEpochMillis,
-                            canonicalPayload = event.canonicalPayload,
-                            previousHash = event.previousHash,
-                            eventHash = event.eventHash
+                withContext(Dispatchers.IO) {
+                    val uid = currentUid ?: throw IllegalStateException("Nobody is signed in")
+                    val envelopes = envelopeDao.getAllVersionsForOwner(uid)
+                    val envelopeIds = envelopes.map { it.id }.distinct()
+                    val timelineEvents = envelopeIds.flatMap { id ->
+                        timelineDao.getAllList(id).map { event ->
+                            ExportTimelineEvent(
+                                envelopeId = event.envelopeId,
+                                sequence = event.sequence,
+                                type = event.type,
+                                timestampEpochMillis = event.timestampEpochMillis,
+                                canonicalPayload = event.canonicalPayload,
+                                previousHash = event.previousHash,
+                                eventHash = event.eventHash
+                            )
+                        }
+                    }
+                    val evidence = evidenceDao.getAllForOwnerList(uid).map { item ->
+                        ExportEvidence(
+                            id = item.id,
+                            envelopeId = item.envelopeId,
+                            type = item.type,
+                            fileReference = item.fileReference,
+                            sha256 = item.sha256,
+                            capturedAtEpochMillis = item.capturedAtEpochMillis,
+                            accessLogReference = item.accessLogReference
                         )
                     }
-                }
-                val evidence = evidenceDao.getAll().first().map { item ->
-                    ExportEvidence(
-                        id = item.id,
-                        envelopeId = item.envelopeId,
-                        type = item.type,
-                        fileReference = item.fileReference,
-                        sha256 = item.sha256,
-                        capturedAtEpochMillis = item.capturedAtEpochMillis,
-                        accessLogReference = item.accessLogReference
-                    )
-                }
-                val incidents = incidentDao.getAll().first().map { record ->
-                    ExportIncident(
-                        envelopeId = record.envelopeId,
-                        category = record.category,
-                        narrative = record.narrative,
-                        outcome = record.outcome,
-                        evidenceIdsCsv = record.evidenceIdsCsv
-                    )
-                }
-                val contacts = _state.value.contacts.map { contact ->
-                    ExportContact(
-                        id = contact.id,
-                        name = contact.name,
-                        phone = contact.phone,
-                        relationshipLabel = contact.relationshipLabel
-                    )
-                }
-                val json = ExportBuilder.build(
-                    exportedAtEpochMillis = System.currentTimeMillis(),
-                    settings = ExportSettings(
-                        language = settingsStore.language,
-                        defaultIntervalMinutes = settingsStore.defaultIntervalMinutes,
-                        sosWindowSeconds = settingsStore.sosWindowSeconds,
-                        ownPhone = settingsStore.ownPhone
-                    ),
-                    contacts = contacts,
-                    envelopes = envelopes.map { envelope ->
-                        ExportEnvelope(
-                            id = envelope.id,
-                            version = envelope.version,
-                            status = envelope.status,
-                            type = envelope.type,
-                            venueCategory = envelope.venueCategory,
-                            areaLabel = envelope.areaLabel,
-                            startEpochMillis = envelope.startEpochMillis,
-                            expectedEndEpochMillis = envelope.expectedEndEpochMillis,
-                            intervalMinutes = envelope.intervalMinutes,
-                            graceMinutes = envelope.graceMinutes,
-                            tier = envelope.tier,
-                            rulesetVersion = envelope.rulesetVersion,
-                            createdAtEpochMillis = envelope.createdAtEpochMillis
+                    val incidents = incidentDao.getAllForOwnerList(uid).map { record ->
+                        ExportIncident(
+                            envelopeId = record.envelopeId,
+                            category = record.category,
+                            narrative = record.narrative,
+                            outcome = record.outcome,
+                            evidenceIdsCsv = record.evidenceIdsCsv
                         )
-                    },
-                    timelineEvents = timelineEvents,
-                    evidence = evidence,
-                    incidents = incidents
-                )
-                val file = File(cacheDir, "barsentinel-export.json")
-                file.writeText(json)
-                file to file.length()
+                    }
+                    val contacts = contactDao.getAllForOwnerList(uid).map { contact ->
+                        ExportContact(
+                            id = contact.id,
+                            name = contact.name,
+                            phone = contact.phone,
+                            relationshipLabel = contact.relationshipLabel
+                        )
+                    }
+                    val venueNotes = venueDao?.getAllForOwnerList(uid).orEmpty().map { note ->
+                        ExportVenueNote(
+                            id = note.id, name = note.name, area = note.area, notes = note.notes,
+                            lastVisitedEpochMillis = note.lastVisitedEpochMillis,
+                            linkKind = note.linkKind, linkedId = note.linkedId,
+                            createdAtEpochMillis = note.createdAtEpochMillis,
+                            updatedAtEpochMillis = note.updatedAtEpochMillis
+                        )
+                    }
+                    val compilerInputs = if (envelopeIds.isEmpty()) emptyList() else
+                        compilerDao?.getInputsForEnvelopes(envelopeIds).orEmpty().map { input ->
+                            ExportCompilerInput(
+                                envelopeId = input.envelopeId,
+                                envelopeVersion = input.envelopeVersion,
+                                engagementType = input.engagementType,
+                                venueFamiliarity = input.venueFamiliarity,
+                                finishesAfterDark = input.finishesAfterDark,
+                                durationMinutes = input.durationMinutes,
+                                company = input.company,
+                                counterparty = input.counterparty,
+                                travel = input.travel,
+                                connectivity = input.connectivity
+                            )
+                        }
+                    val precautions = if (envelopeIds.isEmpty()) emptyList() else
+                        compilerDao?.getPrecautionsForEnvelopes(envelopeIds).orEmpty().map { precaution ->
+                            ExportPrecaution(
+                                envelopeId = precaution.envelopeId,
+                                envelopeVersion = precaution.envelopeVersion,
+                                ruleId = precaution.ruleId,
+                                level = precaution.level,
+                                action = precaution.action,
+                                triggerText = precaution.triggerText,
+                                state = precaution.state,
+                                stateReason = precaution.stateReason
+                            )
+                        }
+                    val profile = userDao.getById(uid)?.let { user ->
+                        ExportProfile(
+                            id = user.id, displayName = user.displayName, email = user.email,
+                            phone = user.phone, language = user.language, chamber = user.chamber,
+                            practiceAreas = user.practiceAreas, enrolmentYear = user.enrolmentYear,
+                            photoPath = user.photoPath, createdAtEpochMillis = user.createdAtEpochMillis
+                        )
+                    }
+                    val checkIns = if (envelopeIds.isEmpty()) emptyList() else
+                        checkInDao?.getForEnvelopes(envelopeIds).orEmpty().map { checkIn ->
+                            ExportCheckIn(
+                                envelopeId = checkIn.envelopeId,
+                                timestampEpochMillis = checkIn.timestampEpochMillis,
+                                source = checkIn.source,
+                                deliveryState = checkIn.deliveryState
+                            )
+                        }
+                    val acceptances = if (envelopeIds.isEmpty()) emptyList() else
+                        acceptanceDao?.getForEnvelopes(envelopeIds).orEmpty().map { acceptance ->
+                            ExportAcceptance(
+                                envelopeId = acceptance.envelopeId,
+                                envelopeVersion = acceptance.envelopeVersion,
+                                buddyId = acceptance.buddyId,
+                                decision = acceptance.decision,
+                                timestampEpochMillis = acceptance.timestampEpochMillis
+                            )
+                        }
+                    val json = ExportBuilder.build(
+                        exportedAtEpochMillis = System.currentTimeMillis(),
+                        settings = ExportSettings(
+                            language = settingsStore.language,
+                            defaultIntervalMinutes = settingsStore.defaultIntervalMinutes,
+                            sosWindowSeconds = settingsStore.sosWindowSeconds,
+                            ownPhone = settingsStore.ownPhone,
+                            sosConfirmationMode = settingsStore.sosConfirmationMode
+                        ),
+                        contacts = contacts,
+                        envelopes = envelopes.map { envelope ->
+                            ExportEnvelope(
+                                id = envelope.id,
+                                version = envelope.version,
+                                status = envelope.status,
+                                type = envelope.type,
+                                venueCategory = envelope.venueCategory,
+                                areaLabel = envelope.areaLabel,
+                                startEpochMillis = envelope.startEpochMillis,
+                                expectedEndEpochMillis = envelope.expectedEndEpochMillis,
+                                intervalMinutes = envelope.intervalMinutes,
+                                graceMinutes = envelope.graceMinutes,
+                                tier = envelope.tier,
+                                rulesetVersion = envelope.rulesetVersion,
+                                createdAtEpochMillis = envelope.createdAtEpochMillis,
+                                ownerId = envelope.ownerId,
+                                buddyId = envelope.buddyId,
+                                secondContactId = envelope.secondContactId
+                            )
+                        },
+                        timelineEvents = timelineEvents,
+                        evidence = evidence,
+                        incidents = incidents,
+                        venueNotes = venueNotes,
+                        compilerInputs = compilerInputs,
+                        precautions = precautions,
+                        profile = profile,
+                        checkIns = checkIns,
+                        acceptances = acceptances
+                    )
+                    val exportDir = File(cacheDir, "exports").apply { mkdirs() }
+                    val file = File(exportDir, "barsentinel-export.json")
+                    file.writeText(json)
+                    file to file.length()
+                }
             }.onSuccess { (file, size) ->
                 _state.update {
                     it.copy(
@@ -519,16 +678,49 @@ class SettingsViewModel(
     }
 
     /**
-     * Deletes everything. The account is deleted first: if that fails,
-     * the local data is left untouched and the screen offers deleting
-     * the local data on its own instead. On success the local data is
-     * cleared and the screen signs out.
+     * Sign out, clearing the buddy mirrors/phone and stopping location
+     * sharing BEFORE the session ends (afterwards Firestore writes are
+     * denied). [onDone] runs the navigation-level sign-out.
+     */
+    fun signOut(onDone: () -> Unit) {
+        if (_state.value.isBusy) return
+        _state.update { it.copy(isBusy = true, message = null, error = null) }
+        viewModelScope.launch {
+            runCatching {
+                val uid = currentUid
+                val envelopeIds = if (uid == null) emptyList() else
+                    envelopeDao.getAllVersionsForOwner(uid).map { it.id }.distinct()
+                val context = appContext
+                if (context != null) {
+                    AccountCleanup.beforeSignOutOrDelete(context, buddyRepository, uid, envelopeIds)
+                }
+            }
+            _state.update { it.copy(isBusy = false) }
+            onDone()
+        }
+    }
+
+    /**
+     * Deletes everything. Buddy mirrors/phone and location sharing are
+     * cleared first, while the account still exists to authorise the
+     * Firestore writes; then the account is deleted. If the account
+     * delete fails, local data is left untouched and the screen offers
+     * deleting the local data on its own instead.
      */
     fun confirmDelete() {
         _state.update {
             it.copy(isBusy = true, message = null, error = null, deleteAccountFailed = false)
         }
         viewModelScope.launch {
+            runCatching {
+                val uid = currentUid
+                val envelopeIds = if (uid == null) emptyList() else
+                    envelopeDao.getAllVersionsForOwner(uid).map { it.id }.distinct()
+                val context = appContext
+                if (context != null) {
+                    AccountCleanup.beforeSignOutOrDelete(context, buddyRepository, uid, envelopeIds)
+                }
+            }
             val accountDeleted = runCatching { authRepository.deleteCurrentUser() }
                 .getOrDefault(false)
             if (!accountDeleted) {
@@ -548,24 +740,56 @@ class SettingsViewModel(
     /** Deletes only the data on this phone, after the account delete failed. */
     fun deleteLocalDataOnly() {
         _state.update { it.copy(isBusy = true, message = null, error = null) }
-        viewModelScope.launch { clearLocalData() }
+        viewModelScope.launch {
+            // Still clear mirrors/sharing first while signed in.
+            runCatching {
+                val uid = currentUid
+                val envelopeIds = if (uid == null) emptyList() else
+                    envelopeDao.getAllVersionsForOwner(uid).map { it.id }.distinct()
+                val context = appContext
+                if (context != null) {
+                    AccountCleanup.beforeSignOutOrDelete(context, buddyRepository, uid, envelopeIds)
+                }
+            }
+            clearLocalData()
+        }
     }
 
+    /**
+     * Wipes everything local, off the main thread: all Room tables,
+     * evidence + profile files, cached exports/PDFs, settings, chain
+     * anchors, location-sharing switches and wizard drafts/revision.
+     */
     private suspend fun clearLocalData() {
         runCatching {
-            database.clearAllTables()
-            settingsStore.clearAll()
-            // The anchor and the wizard drafts live outside Room, in their
-            // own SharedPreferences files — a wipe that skips them would
-            // leave heads pointing at deleted timelines and stale drafts.
-            chainHeadAnchor?.clearAll()
-            appContext?.let { context ->
-                context.getSharedPreferences(
-                    CompileDraftStore.PREFS_NAME, Context.MODE_PRIVATE
-                ).edit().clear().apply()
-                context.getSharedPreferences(
-                    RevisionStore.PREFS_NAME, Context.MODE_PRIVATE
-                ).edit().clear().apply()
+            withContext(Dispatchers.IO) {
+                database.clearAllTables()
+                settingsStore.clearAll()
+                chainHeadAnchor?.clearAll()
+                val context = appContext
+                if (context != null) {
+                    AccountCleanup.clearLocalSharing(context)
+                    File(context.filesDir, "evidence").deleteRecursively()
+                    File(context.filesDir, "profile").deleteRecursively()
+                    // Cached exports/PDFs/opened evidence, plus any
+                    // legacy copies written to the cache root.
+                    listOf("exports", "evidence-open", "sos-recordings").forEach { name ->
+                        File(context.cacheDir, name).deleteRecursively()
+                    }
+                    context.cacheDir.listFiles()?.forEach { file ->
+                        if (file.name.startsWith("barsentinel-export") ||
+                            file.name.startsWith("incident-report-") ||
+                            file.name.startsWith("evidence-open-") ||
+                            file.extension == "pdf" || file.extension == "json"
+                        ) file.deleteRecursively()
+                    }
+                    context.getSharedPreferences(
+                        CompileDraftStore.PREFS_NAME, Context.MODE_PRIVATE
+                    ).edit().clear().commit()
+                    context.getSharedPreferences(
+                        RevisionStore.PREFS_NAME, Context.MODE_PRIVATE
+                    ).edit().clear().commit()
+                }
             }
         }.onSuccess {
             _state.update {
@@ -606,7 +830,11 @@ class SettingsViewModelFactory(
             container.database,
             cacheDir,
             container.chainHeadAnchor,
-            appContext
+            appContext,
+            container.venueDao,
+            container.database.compilerDao(),
+            container.checkInDao,
+            container.acceptanceDao
         ) as T
     }
 }
@@ -694,7 +922,7 @@ fun SettingsScreen(
                 BentoCard(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = BentoTeal,
-                    contentColor = Color.White
+                    contentColor = BentoOnTile
                 ) {
                     val profileName = signedInUser?.displayName
                         ?.takeIf { it.isNotBlank() }
@@ -728,7 +956,7 @@ fun SettingsScreen(
                         if (profileName.isNotBlank()) {
                             Text(
                                 profileName,
-                                color = Color.White,
+                                color = BentoOnTile,
                                 fontSize = 20.sp,
                                 lineHeight = 25.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -737,7 +965,7 @@ fun SettingsScreen(
                         }
                         Text(
                             stringResource(R.string.settings_subtitle),
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = BentoOnTileMuted,
                             fontSize = 13.sp,
                             lineHeight = 18.sp
                         )
@@ -1064,7 +1292,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        stringResource(R.string.settings_export_hint),
+                        stringResource(R.string.flows_export_copy),
                         color = TextMuted,
                         fontSize = 13.sp
                     )
@@ -1118,7 +1346,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        stringResource(R.string.settings_delete_hint),
+                        stringResource(R.string.flows_delete_copy),
                         color = TextMuted,
                         fontSize = 13.sp
                     )
@@ -1155,7 +1383,7 @@ fun SettingsScreen(
                             onClick = { viewModel.deleteLocalDataOnly() },
                             enabled = !isBusy,
                             containerColor = BentoSlate,
-                            contentColor = Color.White
+                            contentColor = BentoOnTile
                         )
                     }
                 }
@@ -1164,9 +1392,9 @@ fun SettingsScreen(
                 // Sign out
                 BentoButton(
                     text = stringResource(R.string.settings_sign_out),
-                    onClick = onSignOut,
+                    onClick = { viewModel.signOut(onSignOut) },
                     containerColor = BentoSlate,
-                    contentColor = Color.White
+                    contentColor = BentoOnTile
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 if (isBusy) {
@@ -1216,7 +1444,7 @@ fun SettingsScreen(
             title = { Text(stringResource(R.string.settings_delete_title), color = TextPrimary) },
             text = {
                 Text(
-                    stringResource(R.string.settings_delete_hint),
+                    stringResource(R.string.flows_delete_copy),
                     color = TextSecondary
                 )
             },
@@ -1313,7 +1541,7 @@ private fun ChoiceChips(
                 Text(
                     label,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    color = if (isSelected) Color.White else TextPrimary,
+                    color = if (isSelected) BentoOnTile else TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                 )

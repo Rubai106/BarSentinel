@@ -76,17 +76,15 @@ fun IncidentPdfContent.allText(): String = buildString {
 
 object IncidentPdfContentBuilder {
 
-    /** Narrative labels written by [buildNarrative]; the stored text is always in English. */
-    private val narrativeLabels = listOf("Time", "Broad location", "Impact", "What happened", "Follow-up needs")
 
     fun build(record: IncidentPdfRecord, labels: IncidentPdfLabels): IncidentPdfContent {
         val fields = parseNarrative(record.narrative)
         val details = listOf(
             IncidentPdfLine(labels.categoryLabel, record.categoryLabel),
-            IncidentPdfLine(labels.timeLabel, fields["Time"].orEmpty()),
-            IncidentPdfLine(labels.locationLabel, fields["Broad location"].orEmpty()),
-            IncidentPdfLine(labels.impactLabel, fields["Impact"].orEmpty()),
-            IncidentPdfLine(labels.whatHappenedLabel, fields["What happened"].orEmpty())
+            IncidentPdfLine(labels.timeLabel, fields[IncidentNarrativeKeys.TIME].orEmpty()),
+            IncidentPdfLine(labels.locationLabel, fields[IncidentNarrativeKeys.LOCATION].orEmpty()),
+            IncidentPdfLine(labels.impactLabel, fields[IncidentNarrativeKeys.IMPACT].orEmpty()),
+            IncidentPdfLine(labels.whatHappenedLabel, fields[IncidentNarrativeKeys.DESCRIPTION].orEmpty())
         ).map { line ->
             if (line.value.isBlank()) line.copy(value = labels.notRecorded) else line
         }
@@ -94,7 +92,7 @@ object IncidentPdfContentBuilder {
         // The outcome is the stored follow-up; the narrative line is the
         // same value, used only if the stored outcome is missing.
         val followUp = record.outcome?.takeIf { it.isNotBlank() }
-            ?: fields["Follow-up needs"].orEmpty()
+            ?: fields[IncidentNarrativeKeys.FOLLOW_UP].orEmpty()
         if (followUp.isNotBlank()) {
             sections += IncidentPdfSection(
                 labels.followUpHeading,
@@ -115,15 +113,7 @@ object IncidentPdfContentBuilder {
         )
     }
 
-    /** Reads back the labelled lines written by [buildNarrative]; tolerant of missing lines. */
-    private fun parseNarrative(narrative: String): Map<String, String> {
-        val fields = mutableMapOf<String, String>()
-        narrative.lines().forEach { line ->
-            narrativeLabels.forEach { label ->
-                val prefix = "$label: "
-                if (line.startsWith(prefix)) fields[label] = line.removePrefix(prefix)
-            }
-        }
-        return fields
-    }
+    /** JSON narratives parse exactly; legacy labelled text keeps its continuation lines. */
+    private fun parseNarrative(narrative: String): Map<String, String> =
+        parseNarrativeFields(narrative)
 }

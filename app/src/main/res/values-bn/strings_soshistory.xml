@@ -2,7 +2,7 @@
 <resources>
     <!-- SOS history (completion build, job-list #17) -->
     <string name="soshistory_title">এসওএস ইতিহাস</string>
-    <string name="soshistory_intro">আপনার টাইমলাইন থেকে প্রতিটি এসওএস, নতুনটি আগে। এটি যা ঘটেছে তার রেকর্ড — এখানে কিছুই বদলানো যাবে না।</string>
+    <string name="soshistory_intro">আপনার টাইমলাইন থেকে প্রতিটি এসওএস, নতুনটি আগে। এই তালিকা আপনার টাইমলাইন রেকর্ড থেকে আসে — রেকর্ডটি যতটা সম্পূর্ণ, তালিকাটিও ততটাই।</string>
     <string name="soshistory_empty">এখনো কোনো এসওএস নেই। আপনি কখনো এসওএস পাঠালে, তা এখানে দেখা যাবে।</string>
     <string name="soshistory_outcome_fired">এসওএস পাঠানো হয়েছে</string>
     <string name="soshistory_outcome_cancelled">এসওএস বাতিল করা হয়েছে</string>

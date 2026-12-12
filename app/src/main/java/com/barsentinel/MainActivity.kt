@@ -21,6 +21,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.ui.auth.AuthScreen
@@ -78,7 +79,7 @@ class MainActivity : ComponentActivity() {
                 when {
                     authState.isAuthLoading -> AuthLoadingScreen()
                     authState.signedInUser != null -> {
-                        BarSentinelNavGraph(onSignOut = { authViewModel.signOut() })
+                        BarSentinelNavGraph(onSignOut = { authViewModel.signOut(applicationContext) })
                     }
                     else -> AuthScreen(viewModel = authViewModel)
                 }
@@ -98,7 +99,7 @@ private fun AuthLoadingScreen() {
             CircularProgressIndicator(color = BentoTeal)
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Checking your sign-in…",
+                text = stringResource(R.string.auth_checking_sign_in),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onBackground
             )

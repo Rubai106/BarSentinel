@@ -1,4 +1,6 @@
 package com.barsentinel.ui.incidents
+
+import com.barsentinel.ui.formatAppDateTime
 import com.barsentinel.ui.evidenceTypeLabel
 import com.barsentinel.ui.engagementLabel
 import com.barsentinel.R
@@ -57,13 +59,22 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
+import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.local.EnvelopeDao
+import com.barsentinel.data.local.TimelineWriter
 import com.barsentinel.data.local.EvidenceDao
 import com.barsentinel.data.local.EvidenceItemEntity
 import com.barsentinel.data.local.IncidentDao
 import com.barsentinel.data.local.IncidentRecordEntity
 import com.barsentinel.di.AppContainer
+import com.barsentinel.domain.incident.IncidentError
 import com.barsentinel.domain.incident.IncidentForm
+import com.barsentinel.domain.incident.IncidentNarrativeKeys
+import com.barsentinel.domain.incident.parseNarrativeFields
+import com.barsentinel.domain.timeline.TimelineChain
+import com.barsentinel.data.local.ChainHeadAnchor
+import androidx.room.withTransaction
+import com.barsentinel.data.local.BarSentinelDatabase
 import com.barsentinel.domain.incident.buildNarrative
 import com.barsentinel.domain.incident.evidenceIdsFromCsv
 import com.barsentinel.domain.incident.evidenceIdsToCsv
@@ -84,14 +95,13 @@ import com.barsentinel.ui.theme.BentoBorder
 import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 import com.barsentinel.ui.theme.BarSentinelShapes
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -129,10 +139,11 @@ data class IncidentFormUiState(
     val followUp: String = "",
     val evidenceItems: List<EvidenceItemEntity> = emptyList(),
     val selectedEvidenceIds: Set<String> = emptySet(),
-    val errors: List<String> = emptyList(),
+    val errors: List<IncidentError> = emptyList(),
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
-    val saved: Boolean = false
+    val saved: Boolean = false,
+    val saveFailed: Boolean = false
 )
 
 /**
@@ -145,7 +156,11 @@ class IncidentFormViewModel(
     private val envelopeId: String,
     private val incidentDao: IncidentDao,
     private val evidenceDao: EvidenceDao,
-    private val envelopeDao: EnvelopeDao
+    private val envelopeDao: EnvelopeDao,
+    private val authRepository: AuthRepository? = null,
+    private val database: BarSentinelDatabase? = null,
+    private val timelineWriter: TimelineWriter? = null,
+    private val chainHeadAnchor: ChainHeadAnchor? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(IncidentFormUiState())
@@ -154,30 +169,37 @@ class IncidentFormViewModel(
     init {
         viewModelScope.launch {
             envelopeDao.getAllVersions(envelopeId).collect { versions ->
-                val latest = versions.firstOrNull() ?: return@collect
+                val uid = authRepository?.currentUser()?.uid
+                val latest = versions.firstOrNull()
+                    ?.takeIf { uid != null && it.ownerId == uid } ?: return@collect
                 _state.update {
                     it.copy(envelopeType = latest.type, envelopeArea = latest.areaLabel)
                 }
             }
         }
         viewModelScope.launch {
+            val uid = authRepository?.currentUser()?.uid
             evidenceDao.getByEnvelope(envelopeId).collect { items ->
-                _state.update { it.copy(evidenceItems = items) }
+                _state.update {
+                    it.copy(evidenceItems = items.filter { item -> item.ownerId == uid })
+                }
             }
         }
         viewModelScope.launch {
             try {
+                val uid = authRepository?.currentUser()?.uid
                 val existing = incidentDao.getByEnvelope(envelopeId)
+                    ?.takeIf { uid != null && it.ownerId == uid }
                 if (existing != null) {
-                    val fields = parseNarrative(existing.narrative)
+                    val fields = parseNarrativeFields(existing.narrative)
                     _state.update {
                         it.copy(
                             type = existing.category,
-                            timeText = fields["Time"] ?: "",
-                            location = fields["Broad location"] ?: "",
-                            impact = fields["Impact"] ?: "",
-                            description = fields["What happened"] ?: "",
-                            followUp = existing.outcome ?: fields["Follow-up needs"] ?: "",
+                            timeText = fields[IncidentNarrativeKeys.TIME] ?: "",
+                            location = fields[IncidentNarrativeKeys.LOCATION] ?: "",
+                            impact = fields[IncidentNarrativeKeys.IMPACT] ?: "",
+                            description = fields[IncidentNarrativeKeys.DESCRIPTION] ?: "",
+                            followUp = existing.outcome ?: fields[IncidentNarrativeKeys.FOLLOW_UP] ?: "",
                             selectedEvidenceIds = evidenceIdsFromCsv(existing.evidenceIdsCsv).toSet()
                         )
                     }
@@ -227,18 +249,59 @@ class IncidentFormViewModel(
             _state.update { it.copy(errors = errors) }
             return
         }
-        _state.update { it.copy(isSaving = true) }
+        _state.update { it.copy(isSaving = true, errors = emptyList()) }
         viewModelScope.launch {
-            incidentDao.insert(
-                IncidentRecordEntity(
+            runCatching {
+                val uid = authRepository?.currentUser()?.uid
+                val envelope = envelopeDao.getLatestVersion(envelopeId)
+                if (envelope == null || uid == null || envelope.ownerId != uid) {
+                    _state.update {
+                        it.copy(isSaving = false, errors = listOf(IncidentError.ENVELOPE_NOT_FOUND))
+                    }
+                    return@launch
+                }
+                // Every attached item must belong to this envelope (and owner).
+                val attached = form.evidenceIds.map { id -> evidenceDao.getById(id) }
+                if (attached.any { it == null || it.envelopeId != envelopeId ||
+                        it.ownerId != uid }
+                ) {
+                    _state.update {
+                        it.copy(isSaving = false, errors = listOf(IncidentError.EVIDENCE_NOT_ON_ENVELOPE))
+                    }
+                    return@launch
+                }
+                val record = IncidentRecordEntity(
                     envelopeId = envelopeId,
                     category = form.type,
                     narrative = buildNarrative(form),
                     outcome = form.followUp.ifBlank { null },
-                    evidenceIdsCsv = evidenceIdsToCsv(form.evidenceIds)
+                    evidenceIdsCsv = evidenceIdsToCsv(form.evidenceIds),
+                    ownerId = uid
                 )
-            )
-            _state.update { it.copy(isSaving = false, saved = true) }
+                val db = database
+                val writer = timelineWriter
+                if (db != null && writer != null) {
+                    // Record + timeline event in one transaction; anchor after commit.
+                    val event = db.withTransaction {
+                        incidentDao.insert(record)
+                        writer.recordEvent(
+                            envelopeId = envelopeId,
+                            eventType = TimelineChain.REVISED,
+                            canonicalPayload = TimelineChain.statusPayload(
+                                "INCIDENT_REPORTED",
+                                "Incident report saved on this phone"
+                            )
+                        )
+                    }
+                    chainHeadAnchor?.put(event.envelopeId, event.sequence, event.eventHash)
+                } else {
+                    incidentDao.insert(record)
+                }
+            }.onSuccess {
+                _state.update { it.copy(isSaving = false, saved = true) }
+            }.onFailure {
+                _state.update { it.copy(isSaving = false, saveFailed = true) }
+            }
         }
     }
 }
@@ -256,22 +319,13 @@ class IncidentFormViewModelFactory(
             envelopeId,
             container.incidentDao,
             container.evidenceDao,
-            container.envelopeDao
+            container.envelopeDao,
+            container.authRepository,
+            container.database,
+            TimelineWriter(container.timelineDao),
+            container.chainHeadAnchor
         ) as T
     }
-}
-
-/** Reads back the labelled lines written by buildNarrative; tolerant of missing lines. */
-private fun parseNarrative(narrative: String): Map<String, String> {
-    val labels = listOf("Time", "Broad location", "Impact", "What happened", "Follow-up needs")
-    val fields = mutableMapOf<String, String>()
-    narrative.lines().forEach { line ->
-        labels.forEach { label ->
-            val prefix = "$label: "
-            if (line.startsWith(prefix)) fields[label] = line.removePrefix(prefix)
-        }
-    }
-    return fields
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -323,12 +377,12 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
             BentoColumnCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = BentoSlate,
-                contentColor = Color.White
+                contentColor = BentoOnTile
             ) {
                 if (state.envelopeType.isNotEmpty()) {
                     Text(
                         "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}",
-                        color = Color.White,
+                        color = BentoOnTile,
                         fontSize = 16.sp,
                         lineHeight = 21.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -337,7 +391,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 }
                 Text(
                     stringResource(R.string.incident_form_replace),
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = BentoOnTileMuted,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
                 )
@@ -497,7 +551,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                                         colors = CheckboxDefaults.colors(
                                             checkedColor = BentoTeal,
                                             uncheckedColor = TextMuted,
-                                            checkmarkColor = Color.White
+                                            checkmarkColor = BentoOnTile
                                         )
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -542,7 +596,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 )
             }
 
-            if (state.errors.isNotEmpty()) {
+            if (state.errors.isNotEmpty() || state.saveFailed) {
                 Spacer(modifier = Modifier.height(12.dp))
                 BentoColumnCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -560,9 +614,26 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            if (state.saveFailed) {
+                                Text(
+                                    stringResource(R.string.flows_incident_save_failed),
+                                    color = BentoBrick,
+                                    fontSize = 14.sp,
+                                    lineHeight = 19.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             state.errors.forEach { error ->
                                 Text(
-                                    error,
+                                    stringResource(
+                                        when (error) {
+                                            IncidentError.TYPE_REQUIRED -> R.string.flows_incident_error_type
+                                            IncidentError.TIME_REQUIRED -> R.string.flows_incident_error_time
+                                            IncidentError.DESCRIPTION_REQUIRED -> R.string.flows_incident_error_description
+                                            IncidentError.ENVELOPE_NOT_FOUND -> R.string.flows_incident_error_envelope
+                                            IncidentError.EVIDENCE_NOT_ON_ENVELOPE -> R.string.flows_incident_error_evidence
+                                        }
+                                    ),
                                     color = BentoBrick,
                                     fontSize = 14.sp,
                                     lineHeight = 19.sp,
@@ -581,7 +652,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 onClick = { viewModel.save() },
                 enabled = !state.isSaving && !state.saved,
                 containerColor = BentoTeal,
-                contentColor = Color.White
+                contentColor = BentoOnTile
             )
             if (state.saved) {
                 Spacer(modifier = Modifier.height(12.dp))
@@ -602,11 +673,11 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
             BentoColumnCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = BentoSlate,
-                contentColor = Color.White
+                contentColor = BentoOnTile
             ) {
                 Text(
                     stringResource(R.string.incidents_recorded_local),
-                    color = Color.White,
+                    color = BentoOnTile,
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Bold
@@ -654,7 +725,7 @@ private fun ChoiceChip(
     selected: Boolean,
     onClick: () -> Unit,
     selectedColor: Color = BentoTeal,
-    selectedContentColor: Color = Color.White
+    selectedContentColor: Color = BentoOnTile
 ) {
     Surface(
         onClick = onClick,
@@ -704,7 +775,5 @@ private fun IncidentTextField(
     )
 }
 
-private val timeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
-
-private fun formatLocalTime(epochMillis: Long): String =
-    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(timeFormatter)
+@Composable
+private fun formatLocalTime(epochMillis: Long): String = formatAppDateTime(epochMillis)

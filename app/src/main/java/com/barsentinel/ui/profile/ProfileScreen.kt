@@ -77,6 +77,8 @@ import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealDeep
 import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
@@ -212,7 +214,7 @@ fun ProfileScreen(
                 BentoColumnCard(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = BentoTeal,
-                    contentColor = Color.White
+                    contentColor = BentoOnTile
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -257,7 +259,7 @@ fun ProfileScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 nameText.ifBlank { state.email },
-                                color = Color.White,
+                                color = BentoOnTile,
                                 fontSize = 22.sp,
                                 lineHeight = 27.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -266,7 +268,7 @@ fun ProfileScreen(
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
                                     state.email,
-                                    color = Color.White.copy(alpha = 0.85f),
+                                    color = BentoOnTileMuted,
                                     fontSize = 13.sp
                                 )
                             }
@@ -275,14 +277,14 @@ fun ProfileScreen(
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
                         stringResource(R.string.profile_photo),
-                        color = Color.White,
+                        color = BentoOnTile,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.profile_photo_hint),
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = BentoOnTileMuted,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
                     )
@@ -291,7 +293,7 @@ fun ProfileScreen(
                         text = stringResource(R.string.profile_take_photo),
                         onClick = ::startPhotoCapture,
                         enabled = !state.isSaving,
-                        containerColor = Color.White,
+                        containerColor = BentoOnTile,
                         contentColor = BentoTeal
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -306,7 +308,7 @@ fun ProfileScreen(
                     ) {
                         Text(
                             stringResource(R.string.profile_choose_gallery),
-                            color = Color.White,
+                            color = BentoOnTile,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -319,7 +321,7 @@ fun ProfileScreen(
                         ) {
                             Text(
                                 stringResource(R.string.profile_remove_photo),
-                                color = Color.White.copy(alpha = 0.85f),
+                                color = BentoOnTileMuted,
                                 fontSize = 14.sp
                             )
                         }

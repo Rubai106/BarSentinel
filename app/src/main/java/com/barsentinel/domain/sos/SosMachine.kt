@@ -175,8 +175,25 @@ data class SosRecipient(
 /** A location fix to attach to an SOS text. Null means "location unavailable". */
 data class SosLocation(
     val latitude: Double,
-    val longitude: Double
+    val longitude: Double,
+    val accuracyMeters: Double? = null
 )
+
+/**
+ * Localised SOS SMS template supplied by the UI (sender's language).
+ * Placeholders: %1\$s name, %2\$s category, %3\$s time, %4\$s location.
+ */
+data class SosMessageTemplate(
+    val template: String,
+    val locationUnavailable: String
+) {
+    companion object {
+        val ENGLISH = SosMessageTemplate(
+            template = "BarSentinel SOS: %1\$s needs help. %2\$s. %3\$s. Location: %4\$s. Automated alert; delivery not guaranteed.",
+            locationUnavailable = "unavailable"
+        )
+    }
+}
 
 /**
  * SOS recipients, in send order: the envelope's buddy first, then every
@@ -221,7 +238,8 @@ fun buildSosMessage(
     advocateName: String,
     category: String,
     timeEpochMillis: Long,
-    location: SosLocation?
+    location: SosLocation?,
+    template: SosMessageTemplate = SosMessageTemplate.ENGLISH
 ): String {
     val time = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
         .withZone(ZoneId.systemDefault())
@@ -229,8 +247,14 @@ fun buildSosMessage(
     val locationText = if (location != null) {
         "https://maps.google.com/?q=${location.latitude},${location.longitude}"
     } else {
-        "unavailable"
+        template.locationUnavailable
     }
-    return "BarSentinel SOS: $advocateName needs help. $category. $time. " +
-        "Location: $locationText. Automated alert; delivery not guaranteed."
+    return try {
+        String.format(template.template, advocateName, category, time, locationText)
+    } catch (_: Exception) {
+        String.format(
+            SosMessageTemplate.ENGLISH.template,
+            advocateName, category, time, locationText
+        )
+    }
 }

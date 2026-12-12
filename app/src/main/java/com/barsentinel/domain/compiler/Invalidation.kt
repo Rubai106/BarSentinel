@@ -1,19 +1,24 @@
 package com.barsentinel.domain.compiler
 
 /**
- * Context-change invalidation (spec §7). Editing venue, time, company, buddy
+ * Context-change invalidation (spec §7). Editing venue, time, company
  * or connectivity re-runs the compiler against the stored original inputs.
  * The diff names the changed field for every affected precaution. A material
- * change returns the envelope to PROPOSE, voids buddy acceptance, and
- * requires re-confirmation and re-acceptance. All versions are retained;
- * nothing is overwritten.
+ * change returns the envelope to PROPOSE and requires re-confirmation and
+ * re-acceptance of the new version. All versions are retained; nothing is
+ * overwritten.
  *
- * Material means the accepted plan's terms actually moved: the buddy
- * changed, the risk tier changed, the check-in interval changed, or a
- * Required precaution was added or removed. Precaution levels are fixed
- * per rule id by the compiler, so a level cannot change without the rule
- * itself being added or removed — the diff therefore does not need a
- * separate level-change check.
+ * Material means the accepted plan's terms actually moved: the risk tier
+ * changed, the check-in interval changed, or a Required precaution was
+ * added or removed. Precaution levels are fixed per rule id by the
+ * compiler, so a level cannot change without the rule itself being added
+ * or removed — the diff therefore does not need a separate level-change
+ * check.
+ *
+ * The buddy is not edited in the revise flow — the stored buddy carries
+ * over to the new version, which needs fresh acceptance anyway — so no
+ * screen triggers the [diff] buddyChanged path (R-12) today. The
+ * parameter stays for the domain tests; the app makes no R-12 claim.
  */
 object Invalidation {
 
@@ -68,8 +73,6 @@ object Invalidation {
             newlyRequired += Precaution(
                 ruleId = "R-11",
                 level = PrecautionLevel.REQUIRED,
-                action = "Re-apply the alone rules and re-confirm the plan",
-                triggerText = "Company changed to alone after compilation."
             )
         }
 
@@ -78,8 +81,6 @@ object Invalidation {
             newlyRequired += Precaution(
                 ruleId = "R-12",
                 level = PrecautionLevel.REQUIRED,
-                action = "The new buddy must accept this version before it can go live",
-                triggerText = "The buddy changed after acceptance."
             )
         }
 

@@ -34,12 +34,31 @@ data class InvalidationScenario(
     val expectedIntervalChanged: Boolean = false
 )
 
+/**
+ * One expected-vs-actual mismatch, as a code plus arguments so the tester
+ * screen can word it in the advocate's language. [detail] on the outcome
+ * keeps the same information as English for test failure messages only —
+ * it is never shown in the app.
+ */
+data class ScenarioProblem(
+    val code: Code,
+    val args: List<String> = emptyList()
+) {
+    enum class Code {
+        RULES, TIER, INTERVAL, RULESET, MISSING_EXPLANATION, LEVEL, RULE_ARGS,
+        CHANGED_FIELDS, INVALIDATED, NEWLY_REQUIRED, UNCHANGED, MATERIAL,
+        TIER_CHANGED, INTERVAL_CHANGED
+    }
+}
+
 data class ScenarioOutcome(
     val id: String,
     val label: String,
     val passed: Boolean,
-    /** Empty when passed; expected-vs-actual detail when failed. */
-    val detail: String
+    /** Empty when passed; expected-vs-actual detail when failed. English, for tests. */
+    val detail: String,
+    /** The same failures as codes, for the in-app tester to localise. */
+    val problems: List<ScenarioProblem> = emptyList()
 )
 
 object ScenarioSuite {
@@ -383,10 +402,11 @@ object ScenarioSuite {
     val totalCases: Int get() = compileCases.size + invalidationCases.size
 
     /**
-     * Canonical level, action and trigger text per rule. The suite pins the
-     * exact wording the compiler emits, so a silent wording change fails
-     * Gate G1. `{connectivity}` in R-08's trigger is the venue's
-     * connectivity in lowercase (poor / unknown).
+     * Canonical level per rule. The suite pins the level the compiler
+     * emits, so a silent level change fails Gate G1. Wording is not pinned
+     * here any more: the compiler returns rule IDs (plus R-08's
+     * connectivity arg) and the display layer owns the EN/BN text, so the
+     * suite instead asserts no English action/trigger text is emitted.
      */
     private val ruleLevel = mapOf(
         "R-01" to PrecautionLevel.REQUIRED,
@@ -401,29 +421,6 @@ object ScenarioSuite {
         "R-10" to PrecautionLevel.RECOMMENDED
     )
 
-    private val ruleWording = mapOf(
-        "R-01" to ("Assign a buddy and require acceptance before start" to
-            "This engagement is at another person's home or office, alone."),
-        "R-02" to ("Shorten the check-in interval; confirm return transport before start" to
-            "The engagement finishes after dark."),
-        "R-03" to ("Share the venue area with your buddy in the envelope; save the venue contact number offline" to
-            "This is a first visit to this venue."),
-        "R-04" to ("Meet with a colleague present or choose a public or known venue" to
-            "The counterparty is a first contact."),
-        "R-05" to ("Require buddy acceptance plus a second contact; set the shortest interval" to
-            "The counterparty has previously been difficult."),
-        "R-06" to ("Arrange independent return transport; record it in the envelope" to
-            "Travel is arranged by the counterparty."),
-        "R-07" to ("Enable session location escrow; buddy acceptance mandatory" to
-            "A home visit, alone, finishing after dark."),
-        "R-08" to ("Pre-load the SMS ladder; shorten the interval; download venue contacts offline" to
-            "Connectivity at the venue is {connectivity}."),
-        "R-09" to ("Notify a contact of your expected end time" to
-            "A hearing at a known venue."),
-        "R-10" to ("Add a mid-engagement check-in regardless of interval" to
-            "The engagement lasts over 3 hours.")
-    )
-
     /** Runs every case against the shipped ruleset and returns per-case outcomes. */
     fun runAll(): List<ScenarioOutcome> {
         val outcomes = compileCases.map { runCompileCase(it) } +
@@ -434,42 +431,69 @@ object ScenarioSuite {
     fun runCompileCase(case: ScenarioCase): ScenarioOutcome {
         val result = EngagementCompiler.compile(case.input)
         val actualRules = result.precautions.map { it.ruleId }
-        val problems = mutableListOf<String>()
+        val problems = mutableListOf<Pair<ScenarioProblem, String>>()
+        fun problem(code: ScenarioProblem.Code, args: List<String>, detail: String) {
+            problems += ScenarioProblem(code, args) to detail
+        }
         if (actualRules != case.expectedRules) {
-            problems += "rules: expected ${case.expectedRules}, got $actualRules"
+            problem(
+                ScenarioProblem.Code.RULES,
+                listOf(case.expectedRules.joinToString(), actualRules.joinToString()),
+                "rules: expected ${case.expectedRules}, got $actualRules"
+            )
         }
         if (result.tier != case.expectedTier) {
-            problems += "tier: expected ${case.expectedTier}, got ${result.tier}"
+            problem(
+                ScenarioProblem.Code.TIER,
+                listOf(case.expectedTier.name, result.tier.name),
+                "tier: expected ${case.expectedTier}, got ${result.tier}"
+            )
         }
         if (result.intervalMinutes != case.expectedInterval) {
-            problems += "interval: expected ${case.expectedInterval}, got ${result.intervalMinutes}"
+            problem(
+                ScenarioProblem.Code.INTERVAL,
+                listOf(case.expectedInterval.toString(), result.intervalMinutes.toString()),
+                "interval: expected ${case.expectedInterval}, got ${result.intervalMinutes}"
+            )
         }
         if (result.rulesetVersion != EngagementCompiler.RULESET_VERSION) {
-            problems += "ruleset: expected ${EngagementCompiler.RULESET_VERSION}, got ${result.rulesetVersion}"
+            problem(
+                ScenarioProblem.Code.RULESET,
+                listOf(EngagementCompiler.RULESET_VERSION, result.rulesetVersion),
+                "ruleset: expected ${EngagementCompiler.RULESET_VERSION}, got ${result.rulesetVersion}"
+            )
         }
         result.precautions.forEach { precaution ->
-            if (precaution.triggerText.isBlank() || precaution.action.isBlank()) {
-                problems += "${precaution.ruleId} is missing its explanation"
+            if (precaution.action.isNotBlank() || precaution.triggerText.isNotBlank()) {
+                problem(
+                    ScenarioProblem.Code.MISSING_EXPLANATION,
+                    listOf(precaution.ruleId),
+                    "${precaution.ruleId} carries English wording instead of a rule ID"
+                )
             }
             val expectedLevel = ruleLevel[precaution.ruleId]
             if (expectedLevel != null && precaution.level != expectedLevel) {
-                problems += "${precaution.ruleId} level: expected $expectedLevel, got ${precaution.level}"
-            }
-            val expectedWording = ruleWording[precaution.ruleId]
-            if (expectedWording != null) {
-                val expectedTrigger = expectedWording.second.replace(
-                    "{connectivity}",
-                    case.input.connectivity.name.lowercase()
+                problem(
+                    ScenarioProblem.Code.LEVEL,
+                    listOf(precaution.ruleId, expectedLevel.name, precaution.level.name),
+                    "${precaution.ruleId} level: expected $expectedLevel, got ${precaution.level}"
                 )
-                if (precaution.action != expectedWording.first) {
-                    problems += "${precaution.ruleId} action: expected \"${expectedWording.first}\", got \"${precaution.action}\""
-                }
-                if (precaution.triggerText != expectedTrigger) {
-                    problems += "${precaution.ruleId} trigger: expected \"$expectedTrigger\", got \"${precaution.triggerText}\""
-                }
+            }
+            if (precaution.ruleId == "R-08" &&
+                precaution.args != listOf(case.input.connectivity.name)
+            ) {
+                problem(
+                    ScenarioProblem.Code.RULE_ARGS,
+                    listOf(precaution.ruleId, case.input.connectivity.name, precaution.args.joinToString()),
+                    "R-08 args: expected [${case.input.connectivity.name}], got ${precaution.args}"
+                )
             }
         }
-        return ScenarioOutcome(case.id, case.label, problems.isEmpty(), problems.joinToString("; "))
+        return ScenarioOutcome(
+            case.id, case.label, problems.isEmpty(),
+            problems.joinToString("; ") { it.second },
+            problems.map { it.first }
+        )
     }
 
     fun runInvalidationCase(case: InvalidationScenario): ScenarioOutcome {
@@ -479,28 +503,63 @@ object ScenarioSuite {
             EngagementCompiler.compile(case.original),
             buddyChanged = case.buddyChanged
         )
-        val problems = mutableListOf<String>()
+        val problems = mutableListOf<Pair<ScenarioProblem, String>>()
+        fun problem(code: ScenarioProblem.Code, args: List<String>, detail: String) {
+            problems += ScenarioProblem(code, args) to detail
+        }
         if (diff.changedFields != case.expectedChangedFields) {
-            problems += "changed fields: expected ${case.expectedChangedFields}, got ${diff.changedFields}"
+            problem(
+                ScenarioProblem.Code.CHANGED_FIELDS,
+                listOf(case.expectedChangedFields.joinToString(), diff.changedFields.joinToString()),
+                "changed fields: expected ${case.expectedChangedFields}, got ${diff.changedFields}"
+            )
         }
         if (diff.invalidated.map { it.ruleId } != case.expectedInvalidated) {
-            problems += "invalidated: expected ${case.expectedInvalidated}, got ${diff.invalidated.map { it.ruleId }}"
+            problem(
+                ScenarioProblem.Code.INVALIDATED,
+                listOf(case.expectedInvalidated.joinToString(), diff.invalidated.map { it.ruleId }.joinToString()),
+                "invalidated: expected ${case.expectedInvalidated}, got ${diff.invalidated.map { it.ruleId }}"
+            )
         }
         if (diff.newlyRequired.map { it.ruleId } != case.expectedNewlyRequired) {
-            problems += "newly required: expected ${case.expectedNewlyRequired}, got ${diff.newlyRequired.map { it.ruleId }}"
+            problem(
+                ScenarioProblem.Code.NEWLY_REQUIRED,
+                listOf(case.expectedNewlyRequired.joinToString(), diff.newlyRequired.map { it.ruleId }.joinToString()),
+                "newly required: expected ${case.expectedNewlyRequired}, got ${diff.newlyRequired.map { it.ruleId }}"
+            )
         }
         if (diff.unchanged.map { it.ruleId } != case.expectedUnchanged) {
-            problems += "unchanged: expected ${case.expectedUnchanged}, got ${diff.unchanged.map { it.ruleId }}"
+            problem(
+                ScenarioProblem.Code.UNCHANGED,
+                listOf(case.expectedUnchanged.joinToString(), diff.unchanged.map { it.ruleId }.joinToString()),
+                "unchanged: expected ${case.expectedUnchanged}, got ${diff.unchanged.map { it.ruleId }}"
+            )
         }
         if (diff.isMaterial != case.expectedMaterial) {
-            problems += "material: expected ${case.expectedMaterial}, got ${diff.isMaterial}"
+            problem(
+                ScenarioProblem.Code.MATERIAL,
+                listOf(case.expectedMaterial.toString(), diff.isMaterial.toString()),
+                "material: expected ${case.expectedMaterial}, got ${diff.isMaterial}"
+            )
         }
         if (diff.tierChanged != case.expectedTierChanged) {
-            problems += "tier changed: expected ${case.expectedTierChanged}, got ${diff.tierChanged}"
+            problem(
+                ScenarioProblem.Code.TIER_CHANGED,
+                listOf(case.expectedTierChanged.toString(), diff.tierChanged.toString()),
+                "tier changed: expected ${case.expectedTierChanged}, got ${diff.tierChanged}"
+            )
         }
         if (diff.intervalChanged != case.expectedIntervalChanged) {
-            problems += "interval changed: expected ${case.expectedIntervalChanged}, got ${diff.intervalChanged}"
+            problem(
+                ScenarioProblem.Code.INTERVAL_CHANGED,
+                listOf(case.expectedIntervalChanged.toString(), diff.intervalChanged.toString()),
+                "interval changed: expected ${case.expectedIntervalChanged}, got ${diff.intervalChanged}"
+            )
         }
-        return ScenarioOutcome(case.id, case.label, problems.isEmpty(), problems.joinToString("; "))
+        return ScenarioOutcome(
+            case.id, case.label, problems.isEmpty(),
+            problems.joinToString("; ") { it.second },
+            problems.map { it.first }
+        )
     }
 }

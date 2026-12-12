@@ -49,8 +49,10 @@ class IncidentReportTest {
         assertTrue(narrative.contains(input.impact))
         assertTrue(narrative.contains(input.description))
         assertTrue(narrative.contains(input.followUp))
-        assertTrue(narrative.contains("Time: ${input.timeText}"))
-        assertTrue(narrative.contains("What happened: ${input.description}"))
+        // Stored as JSON now; every field round-trips exactly.
+        val fields = parseNarrativeFields(narrative)
+        assertEquals(input.timeText, fields[IncidentNarrativeKeys.TIME])
+        assertEquals(input.description, fields[IncidentNarrativeKeys.DESCRIPTION])
     }
 
     @Test
@@ -64,5 +66,39 @@ class IncidentReportTest {
     @Test
     fun evidenceIdsFromCsvIsEmptyForBlankCsv() {
         assertEquals(emptyList<String>(), evidenceIdsFromCsv(""))
+    }
+
+    @Test
+    fun validationRequiresDescriptionWithCode() {
+        assertEquals(
+            listOf(IncidentError.DESCRIPTION_REQUIRED),
+            validate(form(description = "  "))
+        )
+        assertEquals(
+            listOf(IncidentError.TYPE_REQUIRED),
+            validate(form(type = ""))
+        )
+    }
+
+    @Test
+    fun multilineFieldsSurviveJsonRoundTrip() {
+        val input = form(
+            description = "First line.\nSecond line with \"quotes\" and Time: a label.\nThird.",
+            followUp = "Call buddy.\nThen chamber."
+        )
+        val fields = parseNarrativeFields(buildNarrative(input))
+        assertEquals(input.description, fields[IncidentNarrativeKeys.DESCRIPTION])
+        assertEquals(input.followUp, fields[IncidentNarrativeKeys.FOLLOW_UP])
+    }
+
+    @Test
+    fun legacyLabelledNarrativeKeepsContinuationLines() {
+        val legacy = "Time: Yesterday 9pm\nBroad location: Court area\n" +
+            "Impact: Left early\nWhat happened: Line one.\nLine two.\n" +
+            "Follow-up needs: None"
+        val fields = parseNarrativeFields(legacy)
+        assertEquals("Yesterday 9pm", fields[IncidentNarrativeKeys.TIME])
+        assertEquals("Line one.\nLine two.", fields[IncidentNarrativeKeys.DESCRIPTION])
+        assertEquals("None", fields[IncidentNarrativeKeys.FOLLOW_UP])
     }
 }

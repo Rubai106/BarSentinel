@@ -142,4 +142,25 @@ class QrCardPayloadTest {
             QrCardPayload.parse("BEGIN:VCARD\nFN:Rahim Uddin\nTEL:  \nEND:VCARD")
         )
     }
+
+    @Test
+    fun parseRejectsTruncatedCardWithoutEnd() {
+        assertNull(QrCardPayload.parse("BEGIN:VCARD\nFN:Rahim Uddin\nTEL:01712345678\n"))
+    }
+
+    @Test
+    fun parseRejectsNonPhoneTel() {
+        assertNull(QrCardPayload.parse("BEGIN:VCARD\nFN:Rahim\nTEL:call-me-maybe\nEND:VCARD"))
+        assertNull(QrCardPayload.parse("BEGIN:VCARD\nFN:Rahim\nTEL:123\nEND:VCARD"))
+        assertNull(QrCardPayload.parse("BEGIN:VCARD\nFN:Rahim\nTEL:+880171234567890123\nEND:VCARD"))
+    }
+
+    @Test
+    fun parseUnfoldsFoldedLines() {
+        val text = "BEGIN:VCARD\r\nFN:Advocate Rahim\r\n Uddin\r\n" +
+            "TEL:+8801712\r\n\t345678\r\nEND:VCARD\r\n"
+        val card = QrCardPayload.parse(text)
+        assertEquals("Advocate RahimUddin", card?.name)
+        assertEquals("+8801712345678", card?.phone)
+    }
 }

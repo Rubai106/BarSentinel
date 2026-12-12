@@ -27,5 +27,7 @@ data class VenueNoteEntity(
     val linkKind: String,
     val linkedId: String?,
     val createdAtEpochMillis: Long,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    /** Owning account uid (v5). "" only on unattributable legacy rows. */
+    val ownerId: String = ""
 )

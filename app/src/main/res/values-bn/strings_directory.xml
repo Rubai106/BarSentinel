@@ -3,20 +3,20 @@
     <!-- Emergency resource directory: verified numbers only.
          The numbers themselves live in domain data, not here. -->
     <string name="more_directory">জরুরি নম্বর</string>
-    <string name="more_directory_sub">যাচাই করা হেল্পলাইন, কল করতে ট্যাপ করুন</string>
+    <string name="more_directory_sub">জরুরি হেল্পলাইন, কল করতে ট্যাপ করুন</string>
     <string name="directory_title">জরুরি নম্বর</string>
     <string name="directory_intro">নম্বরে ট্যাপ করলে আপনার ডায়ালার খুলবে। অ্যাপ নিজে থেকে কখনো কল করে না।</string>
     <string name="directory_group_emergency">জরুরি</string>
     <string name="directory_group_helplines">হেল্পলাইন</string>
     <string name="directory_group_legal_aid">আইনি সহায়তা</string>
     <string name="directory_national_emergency_name">জাতীয় জরুরি সেবা</string>
-    <string name="directory_national_emergency_desc">পুলিশ, ফায়ার সার্ভিস ও অ্যাম্বুলেন্স · টোল-ফ্রি, ২৪/৭</string>
+    <string name="directory_national_emergency_desc">পুলিশ, ফায়ার সার্ভিস ও অ্যাম্বুলেন্স</string>
     <string name="directory_women_children_name">নারী ও শিশুর জাতীয় হেল্পলাইন</string>
-    <string name="directory_women_children_desc">নারী ও শিশুর প্রতি সহিংসতার জন্য (মহিলা ও শিশু বিষয়ক মন্ত্রণালয়) · টোল-ফ্রি, ২৪/৭</string>
+    <string name="directory_women_children_desc">নারী ও শিশুর প্রতি সহিংসতার জন্য (মহিলা ও শিশু বিষয়ক মন্ত্রণালয়)</string>
     <string name="directory_child_name">শিশু হেল্পলাইন</string>
-    <string name="directory_child_desc">শিশুদের সহায়তার জন্য (সমাজসেবা অধিদপ্তর) · টোল-ফ্রি, ২৪/৭</string>
+    <string name="directory_child_desc">শিশুদের সহায়তার জন্য (সমাজসেবা অধিদপ্তর)</string>
     <string name="directory_legal_aid_name">সরকারি আইনি সহায়তা হেল্পলাইন</string>
-    <string name="directory_legal_aid_desc">সরকারের পক্ষ থেকে আইনি সহায়তা (NLASO) · টোল-ফ্রি</string>
+    <string name="directory_legal_aid_desc">সরকারের পক্ষ থেকে আইনি সহায়তা (NLASO)</string>
     <string name="directory_call">কল করুন</string>
     <string name="directory_no_dialler">এই ফোনে কোনো ডায়ালার অ্যাপ পাওয়া যায়নি।</string>
 </resources>

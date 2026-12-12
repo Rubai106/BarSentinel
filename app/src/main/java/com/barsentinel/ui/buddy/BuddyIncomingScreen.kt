@@ -1,4 +1,6 @@
 package com.barsentinel.ui.buddy
+
+import com.barsentinel.ui.formatAppDateTime
 import com.barsentinel.ui.tierLabel
 import com.barsentinel.ui.resolve
 import com.barsentinel.ui.engagementLabel
@@ -23,7 +25,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,9 +79,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /** Incoming buddy requests: the proposals addressed to my own phone number. */
 data class BuddyIncomingUiState(
@@ -150,7 +163,7 @@ class BuddyIncomingViewModel(container: AppContainer) : ViewModel() {
         val stateValue = _state.value
         if (stateValue.workingProposalId != null) return
         val uid = myUid
-        if (accept && uid == null) {
+        if (uid == null) {
             _state.update { it.copy(error = UiMessage.Res(R.string.buddy_incoming_sign_in)) }
             return
         }
@@ -159,7 +172,7 @@ class BuddyIncomingViewModel(container: AppContainer) : ViewModel() {
             val result = if (accept) {
                 buddyRepository.acceptProposal(proposal.id, uid ?: "")
             } else {
-                buddyRepository.declineProposal(proposal.id)
+                buddyRepository.declineProposal(proposal.id, uid ?: "")
             }
             when (result) {
                 is BuddyResult.Ok -> {
@@ -213,6 +226,22 @@ fun BuddyIncomingScreen(
     )
     val state by viewModel.state.collectAsState()
     val stateValue = state
+    var notificationsGranted by remember {
+        mutableStateOf(hasNotificationPermission(context))
+    }
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> notificationsGranted = granted }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsGranted = hasNotificationPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Column(
         modifier = Modifier
@@ -245,6 +274,31 @@ fun BuddyIncomingScreen(
                 fontSize = 14.sp
             )
             Spacer(modifier = Modifier.height(16.dp))
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !notificationsGranted
+            ) {
+                BentoColumnCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = BentoMustardSoft
+                ) {
+                    Text(
+                        stringResource(R.string.buddy_incoming_notify),
+                        color = BentoMustardInk, fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    BentoButton(
+                        text = stringResource(R.string.buddy_incoming_allow_notify),
+                        onClick = {
+                            notificationLauncher.launch(
+                                Manifest.permission.POST_NOTIFICATIONS
+                            )
+                        }
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
 
             if (stateValue.isLoading) {
                 Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
@@ -412,7 +466,13 @@ private fun IncomingRow(label: String, value: String) {
     }
 }
 
-private val timeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
+@Composable
+private fun formatLocalTime(epochMillis: Long): String = formatAppDateTime(epochMillis)
 
-private fun formatLocalTime(epochMillis: Long): String =
-    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(timeFormatter)
+
+private fun hasNotificationPermission(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+    return ContextCompat.checkSelfPermission(
+        context, Manifest.permission.POST_NOTIFICATIONS
+    ) == PackageManager.PERMISSION_GRANTED
+}

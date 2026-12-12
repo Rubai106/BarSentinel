@@ -14,7 +14,8 @@ enum class VenueError {
     NAME_TOO_LONG,
     AREA_TOO_LONG,
     NOTES_TOO_LONG,
-    LAST_VISITED_IN_FUTURE
+    LAST_VISITED_IN_FUTURE,
+    INVALID_LINK
 }
 
 /** Length caps, counted after trimming. */
@@ -38,14 +39,39 @@ fun validateVenueNote(
     area: String,
     notes: String,
     lastVisitedEpochMillis: Long?,
-    nowEpochMillis: Long
+    nowEpochMillis: Long,
+    linkKind: String = "",
+    linkedId: String? = null,
+    /**
+     * The caller's local "today" as a UTC-midnight calendar date (the
+     * same encoding as [lastVisitedEpochMillis]). When given, the
+     * future check compares calendar dates and is exact in every
+     * timezone. When null it falls back to comparing against
+     * [nowEpochMillis] as an instant, which can be off by a day near
+     * midnight in UTC-negative zones — callers should pass it.
+     */
+    todayUtcMidnightEpochMillis: Long? = null
 ): VenueError? {
     if (name.isBlank()) return VenueError.NAME_REQUIRED
     if (name.trim().length > VENUE_NAME_MAX_LENGTH) return VenueError.NAME_TOO_LONG
     if (area.trim().length > VENUE_AREA_MAX_LENGTH) return VenueError.AREA_TOO_LONG
     if (notes.trim().length > VENUE_NOTES_MAX_LENGTH) return VenueError.NOTES_TOO_LONG
-    if (lastVisitedEpochMillis != null && lastVisitedEpochMillis > nowEpochMillis) {
+    if (lastVisitedEpochMillis != null && if (todayUtcMidnightEpochMillis != null) {
+            utcDayStart(lastVisitedEpochMillis) > utcDayStart(todayUtcMidnightEpochMillis)
+        } else {
+            lastVisitedEpochMillis > nowEpochMillis
+        }
+    ) {
         return VenueError.LAST_VISITED_IN_FUTURE
+    }
+    // A link must name a known kind and carry that record's id; an
+    // unlinked note must not carry a stray id.
+    val kind = linkKind.trim().uppercase()
+    val id = linkedId?.trim().orEmpty()
+    when (kind) {
+        "" -> if (id.isNotEmpty()) return VenueError.INVALID_LINK
+        "ENVELOPE", "INCIDENT" -> if (id.isEmpty()) return VenueError.INVALID_LINK
+        else -> return VenueError.INVALID_LINK
     }
     return null
 }
@@ -65,3 +91,7 @@ fun <T> sortVenuesByRecency(
         .thenByDescending { item -> lastVisited(item) ?: Long.MIN_VALUE }
         .thenByDescending { item -> updatedAt(item) }
 )
+
+/** Start of the UTC calendar day containing [epochMillis]. */
+private fun utcDayStart(epochMillis: Long): Long =
+    Math.floorDiv(epochMillis, 86_400_000L) * 86_400_000L

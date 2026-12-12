@@ -82,6 +82,9 @@ class AudioRecording {
     }
 
     companion object {
+        /** Hard cap so a forgotten SOS recording cannot fill the phone. */
+        const val MAX_DURATION_MILLIS = 30 * 60_000L
+
         /** Vault extension for SOS audio: MPEG-4 with AAC (see SosAudioRecorder). */
         const val AUDIO_EXTENSION = "m4a"
 

@@ -87,9 +87,9 @@ class LocationSharingTest {
     }
 
     @Test
-    fun publishPayloadHasExactlyFourFields() {
+    fun publishPayloadHasExactlySixFields() {
         val payload = LocationSharing.publishPayload(fix)
-        assertEquals(4, payload.size)
+        assertEquals(6, payload.size)
     }
 
     @Test
@@ -130,6 +130,38 @@ class LocationSharingTest {
     fun clearPayloadStampsNow() {
         val payload = LocationSharing.clearPayload(2_000L)
         assertEquals(2_000L, payload[LocationSharing.FIELD_UPDATED_AT])
+    }
+
+    @Test
+    fun sweepNeverClearsSosLocation() {
+        assertEquals(
+            LocationSharing.SweepAction.PRESERVE_SOS,
+            LocationSharing.sweepAction(true, "CLOSED_SAFE", "ESCALATING", 123L)
+        )
+        assertEquals(
+            LocationSharing.SweepAction.SKIP_NOT_SHARING,
+            LocationSharing.sweepAction(false, "CLOSED_SAFE", null, null)
+        )
+        assertEquals(
+            LocationSharing.SweepAction.CLEAR_AND_REMOVE,
+            LocationSharing.sweepAction(true, "CLOSED_SAFE", "CLOSED_SAFE", null)
+        )
+    }
+
+    @Test
+    fun publishGuardBlocksStalePublishAfterClear() {
+        val guard = LocationPublishGuard()
+        val generation = guard.capture("env-1")
+        guard.invalidate("env-1")
+        assertFalse(guard.isCurrent("env-1", generation))
+        assertTrue(guard.isCurrent("env-1", guard.capture("env-1")))
+    }
+
+    @Test
+    fun ageAndApproximate() {
+        assertEquals(5L, LocationSharing.ageMinutes(0L, 5 * 60_000L))
+        assertTrue(LocationSharing.isApproximate(500.0))
+        assertFalse(LocationSharing.isApproximate(10.0))
     }
 
     @Test

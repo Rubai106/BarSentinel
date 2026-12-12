@@ -80,7 +80,11 @@ object TimelineChain {
      */
     sealed interface AnchorCheck {
         data object Ok : AnchorCheck
-        data class Mismatch(val reason: String) : AnchorCheck
+        data class Mismatch(
+            val reason: HashChain.AnchorMismatchReason,
+            val anchorSequence: Long,
+            val headSequence: Long? = null
+        ) : AnchorCheck
     }
 
     /**
@@ -108,22 +112,23 @@ object TimelineChain {
         if (anchorSequence == null || anchorHash == null) return AnchorCheck.Ok
         if (events.isEmpty()) {
             return AnchorCheck.Mismatch(
-                "The timeline is empty, but event #$anchorSequence was recorded before. " +
-                    "Every event has been removed."
+                HashChain.AnchorMismatchReason.EMPTY_BUT_ANCHORED,
+                anchorSequence
             )
         }
         val headSequence = events.maxOf { it.sequence }
         if (headSequence < anchorSequence) {
             return AnchorCheck.Mismatch(
-                "The stored record ends at event #$headSequence, but event #$anchorSequence " +
-                    "was recorded before. Events were cut off the end."
+                HashChain.AnchorMismatchReason.TRUNCATED,
+                anchorSequence,
+                headSequence = headSequence
             )
         }
         val anchored = events.firstOrNull { it.sequence == anchorSequence }
         if (anchored == null || anchored.eventHash != anchorHash) {
             return AnchorCheck.Mismatch(
-                "The event at #$anchorSequence does not match the recorded hash. " +
-                    "The stored record was changed after writing."
+                HashChain.AnchorMismatchReason.ANCHORED_EVENT_CHANGED,
+                anchorSequence
             )
         }
         return AnchorCheck.Ok

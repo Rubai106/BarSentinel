@@ -3,12 +3,15 @@ package com.barsentinel.ui.auth
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.barsentinel.R
+import com.barsentinel.data.auth.AuthErrorCode
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.auth.AuthResult
 import com.barsentinel.data.auth.AuthState
 import com.barsentinel.data.auth.PasswordResetResult
 import com.barsentinel.data.auth.SignedInUser
 import com.barsentinel.data.local.UserDao
+import com.barsentinel.ui.UiMessage
 import com.barsentinel.data.local.UserEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,9 +37,9 @@ class AuthTestActivity : ComponentActivity()
  * restoration tests can script Loading → SignedIn → SignedOut.
  */
 private class FakeAuthRepository(
-    var registerResult: AuthResult = AuthResult.Failed("unused"),
-    var logInResult: AuthResult = AuthResult.Failed("unused"),
-    var resetResult: PasswordResetResult = PasswordResetResult.Failed("unused"),
+    var registerResult: AuthResult = AuthResult.Failed(AuthErrorCode.UNKNOWN),
+    var logInResult: AuthResult = AuthResult.Failed(AuthErrorCode.UNKNOWN),
+    var resetResult: PasswordResetResult = PasswordResetResult.Failed(AuthErrorCode.UNKNOWN),
     initialAuthState: AuthState = AuthState.SignedOut
 ) : AuthRepository {
     var registerCalled = false
@@ -115,8 +118,8 @@ class AuthModeEnforcementTest {
      */
     private fun runSubmit(
         mode: AuthMode,
-        registerResult: AuthResult = AuthResult.Failed("unused"),
-        logInResult: AuthResult = AuthResult.Failed("unused"),
+        registerResult: AuthResult = AuthResult.Failed(AuthErrorCode.UNKNOWN),
+        logInResult: AuthResult = AuthResult.Failed(AuthErrorCode.UNKNOWN),
         displayName: String = "Test Advocate",
         email: String = "test@example.com",
         password: String = "password123",
@@ -148,24 +151,24 @@ class AuthModeEnforcementTest {
     fun loginWithUnknownEmailSaysRegisterFirst() {
         val (state, repo, _) = runSubmit(
             AuthMode.LOGIN,
-            logInResult = AuthResult.Failed("No account with this email. Register first.")
+            logInResult = AuthResult.Failed(AuthErrorCode.NO_ACCOUNT)
         )
         assertTrue(repo.logInCalled)
         assertFalse(repo.registerCalled)
         assertNull(state.signedInUser)
-        assertEquals("No account with this email. Register first.", state.error)
+        assertEquals(UiMessage.Res(R.string.auth_error_no_account), state.error)
     }
 
     @Test
     fun registerWithExistingEmailSaysLogInInstead() {
         val (state, repo, _) = runSubmit(
             AuthMode.REGISTER,
-            registerResult = AuthResult.Failed("This account already exists. Log in instead.")
+            registerResult = AuthResult.Failed(AuthErrorCode.ACCOUNT_EXISTS)
         )
         assertTrue(repo.registerCalled)
         assertFalse(repo.logInCalled)
         assertNull(state.signedInUser)
-        assertEquals("This account already exists. Log in instead.", state.error)
+        assertEquals(UiMessage.Res(R.string.auth_error_account_exists), state.error)
     }
 
     @Test
@@ -185,11 +188,11 @@ class AuthModeEnforcementTest {
     fun wrongPasswordShowsPlainError() {
         val (state, repo, _) = runSubmit(
             AuthMode.LOGIN,
-            logInResult = AuthResult.Failed("Wrong email or password. Try again.")
+            logInResult = AuthResult.Failed(AuthErrorCode.WRONG_CREDENTIALS)
         )
         assertTrue(repo.logInCalled)
         assertNull(state.signedInUser)
-        assertEquals("Wrong email or password. Try again.", state.error)
+        assertEquals(UiMessage.Res(R.string.auth_error_wrong_credentials), state.error)
     }
 
     @Test
@@ -204,7 +207,7 @@ class AuthModeEnforcementTest {
             viewModel.setPassword("short")
             viewModel.setConfirmPassword("short")
             viewModel.submit()
-            assertEquals("Your password must be at least 8 characters.", viewModel.state.value.error)
+            assertEquals(UiMessage.Res(R.string.auth_error_password_short), viewModel.state.value.error)
             assertFalse(repo.registerCalled)
             assertFalse(repo.logInCalled)
         } finally {
@@ -228,7 +231,7 @@ class AuthModeEnforcementTest {
             }
             assertTrue(repo.resetCalled)
             assertEquals(
-                "Reset email sent to test@example.com. Check your inbox for the link.",
+                UiMessage.Res(R.string.auth_notice_reset_sent, listOf("test@example.com")),
                 final.notice
             )
             assertNull(final.error)
@@ -253,7 +256,7 @@ class AuthStateRestorationTest {
     @Test
     fun loadingIsDistinctFromSignedOutThenRestoresSession() {
         val repo = FakeAuthRepository(
-            AuthResult.Failed("unused"),
+            AuthResult.Failed(AuthErrorCode.UNKNOWN),
             initialAuthState = AuthState.Loading
         )
         val viewModel = AuthViewModel(repo, FakeUserDao())

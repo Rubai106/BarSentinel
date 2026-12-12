@@ -1,4 +1,8 @@
 package com.barsentinel.ui.buddy
+
+import com.barsentinel.ui.theme.BentoOnTile
+
+import com.barsentinel.ui.formatAppDateTime
 import com.barsentinel.ui.tierLabel
 import com.barsentinel.ui.statusLabel
 import com.barsentinel.ui.resolve
@@ -56,6 +60,12 @@ import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.buddy.BuddyListState
 import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.buddy.MissedCheckIn
+import com.barsentinel.domain.buddy.SosPresentation
+import com.barsentinel.domain.location.LocationSharing
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.barsentinel.domain.buddy.Proposal
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoButton
@@ -81,17 +91,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /** One envelope I watch: the accepted proposal, its live mirror, and its grace. */
 data class WatchingItem(
     val proposal: Proposal,
-    val mirror: EnvelopeMirror? = null,
-    /** Grace minutes from the advocate's Room envelope; 30 until it loads. */
-    val graceMinutes: Int = 30
-)
+    val mirror: EnvelopeMirror? = null
+) {
+    /** Grace from Firestore only (proposal, then mirror). */
+    val graceMinutes: Int get() = MissedCheckIn.graceFor(proposal, mirror)
+}
 
 /** Envelopes I watch: live status, with location only when something is wrong. */
 data class BuddyWatchingUiState(
@@ -112,7 +120,6 @@ class BuddyWatchingViewModel(container: AppContainer) : ViewModel() {
 
     private val authRepository = container.authRepository
     private val buddyRepository = container.buddyRepository
-    private val envelopeDao = container.envelopeDao
 
     private val _state = MutableStateFlow(BuddyWatchingUiState())
     val state: StateFlow<BuddyWatchingUiState> = _state.asStateFlow()
@@ -162,8 +169,7 @@ class BuddyWatchingViewModel(container: AppContainer) : ViewModel() {
                             }
                             WatchingItem(
                                 proposal = proposal,
-                                mirror = previous?.mirror,
-                                graceMinutes = previous?.graceMinutes ?: 30
+                                mirror = previous?.mirror
                             )
                         }
                     )
@@ -176,16 +182,6 @@ class BuddyWatchingViewModel(container: AppContainer) : ViewModel() {
                                 updateItem(proposal.envelopeId) { item ->
                                     item.copy(mirror = mirrorValue)
                                 }
-                            }
-                        }
-                        viewModelScope.launch {
-                            val envelope = envelopeDao.getVersion(
-                                proposal.envelopeId,
-                                proposal.version
-                            )
-                            val grace = envelope?.graceMinutes ?: 30
-                            updateItem(proposal.envelopeId) { item ->
-                                item.copy(graceMinutes = grace)
                             }
                         }
                     }
@@ -265,6 +261,16 @@ fun BuddyWatchingScreen(
         notificationsGranted = granted
     }
     var mapsError by remember { mutableStateOf<UiMessage?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsGranted = hasNotificationPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Column(
         modifier = Modifier
@@ -392,16 +398,17 @@ private fun WatchingCard(
 ) {
     val proposal = item.proposal
     val mirror = item.mirror
-    val isSos = mirror?.sosAtEpochMillis != null
-    val isMissed = mirror != null && MissedCheckIn.isMissed(mirror, nowEpochMillis, item.graceMinutes)
-    val showLocation = isSos || isMissed
+    val isSos = SosPresentation.isActiveSos(mirror)
+    val isMissed = mirror != null && MissedCheckIn.isMissed(proposal, mirror, nowEpochMillis)
+    val showLocation = SosPresentation.shouldShowSosLocation(mirror) || isMissed
     val lastLat = mirror?.lastKnownLat
     val lastLng = mirror?.lastKnownLng
-    // Live sharing: LIVE with coordinates present. The rules only
-    // allow coordinates while LIVE when sharingOn is true, so this
-    // can only be an explicit live share — never a healthy envelope
-    // that is not sharing.
-    val isSharingLive = mirror?.status == "LIVE" && lastLat != null && lastLng != null && !showLocation
+    val isSharingLive = mirror?.status == "LIVE" && mirror.sharingOn == true &&
+        lastLat != null && lastLng != null && !showLocation
+    val ageMinutes = LocationSharing.ageMinutes(
+        mirror?.locationUpdatedAtEpochMillis, nowEpochMillis
+    )
+    val approximate = LocationSharing.isApproximate(mirror?.locationAccuracyMeters)
     val isLive = mirror?.status == "LIVE"
 
     // One focal tile per state: saturated red only for SOS, brick-soft
@@ -413,8 +420,8 @@ private fun WatchingCard(
         isLive -> BentoTeal
         else -> BentoSurface
     }
-    val onFocal = if (isSos || isLive) Color.White else TextPrimary
-    val onFocalSecondary = if (isSos || isLive) Color.White else TextSecondary
+    val onFocal = if (isSos || isLive) BentoOnTile else TextPrimary
+    val onFocalSecondary = if (isSos || isLive) BentoOnTile else TextSecondary
 
     Column(modifier = Modifier.fillMaxWidth()) {
         BentoColumnCard(
@@ -454,7 +461,7 @@ private fun WatchingCard(
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     stringResource(R.string.buddy_watching_sos, proposal.advocateName),
-                    color = Color.White,
+                    color = BentoOnTile,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -494,6 +501,25 @@ private fun WatchingCard(
                     color = TextMuted,
                     fontSize = 13.sp
                 )
+                if (ageMinutes != null) {
+                    Text(
+                        if (ageMinutes <= 0L) {
+                            stringResource(R.string.buddy_watching_updated_just_now)
+                        } else {
+                            stringResource(
+                                R.string.buddy_watching_updated_minutes_ago,
+                                ageMinutes.toInt()
+                            )
+                        },
+                        color = TextMuted, fontSize = 13.sp
+                    )
+                }
+                if (approximate) {
+                    Text(
+                        stringResource(R.string.buddy_watching_approximate),
+                        color = TextMuted, fontSize = 13.sp
+                    )
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 BentoButton(
                     text = stringResource(R.string.buddy_watching_open_maps),
@@ -515,6 +541,25 @@ private fun WatchingCard(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
+                    if (ageMinutes != null) {
+                        Text(
+                            if (ageMinutes <= 0L) {
+                                stringResource(R.string.buddy_watching_updated_just_now)
+                            } else {
+                                stringResource(
+                                    R.string.buddy_watching_updated_minutes_ago,
+                                    ageMinutes.toInt()
+                                )
+                            },
+                            color = TextMuted, fontSize = 13.sp
+                        )
+                    }
+                    if (approximate) {
+                        Text(
+                            stringResource(R.string.buddy_watching_approximate),
+                            color = TextMuted, fontSize = 13.sp
+                        )
+                    }
                     Spacer(modifier = Modifier.height(10.dp))
                     BentoButton(
                         text = stringResource(R.string.buddy_watching_open_maps),
@@ -575,7 +620,7 @@ private fun StatusPill(mirror: EnvelopeMirror?, isSos: Boolean, isMissed: Boolea
         isMissed -> Triple(
             stringResource(R.string.buddy_watching_status_missed),
             BentoBrick,
-            Color.White
+            BentoOnTile
         )
         mirror == null -> Triple(
             stringResource(R.string.buddy_watching_status_waiting),
@@ -625,7 +670,5 @@ private fun openInMaps(context: Context, lat: Double, lng: Double): UiMessage? {
     }
 }
 
-private val timeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
-
-private fun formatLocalTime(epochMillis: Long): String =
-    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(timeFormatter)
+@Composable
+private fun formatLocalTime(epochMillis: Long): String = formatAppDateTime(epochMillis)

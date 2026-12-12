@@ -23,14 +23,30 @@ class SettingsValidationTest {
 
     @Test
     fun shortOwnPhoneIsRejectedInPlainWords() {
-        val error = SettingsValidation.validateOwnPhone("123")
-        assertTrue(error != null && error.contains("too short"))
+        assertEquals(
+            SettingsValidationError.PHONE_TOO_SHORT,
+            SettingsValidation.validateOwnPhone("123")
+        )
     }
 
     @Test
     fun longOwnPhoneIsRejectedInPlainWords() {
-        val error = SettingsValidation.validateOwnPhone("1234567890123456")
-        assertTrue(error != null && error.contains("too long"))
+        assertEquals(
+            SettingsValidationError.PHONE_TOO_LONG,
+            SettingsValidation.validateOwnPhone("1234567890123456")
+        )
+    }
+
+    @Test
+    fun phoneWithLettersIsRejectedNotStripped() {
+        assertEquals(
+            SettingsValidationError.PHONE_HAS_LETTERS,
+            SettingsValidation.validateOwnPhone("01712abc678")
+        )
+        assertEquals(
+            SettingsValidationError.PHONE_HAS_LETTERS,
+            SettingsValidation.validateContact("Ayesha", "call-me-01712345678")
+        )
     }
 
     @Test
@@ -41,14 +57,18 @@ class SettingsValidationTest {
 
     @Test
     fun contactNeedsAName() {
-        val error = SettingsValidation.validateContact("", "01712345678")
-        assertTrue(error != null && error.contains("name"))
+        assertEquals(
+            SettingsValidationError.CONTACT_NAME_MISSING,
+            SettingsValidation.validateContact("", "01712345678")
+        )
     }
 
     @Test
     fun contactNeedsAPhone() {
-        val error = SettingsValidation.validateContact("Ayesha", "")
-        assertTrue(error != null && error.contains("phone number"))
+        assertEquals(
+            SettingsValidationError.PHONE_MISSING,
+            SettingsValidation.validateContact("Ayesha", "")
+        )
     }
 
     @Test
@@ -102,8 +122,11 @@ class EngagementCompilerBaseIntervalTest {
         val result = EngagementCompiler.compile(plainInput(finishesAfterDark = true), 60)
         assertEquals(20, result.intervalMinutes)
         assertEquals(1, result.conflictNotes.size)
-        assertTrue(result.conflictNotes.single().contains("R-02"))
-        assertTrue(result.conflictNotes.single().contains("60-minute default"))
+        val note = result.conflictNotes.single()
+        assertEquals("R-02", note.winnerRuleId)
+        assertEquals(20, note.intervalMinutes)
+        assertEquals(60, note.baseIntervalMinutes)
+        assertTrue(note.overriddenRuleIds.isEmpty())
     }
 
     @Test
@@ -121,7 +144,7 @@ class EngagementCompilerBaseIntervalTest {
             45
         )
         assertEquals(15, result.intervalMinutes)
-        assertTrue(result.conflictNotes.single().contains("R-05"))
+        assertEquals("R-05", result.conflictNotes.single().winnerRuleId)
     }
 
     @Test

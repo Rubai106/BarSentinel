@@ -3,6 +3,7 @@ package com.barsentinel.ui.envelopes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.di.AppContainer
@@ -18,7 +19,8 @@ data class EnvelopesUiState(
 )
 
 class EnvelopesViewModel(
-    envelopeDao: EnvelopeDao
+    envelopeDao: EnvelopeDao,
+    authRepository: AuthRepository? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(EnvelopesUiState())
@@ -26,8 +28,13 @@ class EnvelopesViewModel(
 
     init {
         viewModelScope.launch {
-            envelopeDao.getLatestVersions().collect { envelopes ->
-                _state.update { it.copy(envelopes = envelopes, isLoading = false) }
+            val uid = authRepository?.currentUser()?.uid
+            if (uid == null) {
+                _state.update { it.copy(envelopes = emptyList(), isLoading = false) }
+            } else {
+                envelopeDao.getLatestVersionsForOwner(uid).collect { envelopes ->
+                    _state.update { it.copy(envelopes = envelopes, isLoading = false) }
+                }
             }
         }
     }
@@ -41,6 +48,6 @@ class EnvelopesViewModelFactory(
         require(modelClass.isAssignableFrom(EnvelopesViewModel::class.java)) {
             "Unknown ViewModel class: ${modelClass.name}"
         }
-        return EnvelopesViewModel(container.database.envelopeDao()) as T
+        return EnvelopesViewModel(container.database.envelopeDao(), container.authRepository) as T
     }
 }

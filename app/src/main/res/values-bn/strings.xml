@@ -25,6 +25,7 @@
     <string name="countdown_min_left">মিনিট বাকি</string>
 
     <!-- Auth -->
+    <string name="auth_checking_sign_in">আপনার সাইন-ইন যাচাই করা হচ্ছে…</string>
     <string name="auth_intro">আপনার ইমেইল ও পাসওয়ার্ড দিয়ে সাইন ইন করুন। BarSentinel আইনজীবীদের জন্য — আপনার অ্যাকাউন্ট দিয়েই আপনার খামগুলো জানে সেগুলো কার।</string>
     <string name="auth_firebase_not_setup_title">এই বিল্ডে Firebase এখনো সেট করা হয়নি।</string>
     <string name="auth_firebase_not_setup_body">আপনার Firebase প্রজেক্ট থেকে google-services.json ফাইলটি app ফোল্ডারে যোগ করে আবার বিল্ড করুন। তার আগে রেজিস্ট্রেশন ও লগইন কাজ করবে না।</string>
@@ -55,13 +56,11 @@
 
     <!-- Home -->
     <string name="home_vault_title">প্রমাণ ভল্ট</string>
-    <string name="home_vault_items">%1$dটি আইটেম</string>
+    <string name="home_vault_items">আইটেম: %1$dটি</string>
     <string name="home_envelopes_title">খাম</string>
     <string name="home_envelopes_saved">%1$dটি সংরক্ষিত</string>
     <string name="home_privacy">গোপনীয়তা কেন্দ্র</string>
     <string name="home_sign_out">সাইন আউট</string>
-    <string name="home_greeting">শুভ সন্ধ্যা</string>
-    <string name="home_advocate">আইনজীবী</string>
     <string name="home_no_live">কোনো লাইভ খাম নেই</string>
     <string name="home_no_live_hint">পরের কাজের আগে একটি শুরু করুন।</string>
     <string name="home_start_envelope">খাম শুরু করুন →</string>
@@ -72,7 +71,6 @@
     <string name="home_no_buddy">এখনো কোনো বাডি দেওয়া হয়নি</string>
     <string name="home_no_acceptance">এখনো কোনো গ্রহণযোগ্যতা রেকর্ড হয়নি।</string>
     <string name="home_open_envelope">খাম খুলুন →</string>
-    <string name="home_envelope_live">খাম লাইভ</string>
     <string name="home_checkin_progress">চেক-ইন %1$d / %2$d · প্রতি %3$d মিনিটে</string>
 
     <!-- Engagement types -->
@@ -122,7 +120,7 @@
     <string name="tier_high">হাই</string>
     <string name="tier_standard_desc">এ ধরনের কাজের জন্য সাধারণ সতর্কতা।</string>
     <string name="tier_elevated_desc">কিছু উত্তরে পরিকল্পনা সাধারণ স্তরের উপরে উঠেছে।</string>
-    <string name="tier_high_desc">উত্তরগুলো সবচেয়ে শক্ত পরিকল্পনা চায়: বাডির গ্রহণযোগ্যতা আবশ্যক এবং এস্ক্রো চালু।</string>
+    <string name="tier_high_desc">উত্তরগুলো সবচেয়ে শক্ত পরিকল্পনা চায়: বাডির গ্রহণযোগ্যতা জোরালোভাবে সুপারিশ করা হয় এবং এস্ক্রো চালু। তা ছাড়াও সতর্কবার্তাসহ লাইভ যাওয়া যায়।</string>
 
     <!-- Compile wizard -->
     <string name="compile_new_envelope">নতুন খাম</string>
@@ -172,7 +170,7 @@
     <string name="precautions_none">এই পরিকল্পনার জন্য কোনো সতর্কতা নেই।</string>
     <string name="precautions_none_hint">আপনার উত্তরে কোনো নিয়ম চালু হয়নি। সাধারণ চেক-ইন সময়সূচি প্রযোজ্য থাকবে।</string>
     <string name="precautions_required">আবশ্যক</string>
-    <string name="precautions_required_note">এগুলো ছাড়া খাম লাইভ করা যাবে না।</string>
+    <string name="precautions_required_note">পরিকল্পনা অনুযায়ী এগুলো দরকার — এগুলো ছাড়া লাইভ করলে তা রেকর্ড করা হয়।</string>
     <string name="precautions_recommended">সুপারিশকৃত</string>
     <string name="precautions_recommended_note">জোরালোভাবে সুপারিশ করা হচ্ছে। কারণ দিয়ে একটি বাদ দিতে পারেন — বাদ দেওয়াটা রেকর্ড থাকে।</string>
     <string name="precautions_consider">বিবেচনা করুন</string>
@@ -244,7 +242,7 @@
     <string name="envelope_detail_sos">SOS — আমার সাহায্য দরকার</string>
     <string name="envelope_detail_report_change">পরিবর্তন জানান</string>
     <string name="envelope_detail_report_incident">ঘটনা জানান</string>
-    <string name="envelope_detail_no_contacts">এখনো কোনো বিশ্বস্ত যোগাযোগ নেই। প্রথমে Contacts-এ বাডি যোগ করুন।</string>
+    <string name="envelope_detail_no_contacts">এখনো কোনো বিশ্বস্ত যোগাযোগ নেই। প্রথমে সেটিংসে বাডি যোগ করুন।</string>
     <string name="envelope_detail_your_buddy">আপনার বাডি</string>
     <string name="envelope_detail_error_sign_in">বাডি অনুরোধ পাঠাতে আবার সাইন ইন করুন।</string>
     <string name="envelope_detail_request_sent">%1$s-এর কাছে অনুরোধ পাঠানো হয়েছে</string>
@@ -261,9 +259,9 @@
     <string name="buddy_incoming_declined">প্রত্যাখ্যান করা হয়েছে</string>
     <string name="buddy_incoming_title">বাডি অনুরোধ</string>
     <string name="buddy_incoming_subtitle">যারা তাদের পরিকল্পনা দেখার জন্য আপনাকে বলেছে।</string>
-    <string name="buddy_incoming_save_phone">আগে Settings-এ আপনার ফোন নম্বর সংরক্ষণ করুন</string>
+    <string name="buddy_incoming_save_phone">আগে সেটিংসে আপনার ফোন নম্বর সংরক্ষণ করুন</string>
     <string name="buddy_incoming_save_phone_hint">বাডি অনুরোধ আপনার প্রোফাইলের ফোন নম্বর দিয়ে আপনাকে খুঁজে পায়।</string>
-    <string name="buddy_incoming_open_settings">Settings খুলুন</string>
+    <string name="buddy_incoming_open_settings">সেটিংস খুলুন</string>
     <string name="buddy_incoming_none">এখন কোনো বাডি অনুরোধ নেই।</string>
     <string name="buddy_incoming_privacy">সব ঠিক থাকলে আপনি শুধু স্ট্যাটাস দেখবেন — কোনো ম্যাপ নয়। চেক-ইন মিস হলে আপনি অ্যালার্ট ও SMS পাবেন।</string>
     <string name="buddy_incoming_working">কাজ চলছে…</string>
@@ -323,7 +321,7 @@
     <string name="sos_auth_unavailable_body">পাঠানোর আগে SOS-এর ডিভাইস প্রমাণীকরণ দরকার, এবং এই ফোন তা দিতে পারে না। তবুও নিচে ৯৯৯-এ কল করতে পারেন।</string>
     <string name="sos_sms_title">অনুমতি ছাড়া SOS টেক্সট পাঠাতে পারবে না</string>
     <string name="sos_sms_body_off">টেক্সটের অনুমতি বন্ধ, তাই SOS আপনার বাডিকে টেক্সট পাঠাতে পারবে না। তবুও নিচে ৯৯৯-এ কল করতে পারেন।</string>
-    <string name="sos_sms_body_first">SOS এই ফোন থেকে আপনার বাডি ও বিশ্বস্ত যোগাযোগদের একটি করে টেক্সট পাঠায়। অবস্থান শুধু SOS চালু হলেই পড়া হয়, ব্যাকগ্রাউন্ডে কখনো নয়।</string>
+    <string name="sos_sms_body_first">SOS এই ফোন থেকে আপনার বাডি ও বিশ্বস্ত যোগাযোগদের একটি করে টেক্সট পাঠায়। অবস্থান পড়া হয় SOS চালু হলে, অথবা লাইভ এনভেলপের জন্য লাইভ শেয়ারিং চালু থাকলে।</string>
     <string name="sos_allow_permissions">টেক্সট ও অবস্থানের অনুমতি দিন</string>
     <string name="sos_sending_in">%1$d সেকেন্ডে পাঠানো হবে</string>
     <string name="sos_sending_hint">আপনার বাডি ও বিশ্বস্ত যোগাযোগদের টেক্সট পাঠানো হবে। এখনই বাতিল করলে কিছুই পাঠানো হবে না।</string>
@@ -373,7 +371,7 @@
     <string name="settings_export_ready_line">প্রস্তুত: %1$s (%2$s)</string>
     <string name="settings_share_export">এক্সপোর্ট শেয়ার করুন</string>
     <string name="settings_delete">আমার ডেটা মুছে ফেলুন</string>
-    <string name="settings_delete_hint">এটি এই ফোনের প্রতিটি পরিকল্পনা, টাইমলাইন, ভল্ট আইটেম ও রিপোর্ট এবং আপনার BarSentinel অ্যাকাউন্ট মুছে ফেলবে। এটি আর ফেরানো যাবে না।</string>
+    <string name="settings_delete_hint">এটি এই ফোনের প্রতিটি পরিকল্পনা, টাইমলাইন, ভল্ট আইটেম ও রিপোর্ট এবং আপনার BarSentinel অ্যাকাউন্ট মুছে ফেলবে। শেয়ার করা লাইভ অবস্থান ও আপনার ফোন রেকর্ড আগে মুছে ফেলা হবে। ইতিমধ্যে পাঠানো বাডি অনুরোধ Firestore-এ থেকে যেতে পারে। এটি আর ফেরানো যাবে না।</string>
     <string name="settings_account_still_there">অ্যাকাউন্টটি এখনো আছে, তবে এই ফোনের সবকিছু এখনো মুছে ফেলতে পারেন।</string>
     <string name="settings_deleting">মোছা হচ্ছে…</string>
     <string name="settings_delete_local_only">শুধু এই ফোনের ডেটা মুছে ফেলুন</string>
@@ -398,7 +396,7 @@
     <string name="settings_contact_update_failed">যোগাযোগ আপডেট করা যায়নি। আবার চেষ্টা করুন।</string>
     <string name="settings_contact_removed">যোগাযোগ সরানো হয়েছে।</string>
     <string name="settings_contact_remove_failed">যোগাযোগ সরানো যায়নি। আবার চেষ্টা করুন।</string>
-    <string name="settings_export_ready">এক্সপোর্ট প্রস্তুত — %1$s। যেখানে পাঠাতে চান সেখানে পাঠাতে Share চাপুন।</string>
+    <string name="settings_export_ready">এক্সপোর্ট প্রস্তুত — %1$s। যেখানে পাঠাতে চান সেখানে পাঠাতে শেয়ার চাপুন।</string>
     <string name="settings_export_failed">এক্সপোর্ট ব্যর্থ হয়েছে। আবার চেষ্টা করুন।</string>
     <string name="settings_delete_failed">আপনার অ্যাকাউন্ট মোছা যায়নি। এই ফোনে আপনার ডেটা এখনো আছে। নিচে শুধু এই ফোনের ডেটা মুছে ফেলতে পারেন।</string>
     <string name="settings_delete_local_failed">এই ফোনের ডেটা মোছা যায়নি। আবার চেষ্টা করুন।</string>
@@ -426,12 +424,11 @@
     <string name="vault_photo_saved">ছবি ভল্টে সংরক্ষিত হয়েছে।</string>
     <string name="vault_note_saved">নোট ভল্টে সংরক্ষিত হয়েছে।</string>
     <string name="vault_photo_not_taken">ছবি তোলা হয়নি। আবার চেষ্টা করুন।</string>
-    <string name="vault_camera_off">ক্যামেরার অনুমতি বন্ধ আছে। ছবি তুলতে Settings-এ গিয়ে চালু করুন।</string>
+    <string name="vault_camera_off">ক্যামেরার অনুমতি বন্ধ আছে। ছবি তুলতে সেটিংসে গিয়ে চালু করুন।</string>
 
     <!-- Evidence detail -->
     <string name="vault_evidence_title">প্রমাণ</string>
     <string name="vault_item_not_found">আইটেম পাওয়া যায়নি। ফিরে গিয়ে আবার চেষ্টা করুন।</string>
-    <string name="vault_type">ধরন</string>
     <string name="vault_captured">ধারণের সময়</string>
     <string name="vault_envelope">খাম</string>
     <string name="vault_access_log">অ্যাক্সেস লগ</string>
@@ -503,6 +500,7 @@
     <string name="invalidation_newly_required">নতুন করে প্রয়োজন</string>
     <string name="invalidation_revise">পরিকল্পনা সংশোধন করুন</string>
     <string name="invalidation_revise_hint">সংশোধন করলে একটি নতুন সংস্করণ সংরক্ষিত হয়।</string>
+    <string name="invalidation_status_not_revisable">এই পরিকল্পনা আর সংশোধন করা যাবে না। শুধু খসড়া, প্রস্তাবিত বা লাইভ পরিকল্পনা বদলানো যায়।</string>
     <string name="field_engagement_type">কাজের ধরন</string>
     <string name="field_venue">স্থান</string>
     <string name="field_time">সময়</string>
@@ -515,8 +513,6 @@
 
     <!-- More -->
     <string name="more_title">আরও</string>
-    <string name="more_envelopes_sub">প্রস্তাবিত, লাইভ ও বন্ধ</string>
-    <string name="more_vault_sub">ছবি ও নোট, ক্যাপচারের সময় হ্যাশ করা</string>
     <string name="more_incidents">ঘটনার রিপোর্ট</string>
     <string name="more_incidents_sub">এই ফোনেই থাকে, কখনো পাঠানো হয় না</string>
     <string name="more_scenarios">সিনারিও পরীক্ষক</string>
@@ -529,22 +525,22 @@
     <!-- Privacy centre -->
     <string name="privacy_intro">BarSentinel এমনভাবে তৈরি যাতে আপনি দেখতে পারেন এটি কী করে। এই স্ক্রিনে আজ আপনার তথ্য দিয়ে অ্যাপ কী করে তা বলা আছে।</string>
     <string name="privacy_who">কে কী দেখে</string>
-    <string name="privacy_who_1">আপনার পরিকল্পনা, খসড়া ও টাইমলাইন এই ফোনেই থাকে — সার্ভারে কোনো কপি নেই, আর কেউ দেখতে পারে না। আপনার বাডি শুধু সেই খামগুলোই দেখে যেগুলো আপনি তাদের পাঠিয়েছেন এবং তারা গ্রহণ করেছে: স্ট্যাটাস ও চেক-ইনের সময়, আপনার খসড়া বা পুরো টাইমলাইন কখনো নয়।</string>
-    <string name="privacy_who_2">একটি জিনিস ফোন ছেড়ে যায়: সাইন-ইন। আপনার ইমেইল ও পাসওয়ার্ড Firebase (Google)-এ পাঠানো হয় যাচাই করতে এবং অপব্যবহার রোধ করতে — সঙ্গে সাইন-ইনের জন্য Firebase যে সংযোগ ও ডিভাইসের তথ্য স্বয়ংক্রিয়ভাবে সংগ্রহ করে: আপনার IP ঠিকানা, ইউজার-এজেন্ট ও ডিভাইসের তথ্য, এবং Firebase অ্যাপ আইডি। প্রক্রিয়া অনুযায়ী, সাইন-ইনটি আসল কি না তা যাচাই করতে একটি Play Integrity বা reCAPTCHA টোকেনও সংগ্রহ করা হয়। Firebase আপনার পাসওয়ার্ড হ্যাশ হিসেবে সংরক্ষণ করে — অ্যাপটি তা কখনো দেখে না বা সংরক্ষণ করে না। সাইন-ইনের জন্য ডিভাইস ছেড়ে যাওয়া এটুকুই; আপনার পরিকল্পনা, খসড়া ও টাইমলাইন ফোনেই থাকে।</string>
-    <string name="privacy_who_3">সব ঠিকঠাক চললে আপনার বাডি শুধু স্ট্যাটাস দেখে — যেমন, “১২ মিনিট আগে চেক-ইন হয়েছে, সময়মতো আছে”। আপনার অবস্থান বাডির কাছে যায় শুধু দুটি ক্ষেত্রে: সেই লাইভ খামের জন্য আপনি লাইভ অবস্থান শেয়ারিং চালু করলে, অথবা SOS চালু হলে। চেক-ইন মিস হলে আপনার বাডি সতর্কবার্তা পায়, কিন্তু অবস্থান দেখে শুধু যদি আপনি আগে থেকেই তা শেয়ার করে থাকেন। বাডি এসকেলেশন নিশ্চিত না করা পর্যন্ত আপনার দ্বিতীয় যোগাযোগ কিছুই দেখবে না।</string>
+    <string name="privacy_who_1">আপনার খসড়া, টাইমলাইন, ভল্ট ও ঘটনার রিপোর্ট এই ফোনেই থাকে। বাডির কাছে পরিকল্পনা পাঠালে, তারা যাতে উত্তর দিতে পারে সেজন্য একটি প্রস্তাবের কপি Firestore-এ (Google-এর ক্লাউড ডেটাবেস) যায়: আপনার নাম, কাজের ধরন ও এলাকা, শুরু ও শেষ হওয়ার সম্ভাব্য সময়, চেক-ইনের ব্যবধান ও গ্রেস, ঝুঁকির স্তর এবং স্ট্যাটাস। বাডি গ্রহণ বা বাতিল করার আগেই সেই প্রস্তাব দেখে — এভাবেই তারা সিদ্ধান্ত নেয়। গ্রহণ করার পর, Firestore-এ একটি স্ট্যাটাস মিররে থাকে খামের স্ট্যাটাস, শেষ ও পরের চেক-ইনের সময়, গ্রেস, এবং আপনার ফোন নম্বর ও একজন বিশ্বস্ত যোগাযোগের ফোন নম্বর, যাতে বাডি আপনাদের দুজনের সঙ্গেই যোগাযোগ করতে পারে। বাডি আপনার খসড়া, পুরো টাইমলাইন, ভল্ট বা রিপোর্ট কখনো দেখে না।</string>
+    <string name="privacy_who_2">সাইন-ইনও ফোন ছেড়ে যায়। আপনার ইমেইল ও পাসওয়ার্ড Firebase (Google)-এ পাঠানো হয় যাচাই করতে এবং অপব্যবহার রোধ করতে — সঙ্গে সাইন-ইনের জন্য Firebase যে সংযোগ ও ডিভাইসের তথ্য স্বয়ংক্রিয়ভাবে সংগ্রহ করে: আপনার IP ঠিকানা, ইউজার-এজেন্ট ও ডিভাইসের তথ্য, এবং Firebase অ্যাপ আইডি। প্রক্রিয়া অনুযায়ী, সাইন-ইনটি আসল কি না তা যাচাই করতে একটি Play Integrity বা reCAPTCHA টোকেনও সংগ্রহ করা হয়। Firebase আপনার পাসওয়ার্ড হ্যাশ হিসেবে সংরক্ষণ করে — অ্যাপটি তা কখনো দেখে না বা সংরক্ষণ করে না। বাডি অনুরোধের জন্য নিজের ফোন নম্বর সংরক্ষণ করলে, আপনার নাম ও সেই নম্বর Firestore-এও থাকে যাতে অনুরোধ এই ফোনটি খুঁজে পায়; নম্বর মুছে দিলে তা সেই খোঁজ থেকে সরে যায়।</string>
+    <string name="privacy_who_3">সব ঠিকঠাক চললে আপনার বাডি স্ট্যাটাস ও চেক-ইনের সময় দেখে — যেমন, “১২ মিনিট আগে চেক-ইন হয়েছে, সময়মতো আছে”। আপনার অবস্থান বাডির কাছে যায় শুধু দুটি ক্ষেত্রে: সেই লাইভ খামের জন্য আপনি লাইভ অবস্থান শেয়ারিং চালু করলে, অথবা SOS চালু হলে। চেক-ইন মিস হলে আপনার বাডি সতর্কবার্তা পায়, কিন্তু অবস্থান দেখে শুধু যদি আপনি আগে থেকেই তা শেয়ার করে থাকেন।</string>
     <string name="privacy_location">অবস্থান</string>
     <string name="privacy_location_body">আপনার অবস্থান সংগ্রহ করা হয় শুধু দুটি ক্ষেত্রে: লাইভ খাম চলার সময় আপনি লাইভ অবস্থান শেয়ারিং চালু করলে, অথবা SOS চালু হলে। শুধু সর্বশেষ অবস্থান রাখা হয় — কোনো ইতিহাস তৈরি হয় না। শুধু সেই ক্ষেত্রগুলোতেই তা আপনার বাডিকে দেখানো হয়। SOS চালু হলে, আপনার টাইমলাইনে SOS ইভেন্টে লেখা থাকে এর সঙ্গে অবস্থান গিয়েছিল কি না। শেয়ারিং বন্ধ করলে, অথবা খাম নিরাপদে বন্ধ হলে, শেয়ার করা অবস্থান মুছে ফেলা হয়।</string>
     <string name="privacy_cannot">BarSentinel যা করতে পারে না</string>
     <string name="privacy_cannot_1">এটি জরুরি সেবার প্রতিক্রিয়ার নিশ্চয়তা দিতে পারে না। SOS আপনার বাডি ও বিশ্বস্ত যোগাযোগদের টেক্সট পাঠায় এবং ৯৯৯ ডায়ালার খোলে — ডায়ালার নিজে কল করে না, এবং প্রতিক্রিয়া তাদের, অ্যাপের নয়। টেক্সট পৌঁছানোর নিশ্চয়তা নেই।</string>
     <string name="privacy_cannot_2">চেইনের কোথাও ডেটা সিগন্যাল ও সেলুলার সেবা না থাকলে, ডেলিভারির নিশ্চয়তা দেওয়া যায় না। SOS চালু হওয়ার সময় সিগন্যাল না থাকলে, অ্যাপটি টেক্সটটি এই ফোনে রেখে আবার চেষ্টা করে — সর্বোচ্চ ৫ বার, প্রতিবার অপেক্ষা দ্বিগুণ করে সর্বোচ্চ এক ঘণ্টা পর্যন্ত। তবুও পাঠানো না গেলে, মেসেজটি ব্যর্থ হিসেবে চিহ্নিত হয় এবং স্ক্রিনে তা জানিয়ে দেওয়া হয়।</string>
-    <string name="privacy_cannot_3">টাইমলাইনের হ্যাশ চেইন প্রমাণ করে সংরক্ষিত ইভেন্টগুলো অপরিবর্তিতভাবে একসঙ্গে যুক্ত আছে, এবং শেষ ইভেন্টের হ্যাশের একটি আলাদা রেকর্ড — ডেটাবেস থেকে আলাদা রাখা — শেষ থেকে কেটে ফেলা ইভেন্ট ধরে। এটি প্রমাণ করে না যে ইভেন্টগুলো নিজে সত্য ছিল, এটি আদালতে গ্রহণযোগ্যতা নির্ধারণ করে না, এবং ডেটাবেস ও সেই আলাদা রেকর্ড একসঙ্গে আবার লিখে ফেলা কেউ — তা বাতিল করতে পারে না।</string>
+    <string name="privacy_cannot_3">টাইমলাইনের হ্যাশ চেইন দেখায় সংরক্ষিত ইভেন্টগুলো অপরিবর্তিতভাবে একসঙ্গে যুক্ত আছে, এবং শেষ ইভেন্টের হ্যাশের একটি আলাদা রেকর্ড — ডেটাবেস থেকে আলাদা রাখা — শেষ থেকে কেটে ফেলা ইভেন্ট ধরে। এটি দেখায় না যে ইভেন্টগুলো নিজে সত্য ছিল, এটি আদালতে গ্রহণযোগ্যতা নির্ধারণ করে না, এবং ডেটাবেস ও সেই আলাদা রেকর্ড একসঙ্গে আবার লিখে ফেলা কেউ — তা বাতিল করতে পারে না।</string>
     <string name="privacy_cannot_4">কোনো পরিচয় যাচাই করা হয় না। BarSentinel বার কাউন্সিলের সদস্যপদ বা কোনো পেশাগত সনদ যাচাই করে না।</string>
     <string name="privacy_permissions">অনুমতি, যখন চাওয়া হয়</string>
-    <string name="privacy_permissions_body">অ্যাপটি ক্যামেরার অনুমতি চায় শুধু যখন আপনি ভল্টের জন্য ছবি তোলেন, এবং না বললে কী হবে তা জানিয়ে দেয়। অবস্থানের অনুমতি চাওয়া হয় শুধু যখন আপনি লাইভ অবস্থান শেয়ারিং চালু করেন, অথবা SOS স্ক্রিনে। টেক্সট মেসেজের অনুমতি SOS স্ক্রিনে চাওয়া হয়, কিছু পাঠানোর আগে। মিস হওয়া চেক-ইনের সতর্কবার্তা যাতে পৌঁছায়, সেজন্য বাডি স্ক্রিন খুললে নোটিফিকেশনের অনুমতি চাওয়া হয়।</string>
+    <string name="privacy_permissions_body">ক্যামেরার অনুমতি চাওয়া হয় শুধু যখন আপনি ক্যামেরা ব্যবহার করেন: ভল্টের জন্য ছবি তোলা, প্রোফাইলের ছবি তোলা, QR কার্ড স্ক্যান করা, অথবা SOS ভিডিও রেকর্ড করা। মাইক্রোফোনের অনুমতি চাওয়া হয় SOS অডিও রেকর্ডের জন্য। অবস্থানের অনুমতি চাওয়া হয় শুধু যখন আপনি লাইভ অবস্থান শেয়ারিং চালু করেন, অথবা SOS স্ক্রিনে। টেক্সট মেসেজের অনুমতি SOS স্ক্রিনে চাওয়া হয়, কিছু পাঠানোর আগে। মিস হওয়া চেক-ইনের সতর্কবার্তা যাতে পৌঁছায়, সেজন্য বাডি স্ক্রিন খুললে নোটিফিকেশনের অনুমতি চাওয়া হয়। প্রতিটি অনুরোধে না বললে কী হবে তা জানিয়ে দেওয়া হয়।</string>
     <string name="privacy_data">আপনার ডেটা</string>
     <string name="privacy_data_1">কোনো স্ক্রিনে ক্লায়েন্টের নাম, কেস নম্বর বা মামলার বিবরণ দরকার হয় না, এবং অ্যাপটি সেগুলো লিখতে নিরুৎসাহিত করে।</string>
-    <string name="privacy_data_2">আপনার ডেটা অ্যাপের অন-ডিভাইস ডেটাবেসে থাকে, এবং অ্যাপটি তা কোথাও ব্যাকআপ করে না: Android ব্যাকআপ বন্ধ, তাই আপনার রেকর্ড এই ফোনেই থাকে।</string>
-    <string name="privacy_data_3">আপনি Settings থেকে আপনার ডেটা এক্সপোর্ট করতে ও মুছে ফেলতে পারেন, নিশ্চিত করার আগে পরিণতি জানিয়ে।</string>
+    <string name="privacy_data_2">আপনার পরিকল্পনা, টাইমলাইন, ভল্ট ও রিপোর্ট অ্যাপের অন-ডিভাইস ডেটাবেসে থাকে, এবং অ্যাপটি সেগুলো কোথাও ব্যাকআপ করে না: Android ব্যাকআপ বন্ধ। যেসব কপি ফোন ছেড়ে যায় সেগুলো উপরে বলা হয়েছে — সাইন-ইন, বাডির প্রস্তাব ও স্ট্যাটাস মিরর, এবং বাডি অনুরোধের জন্য সংরক্ষণ করলে আপনার নাম ও ফোন নম্বর।</string>
+    <string name="privacy_data_3">আপনি সেটিংস থেকে আপনার ডেটা এক্সপোর্ট করতে ও মুছে ফেলতে পারেন, নিশ্চিত করার আগে পরিণতি জানিয়ে।</string>
     <string name="privacy_data_4">সাইন-ইন Firebase (Google) দিয়ে হয়: আপনার ইমেইল ও পাসওয়ার্ড যাচাইয়ের জন্য Google-এ পাঠানো হয়। BarSentinel তা আর কারো সঙ্গে শেয়ার করে না।</string>
     <string name="privacy_footer">এই স্ক্রিনে অ্যাপ আজ যেমন তৈরি, তেমনই বর্ণনা করা আছে। কোনো আচরণ যোগ হলে, এই স্ক্রিনও একই রিলিজে বদলে যাবে।</string>
 
@@ -573,9 +569,9 @@
     <string name="timeline_title">টাইমলাইন + যাচাই</string>
     <string name="timeline_intro">এই খামের প্রতিটি ইভেন্ট, ক্রমানুসারে, আগেরটির সঙ্গে যুক্ত হ্যাশসহ। আবার যাচাই করলে পুরো চেইন শুরু থেকে আবার পরীক্ষা করা হয়।</string>
     <string name="timeline_reverify">আবার যাচাই করুন</string>
-    <string name="timeline_chain_note">চেইন প্রমাণ করে এই রেকর্ড লেখার পর থেকে বদলায়নি, এবং শেষ ইভেন্টের হ্যাশের একটি আলাদা রেকর্ড — ডেটাবেস থেকে আলাদা রাখা — শেষ থেকে কেটে ফেলা ইভেন্ট ধরে। এটি প্রমাণ করে না যে ইভেন্টগুলো নিজে সত্য ছিল, এবং ডেটাবেস ও সেই আলাদা রেকর্ড একসঙ্গে আবার লিখে ফেলা কেউ — তা বাতিল করতে পারে না।</string>
+    <string name="timeline_chain_note">চেইন দেখায় এই রেকর্ড লেখার পর থেকে বদলায়নি, এবং শেষ ইভেন্টের হ্যাশের একটি আলাদা রেকর্ড — ডেটাবেস থেকে আলাদা রাখা — শেষ থেকে কেটে ফেলা ইভেন্ট ধরে। এটি দেখায় না যে ইভেন্টগুলো নিজে সত্য ছিল, এবং ডেটাবেস ও সেই আলাদা রেকর্ড একসঙ্গে আবার লিখে ফেলা কেউ — তা বাতিল করতে পারে না।</string>
     <string name="timeline_events">ইভেন্ট</string>
-    <string name="timeline_verdict_valid">চেইন অক্ষত · %1$dটি ইভেন্ট</string>
+    <string name="timeline_verdict_valid">চেইন অক্ষত · ইভেন্ট: %1$dটি</string>
     <string name="timeline_verdict_empty">এখনো কোনো ইভেন্ট নেই</string>
     <string name="timeline_verdict_broken">ইভেন্ট #%1$d-এ ভাঙা</string>
     <string name="timeline_verdict_incomplete">রেকর্ড অসম্পূর্ণ</string>

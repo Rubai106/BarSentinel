@@ -15,6 +15,8 @@
     <string name="qr_scan_title">কার্ড স্ক্যান করুন</string>
     <string name="qr_scan_hint">ক্যামেরা অন্য আইনজীবীর QR কার্ডের দিকে ধরুন।</string>
     <string name="qr_camera_denied">ক্যামেরা বন্ধ আছে, তাই কোনো কার্ড স্ক্যান করা যাবে না। ফোনের সেটিংস থেকে এটি চালু করতে পারেন।</string>
+    <string name="qr_camera_try_again">আবার চেষ্টা করুন</string>
+    <string name="qr_open_app_settings">অ্যাপ সেটিংস খুলুন</string>
     <string name="qr_camera_failed">ক্যামেরা চালু করা যায়নি। আবার চেষ্টা করুন।</string>
     <string name="qr_not_a_card">এটি BarSentinel-এর কার্ড নয়।</string>
     <string name="qr_scan_again">আবার স্ক্যান করুন</string>

@@ -55,6 +55,7 @@ import com.barsentinel.BarSentinelApp
 import android.content.Intent
 import androidx.core.content.FileProvider
 import com.barsentinel.data.pdf.IncidentPdfRenderer
+import com.barsentinel.domain.envelope.EnvelopeLifecycle
 import com.barsentinel.domain.incident.IncidentPdfContentBuilder
 import com.barsentinel.domain.incident.IncidentPdfLabels
 import com.barsentinel.domain.incident.IncidentPdfRecord
@@ -62,6 +63,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.EvidenceDao
@@ -69,7 +71,9 @@ import com.barsentinel.data.local.EvidenceItemEntity
 import com.barsentinel.data.local.IncidentDao
 import com.barsentinel.data.local.IncidentRecordEntity
 import com.barsentinel.di.AppContainer
+import com.barsentinel.domain.incident.IncidentNarrativeKeys
 import com.barsentinel.domain.incident.evidenceIdsFromCsv
+import com.barsentinel.domain.incident.parseNarrativeFields
 import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoButton
@@ -87,6 +91,8 @@ import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
@@ -106,21 +112,29 @@ data class IncidentsUiState(
  */
 class IncidentsViewModel(
     incidentDao: IncidentDao,
-    envelopeDao: EnvelopeDao
+    envelopeDao: EnvelopeDao,
+    authRepository: AuthRepository? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(IncidentsUiState())
     val state: StateFlow<IncidentsUiState> = _state.asStateFlow()
 
     init {
+        val uid = authRepository?.currentUser()?.uid
         viewModelScope.launch {
-            incidentDao.getAll().collect { records ->
-                _state.update { it.copy(records = records, isLoading = false) }
+            if (uid == null) {
+                _state.update { it.copy(records = emptyList(), isLoading = false) }
+            } else {
+                incidentDao.getAllForOwner(uid).collect { records ->
+                    _state.update { it.copy(records = records, isLoading = false) }
+                }
             }
         }
         viewModelScope.launch {
-            envelopeDao.getLatestVersions().collect { envelopes ->
-                _state.update { it.copy(envelopes = envelopes) }
+            if (uid != null) {
+                envelopeDao.getLatestVersionsForOwner(uid).collect { envelopes ->
+                    _state.update { it.copy(envelopes = envelopes) }
+                }
             }
         }
     }
@@ -134,7 +148,7 @@ class IncidentsViewModelFactory(
         require(modelClass.isAssignableFrom(IncidentsViewModel::class.java)) {
             "Unknown ViewModel class: ${modelClass.name}"
         }
-        return IncidentsViewModel(container.incidentDao, container.envelopeDao) as T
+        return IncidentsViewModel(container.incidentDao, container.envelopeDao, container.authRepository) as T
     }
 }
 
@@ -151,7 +165,8 @@ class IncidentDetailViewModel(
     private val envelopeId: String,
     incidentDao: IncidentDao,
     envelopeDao: EnvelopeDao,
-    evidenceDao: EvidenceDao
+    evidenceDao: EvidenceDao,
+    authRepository: AuthRepository? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(IncidentDetailUiState())
@@ -159,7 +174,12 @@ class IncidentDetailViewModel(
 
     init {
         viewModelScope.launch {
-            incidentDao.getAll().collect { records ->
+            val uid = authRepository?.currentUser()?.uid
+            if (uid == null) {
+                _state.update { it.copy(record = null, isLoading = false) }
+                return@launch
+            }
+            incidentDao.getAllForOwner(uid).collect { records ->
                 _state.update {
                     it.copy(
                         record = records.firstOrNull { r -> r.envelopeId == envelopeId },
@@ -175,8 +195,11 @@ class IncidentDetailViewModel(
             }
         }
         viewModelScope.launch {
+            val uid = authRepository?.currentUser()?.uid
             evidenceDao.getByEnvelope(envelopeId).collect { items ->
-                _state.update { it.copy(evidenceItems = items) }
+                _state.update {
+                    it.copy(evidenceItems = items.filter { item -> item.ownerId == uid })
+                }
             }
         }
     }
@@ -195,21 +218,20 @@ class IncidentDetailViewModelFactory(
             envelopeId,
             container.incidentDao,
             container.envelopeDao,
-            container.evidenceDao
+            container.evidenceDao,
+            container.authRepository
         ) as T
     }
 }
 
 /**
  * Incidents list with the envelope picker kept inside the screen.
- * [onNewReport] fires when the picker opens; [onNewReportFor] fires
- * with the envelope the user picks. [onOpenIncident] opens the detail
- * for a record, keyed by envelopeId.
+ * [onNewReportFor] fires with the envelope the user picks.
+ * [onOpenIncident] opens the detail for a record, keyed by envelopeId.
  */
 @Composable
 fun IncidentsScreen(
     onOpenIncident: (String) -> Unit,
-    onNewReport: () -> Unit,
     onNewReportFor: (String) -> Unit,
     onOpenEvidence: (String) -> Unit,
     onBack: () -> Unit
@@ -233,8 +255,12 @@ fun IncidentsScreen(
         }
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                // weight(1f), not fillMaxSize(): a fillMaxSize child of
+                // this Column measures a full screen tall, so the bottom
+                // (below the back button) could never be scrolled into view.
+                .weight(1f)
                 .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
                 .padding(bottom = 32.dp)
@@ -279,11 +305,11 @@ fun IncidentsScreen(
                                 isProposed -> BentoMustardSoft
                                 else -> BentoSlate
                             }
-                            val primaryColor = if (isProposed) BentoMustardInk else Color.White
+                            val primaryColor = if (isProposed) BentoMustardInk else BentoOnTile
                             val secondaryColor = if (isProposed) {
                                 BentoMustardInk.copy(alpha = 0.8f)
                             } else {
-                                Color.White.copy(alpha = 0.85f)
+                                BentoOnTileMuted
                             }
                             BentoColumnCard(
                                 modifier = Modifier.fillMaxWidth(),
@@ -337,12 +363,9 @@ fun IncidentsScreen(
             // The one obvious action.
             BentoButton(
                 text = stringResource(R.string.incidents_new_report),
-                onClick = {
-                    showPicker = true
-                    onNewReport()
-                },
+                onClick = { showPicker = true },
                 containerColor = BentoTeal,
-                contentColor = Color.White
+                contentColor = BentoOnTile
             )
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -378,11 +401,15 @@ fun IncidentsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     state.records.forEach { record ->
                         val recordEnvelope = state.envelopes.firstOrNull { it.id == record.envelopeId }
-                        val isClosed = recordEnvelope?.status == "CLOSED"
+                        // "CLOSED" is not a stored status; the terminal
+                        // statuses are CLOSED_SAFE / CLOSED_SOS / EXPIRED.
+                        val isClosed = recordEnvelope?.let {
+                            EnvelopeLifecycle.isTerminal(it.status)
+                        } == true
                         val containerColor = if (isClosed) BentoSlate else BentoSurface
-                        val primaryColor = if (isClosed) Color.White else BentoInk
+                        val primaryColor = if (isClosed) BentoOnTile else BentoInk
                         val secondaryColor = if (isClosed) {
-                            Color.White.copy(alpha = 0.85f)
+                            BentoOnTileMuted
                         } else {
                             TextMuted
                         }
@@ -448,11 +475,11 @@ fun IncidentsScreen(
             BentoColumnCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = BentoSlate,
-                contentColor = Color.White
+                contentColor = BentoOnTile
             ) {
                 Text(
                     stringResource(R.string.incidents_recorded_local),
-                    color = Color.White,
+                    color = BentoOnTile,
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Bold
@@ -494,8 +521,12 @@ fun IncidentDetailScreen(
         }
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                // weight(1f), not fillMaxSize(): a fillMaxSize child of
+                // this Column measures a full screen tall, so the bottom
+                // (below the back button) could never be scrolled into view.
+                .weight(1f)
                 .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
                 .padding(bottom = 32.dp)
@@ -521,7 +552,7 @@ fun IncidentDetailScreen(
             BentoColumnCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = BentoSlate,
-                contentColor = Color.White
+                contentColor = BentoOnTile
             ) {
                 BentoIconChip(
                     icon = Icons.Filled.Report,
@@ -531,7 +562,7 @@ fun IncidentDetailScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     incidentCategoryLabel(record.category),
-                    color = Color.White,
+                    color = BentoOnTile,
                     fontSize = 26.sp,
                     lineHeight = 31.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -540,7 +571,7 @@ fun IncidentDetailScreen(
                     Spacer(modifier = Modifier.height(5.dp))
                     Text(
                         "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}",
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = BentoOnTileMuted,
                         fontSize = 14.sp,
                         lineHeight = 19.sp
                     )
@@ -548,7 +579,28 @@ fun IncidentDetailScreen(
             }
             Spacer(modifier = Modifier.height(12.dp))
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                Text(record.narrative, color = BentoInk, fontSize = 15.sp, lineHeight = 22.sp)
+                // Stored narrative is JSON (legacy: labelled text);
+                // show the fields, multi-line values intact.
+                val fields = parseNarrativeFields(record.narrative)
+                val rows = listOf(
+                    R.string.incident_form_when_label to fields[IncidentNarrativeKeys.TIME],
+                    R.string.incident_form_where_label to fields[IncidentNarrativeKeys.LOCATION],
+                    R.string.incident_form_impact_other_label to fields[IncidentNarrativeKeys.IMPACT],
+                    null to fields[IncidentNarrativeKeys.DESCRIPTION]
+                )
+                rows.forEach { (labelRes, value) ->
+                    if (!value.isNullOrBlank()) {
+                        if (labelRes != null) {
+                            Text(
+                                stringResource(labelRes),
+                                color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                        }
+                        Text(value, color = BentoInk, fontSize = 15.sp, lineHeight = 22.sp)
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                }
             }
             if (!record.outcome.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(12.dp))
@@ -594,12 +646,12 @@ fun IncidentDetailScreen(
                         val primaryColor = when (item.type) {
                             "PHOTO" -> BentoInk
                             "AUDIO" -> BentoMustardInk
-                            else -> Color.White
+                            else -> BentoOnTile
                         }
                         val secondaryColor = when (item.type) {
                             "PHOTO" -> TextMuted
                             "AUDIO" -> BentoMustardInk.copy(alpha = 0.8f)
-                            else -> Color.White.copy(alpha = 0.85f)
+                            else -> BentoOnTileMuted
                         }
                         val typeIcon = when (item.type) {
                             "PHOTO" -> Icons.Filled.PhotoCamera
@@ -644,15 +696,15 @@ fun IncidentDetailScreen(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { onOpenEvidence(id) },
                             containerColor = BentoSlate,
-                            contentColor = Color.White
+                            contentColor = BentoOnTile
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(id, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Text(id, color = BentoOnTile, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             }
                             Icon(
                                 Icons.Filled.ChevronRight,
                                 contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.85f)
+                                tint = BentoOnTileMuted
                             )
                         }
                     }
@@ -663,11 +715,11 @@ fun IncidentDetailScreen(
             BentoColumnCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = BentoSlate,
-                contentColor = Color.White
+                contentColor = BentoOnTile
             ) {
                 Text(
                     stringResource(R.string.incidents_recorded_local),
-                    color = Color.White,
+                    color = BentoOnTile,
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Bold
@@ -720,9 +772,11 @@ fun IncidentDetailScreen(
                                 labels
                             )
                             val file = withContext(Dispatchers.IO) {
+                                val exportDir = File(context.cacheDir, "exports")
+                                    .apply { mkdirs() }
                                 IncidentPdfRenderer.render(
                                     content,
-                                    File(context.cacheDir, IncidentPdfRenderer.fileNameFor(currentRecord.envelopeId))
+                                    File(exportDir, IncidentPdfRenderer.fileNameFor(currentRecord.envelopeId))
                                 )
                             }
                             val uri = FileProvider.getUriForFile(
@@ -747,7 +801,7 @@ fun IncidentDetailScreen(
                 },
                 enabled = !isPreparingPdf,
                 containerColor = BentoTeal,
-                contentColor = Color.White
+                contentColor = BentoOnTile
             )
             if (pdfFailed) {
                 Spacer(modifier = Modifier.height(12.dp))

@@ -1,7 +1,10 @@
 package com.barsentinel.ui.qr
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -51,12 +54,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.R
+import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.local.ContactDao
 import com.barsentinel.data.local.ContactEntity
 import com.barsentinel.di.AppContainer
@@ -64,6 +70,7 @@ import com.barsentinel.domain.qr.QrCard
 import com.barsentinel.domain.qr.QrCardPayload
 import com.barsentinel.domain.settings.SettingsValidation
 import com.barsentinel.ui.UiMessage
+import com.barsentinel.ui.toUiMessage
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoPill
@@ -75,6 +82,7 @@ import com.barsentinel.ui.theme.BentoInk
 import com.barsentinel.ui.theme.BentoMustardInk
 import com.barsentinel.ui.theme.BentoMustardSoft
 import com.barsentinel.ui.theme.BentoSlate
+import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealDeep
@@ -93,7 +101,6 @@ import com.google.zxing.common.HybridBinarizer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.EnumMap
@@ -119,7 +126,8 @@ data class QrScanUiState(
 )
 
 class QrScanViewModel(
-    private val contactDao: ContactDao
+    private val contactDao: ContactDao,
+    private val authRepository: AuthRepository? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(QrScanUiState())
@@ -158,7 +166,7 @@ class QrScanViewModel(
         val validationError = SettingsValidation.validateContact(name, phone)
         if (validationError != null) {
             _state.update {
-                it.copy(message = UiMessage.Text(validationError), messageIsError = true)
+                it.copy(message = validationError.toUiMessage(), messageIsError = true)
             }
             return
         }
@@ -167,7 +175,9 @@ class QrScanViewModel(
         _state.update { it.copy(isSaving = true, message = null, messageIsError = false) }
         viewModelScope.launch {
             runCatching {
-                val alreadyThere = contactDao.getAll().first().any { contact ->
+                val uid = authRepository?.currentUser()?.uid
+                    ?: throw IllegalStateException("Nobody is signed in")
+                val alreadyThere = contactDao.getAllForOwnerList(uid).any { contact ->
                     SettingsValidation.normalizedPhone(contact.phone) == normalizedPhone
                 }
                 if (alreadyThere) {
@@ -178,7 +188,8 @@ class QrScanViewModel(
                             id = UUID.randomUUID().toString(),
                             name = trimmedName,
                             phone = normalizedPhone,
-                            relationshipLabel = ""
+                            relationshipLabel = "",
+                            ownerId = uid
                         )
                     )
                     true
@@ -224,7 +235,7 @@ class QrScanViewModelFactory(
         require(modelClass.isAssignableFrom(QrScanViewModel::class.java)) {
             "Unknown ViewModel class: ${modelClass.name}"
         }
-        return QrScanViewModel(container.contactDao) as T
+        return QrScanViewModel(container.contactDao, container.authRepository) as T
     }
 }
 
@@ -260,6 +271,23 @@ fun QrScanScreen(onBack: () -> Unit) {
             permissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
+    // Returning from the app-settings deep link: pick up a camera
+    // permission granted there without making the user leave and
+    // re-enter this screen.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME &&
+                permission == CameraPermission.Denied &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                permission = CameraPermission.Granted
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Column(
         modifier = Modifier
@@ -275,13 +303,19 @@ fun QrScanScreen(onBack: () -> Unit) {
         }
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                // weight(1f), not fillMaxSize(): a fillMaxSize child of
+                // this Column measures a full screen tall, so the bottom
+                // (below the back button) could never be scrolled into
+                // view. imePadding comes before the scroll so the
+                // keyboard shrinks the viewport instead of covering it.
+                .weight(1f)
+                .align(Alignment.CenterHorizontally)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
                 .padding(bottom = 32.dp)
-                .widthIn(max = 560.dp)
-                .align(Alignment.CenterHorizontally)
         ) {
             Text(
                 stringResource(R.string.qr_scan_title),
@@ -301,8 +335,33 @@ fun QrScanScreen(onBack: () -> Unit) {
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     BentoButton(
+                        text = stringResource(R.string.qr_camera_try_again),
+                        onClick = {
+                            permissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    BentoButton(
+                        text = stringResource(R.string.qr_open_app_settings),
+                        onClick = {
+                            // Deep link to this app's system settings,
+                            // where the camera permission can be turned
+                            // on after a permanent denial.
+                            val settingsIntent = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null)
+                            )
+                            runCatching { context.startActivity(settingsIntent) }
+                        },
+                        containerColor = BentoSurface,
+                        contentColor = BentoTeal
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    BentoButton(
                         text = stringResource(R.string.common_back),
-                        onClick = onBack
+                        onClick = onBack,
+                        containerColor = BentoSurfaceMuted,
+                        contentColor = BentoInk
                     )
                 }
                 state.phase == QrScanPhase.Scanning -> {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -25,13 +26,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barsentinel.domain.compiler.EngagementCompiler
 import com.barsentinel.domain.compiler.ScenarioOutcome
 import com.barsentinel.domain.compiler.ScenarioSuite
+import com.barsentinel.ui.scenarioCaseLabel
+import com.barsentinel.ui.scenarioProblemLabel
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoPill
@@ -45,6 +47,8 @@ import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
 
 /**
  * Scenario tester (spec §11, §17, Gate G1). Runs the same 33-case suite the
@@ -75,6 +79,8 @@ fun ScenarioTesterScreen(onBack: () -> Unit) {
                 // the case list (below the back button) could never be
                 // scrolled into view.
                 .weight(1f)
+                .align(Alignment.CenterHorizontally)
+                .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
@@ -98,11 +104,11 @@ fun ScenarioTesterScreen(onBack: () -> Unit) {
             BentoColumnCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = if (allPassed) BentoTeal else BentoBrick,
-                contentColor = Color.White
+                contentColor = BentoOnTile
             ) {
                 Text(
                     stringResource(R.string.scenario_passed, passed, outcomes.size),
-                    color = Color.White,
+                    color = BentoOnTile,
                     fontSize = 28.sp,
                     lineHeight = 33.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -114,7 +120,7 @@ fun ScenarioTesterScreen(onBack: () -> Unit) {
                     } else {
                         stringResource(R.string.scenario_gate_fails)
                     },
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = BentoOnTileMuted,
                     fontSize = 14.sp,
                     lineHeight = 19.sp
                 )
@@ -153,14 +159,19 @@ private fun CaseGroup(title: String, outcomes: List<ScenarioOutcome>) {
                     BentoPill(
                         text = if (outcome.passed) stringResource(R.string.scenario_pass) else stringResource(R.string.scenario_fail),
                         containerColor = if (outcome.passed) BentoTeal else BentoBrick,
-                        contentColor = Color.White
+                        contentColor = BentoOnTile
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(outcome.label, color = TextPrimary, fontSize = 14.sp, lineHeight = 19.sp)
+                Text(scenarioCaseLabel(outcome.id, outcome.label), color = TextPrimary, fontSize = 14.sp, lineHeight = 19.sp)
                 if (!outcome.passed) {
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(outcome.detail, color = Danger, fontSize = 13.sp, lineHeight = 18.sp)
+                    Text(
+                        outcome.problems.joinToString("; ") { scenarioProblemLabel(it) },
+                        color = Danger,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
                 }
             }
         }

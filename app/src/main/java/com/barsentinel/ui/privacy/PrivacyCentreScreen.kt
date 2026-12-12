@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoBrick
 import com.barsentinel.ui.theme.BentoBrickSoft
@@ -67,14 +68,18 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
         }
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                // weight(1f), not fillMaxSize(): a fillMaxSize child of
+                // this Column measures a full screen tall, so the bottom
+                // (below the back button) could never be scrolled into
+                // view. widthIn/align come before the scroll so the cap
+                // actually constrains the column on wide screens.
+                .weight(1f)
+                .align(Alignment.CenterHorizontally)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
                 .padding(bottom = 32.dp)
-                // Wide screens (600dp+): keep the text at a readable
-                // line length instead of stretching edge to edge.
-                .widthIn(max = 560.dp)
-                .align(Alignment.CenterHorizontally)
         ) {
             Text(
                 stringResource(R.string.home_privacy),
@@ -88,7 +93,7 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
             BentoColumnCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = BentoTeal,
-                contentColor = Color.White
+                contentColor = BentoOnTile
             ) {
                 BentoIconChip(
                     icon = Icons.Filled.Shield,
@@ -98,7 +103,7 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     stringResource(R.string.privacy_intro),
-                    color = Color.White,
+                    color = BentoOnTile,
                     fontSize = 17.sp,
                     lineHeight = 24.sp,
                     fontWeight = FontWeight.Bold

@@ -27,6 +27,20 @@ interface EnvelopeDao {
             "(SELECT MAX(version) FROM envelopes WHERE id = e.id) ORDER BY createdAtEpochMillis DESC"
     )
     fun getLatestVersions(): Flow<List<EnvelopeEntity>>
+
+    /** Latest versions owned by [ownerId] only — a second account sees none of the first's plans. */
+    @Query(
+        "SELECT * FROM envelopes e WHERE e.ownerId = :ownerId AND version = " +
+            "(SELECT MAX(version) FROM envelopes WHERE id = e.id) ORDER BY createdAtEpochMillis DESC"
+    )
+    fun getLatestVersionsForOwner(ownerId: String): Flow<List<EnvelopeEntity>>
+
+    /** Every version of every envelope the owner has (export). */
+    @Query("SELECT * FROM envelopes WHERE ownerId = :ownerId ORDER BY id ASC, version ASC")
+    suspend fun getAllVersionsForOwner(ownerId: String): List<EnvelopeEntity>
+
+    @Query("SELECT * FROM envelopes WHERE id = :id ORDER BY version DESC LIMIT 1")
+    suspend fun getLatestVersion(id: String): EnvelopeEntity?
 }
 
 /** Append-only timeline access. There is intentionally no update or delete. */
@@ -59,6 +73,22 @@ interface ContactDao {
 
     @Query("DELETE FROM contacts WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("SELECT * FROM contacts WHERE ownerId = :ownerId ORDER BY name ASC")
+    fun getAllForOwner(ownerId: String): Flow<List<ContactEntity>>
+
+    @Query("SELECT * FROM contacts WHERE ownerId = :ownerId ORDER BY name ASC")
+    suspend fun getAllForOwnerList(ownerId: String): List<ContactEntity>
+
+    /** Atomic edit: one UPDATE, never delete+insert (a crash between them lost the contact). */
+    @Query(
+        "UPDATE contacts SET name = :name, phone = :phone, " +
+            "relationshipLabel = :relationshipLabel WHERE id = :id AND ownerId = :ownerId"
+    )
+    suspend fun updateOwned(id: String, ownerId: String, name: String, phone: String, relationshipLabel: String): Int
+
+    @Query("DELETE FROM contacts WHERE id = :id AND ownerId = :ownerId")
+    suspend fun deleteOwned(id: String, ownerId: String): Int
 }
 
 @Dao
@@ -78,6 +108,16 @@ interface EvidenceDao {
     /** Appends to the item's local access log (e.g. a "Viewed …" line). */
     @Query("UPDATE evidence_items SET accessLogReference = :accessLog WHERE id = :id")
     suspend fun updateAccessLog(id: String, accessLog: String)
+
+    @Query("SELECT * FROM evidence_items WHERE ownerId = :ownerId ORDER BY capturedAtEpochMillis DESC")
+    fun getAllForOwner(ownerId: String): Flow<List<EvidenceItemEntity>>
+
+    @Query("SELECT * FROM evidence_items WHERE ownerId = :ownerId ORDER BY capturedAtEpochMillis DESC")
+    suspend fun getAllForOwnerList(ownerId: String): List<EvidenceItemEntity>
+
+    /** Re-attach an item to another envelope (or "unfiled"), owner-checked. */
+    @Query("UPDATE evidence_items SET envelopeId = :envelopeId WHERE id = :id AND ownerId = :ownerId")
+    suspend fun reassignOwned(id: String, ownerId: String, envelopeId: String): Int
 }
 
 @Dao
@@ -85,8 +125,30 @@ interface OutboxDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(message: OutboxMessageEntity)
 
-    @Query("SELECT * FROM outbox_messages WHERE state = 'QUEUED' ORDER BY nextRetryAtEpochMillis ASC")
+    /** QUEUED plus SENDING rows whose claim lease expired (process died mid-send). */
+    @Query(
+        "SELECT * FROM outbox_messages WHERE state IN ('QUEUED','SENDING') " +
+            "ORDER BY nextRetryAtEpochMillis ASC"
+    )
     suspend fun getPending(): List<OutboxMessageEntity>
+
+    /** Atomic claim: only one drain wins a QUEUED/expired-SENDING row. Returns rows claimed. */
+    @Query(
+        "UPDATE outbox_messages SET state = 'SENDING', nextRetryAtEpochMillis = :leaseUntil " +
+            "WHERE id = :id AND (state = 'QUEUED' OR " +
+            "(state = 'SENDING' AND (nextRetryAtEpochMillis IS NULL OR nextRetryAtEpochMillis <= :now)))"
+    )
+    suspend fun claim(id: String, now: Long, leaseUntil: Long): Int
+
+    @Query("SELECT MIN(nextRetryAtEpochMillis) FROM outbox_messages WHERE state IN ('QUEUED','SENDING')")
+    suspend fun earliestPendingRetryAt(): Long?
+
+    /** Prune terminal rows from older SOS batches (latest batch kept for display). */
+    @Query(
+        "DELETE FROM outbox_messages WHERE envelopeId = :envelopeId " +
+            "AND state IN ('SENT','DELIVERED','FAILED') AND id NOT LIKE :keepPrefix || '%'"
+    )
+    suspend fun pruneTerminalExceptBatch(envelopeId: String, keepPrefix: String): Int
 
     @Query("UPDATE outbox_messages SET state = :state, channelAttempts = :attempts WHERE id = :id")
     suspend fun updateState(id: String, state: String, attempts: Int)

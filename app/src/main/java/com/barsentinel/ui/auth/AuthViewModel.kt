@@ -5,6 +5,11 @@ import com.barsentinel.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import android.content.Context
+import com.barsentinel.data.auth.AuthErrorCode
+import com.barsentinel.data.buddy.AccountCleanup
+import com.barsentinel.data.buddy.BuddyRepository
+import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.auth.AuthResult
 import com.barsentinel.data.auth.AuthState
@@ -51,7 +56,9 @@ data class AuthUiState(
 
 class AuthViewModel(
     private val authRepository: AuthRepository,
-    private val userDao: UserDao
+    private val userDao: UserDao,
+    private val buddyRepository: BuddyRepository? = null,
+    private val envelopeDao: EnvelopeDao? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -88,24 +95,29 @@ class AuthViewModel(
     }
 
     fun setMode(mode: AuthMode) {
+        if (_state.value.isBusy) return
         _state.update {
             it.copy(mode = mode, error = null, notice = null)
         }
     }
 
     fun setDisplayName(name: String) {
+        if (_state.value.isBusy) return
         _state.update { it.copy(displayName = name, error = null, notice = null) }
     }
 
     fun setEmail(email: String) {
+        if (_state.value.isBusy) return
         _state.update { it.copy(email = email, error = null, notice = null) }
     }
 
     fun setPassword(password: String) {
+        if (_state.value.isBusy) return
         _state.update { it.copy(password = password, error = null, notice = null) }
     }
 
     fun setConfirmPassword(password: String) {
+        if (_state.value.isBusy) return
         _state.update { it.copy(confirmPassword = password, error = null, notice = null) }
     }
 
@@ -137,13 +149,23 @@ class AuthViewModel(
             }
             _state.update { it.copy(isBusy = true, error = null, notice = null) }
             viewModelScope.launch {
-                when (val result = authRepository.register(
-                    current.displayName.trim(),
-                    current.email.trim(),
-                    current.password
-                )) {
-                    is AuthResult.SignedIn -> ensureProfileAndSignIn(result.user, isRegister = true)
-                    is AuthResult.Failed -> _state.update { it.copy(isBusy = false, error = UiMessage.Text(result.message)) }
+                runCatching {
+                    authRepository.register(
+                        current.displayName.trim(),
+                        current.email.trim(),
+                        current.password
+                    )
+                }.onSuccess { result ->
+                    when (result) {
+                        is AuthResult.SignedIn -> ensureProfileAndSignIn(result.user, isRegister = true)
+                        is AuthResult.Failed -> _state.update {
+                            it.copy(isBusy = false, error = authErrorMessage(result.code))
+                        }
+                    }
+                }.onFailure {
+                    _state.update {
+                        it.copy(isBusy = false, error = authErrorMessage(AuthErrorCode.UNKNOWN))
+                    }
                 }
             }
         } else {
@@ -151,16 +173,29 @@ class AuthViewModel(
                 _state.update { it.copy(error = UiMessage.Res(R.string.auth_error_email)) }
                 return
             }
-            val passwordError = passwordError(current.password)
-            if (passwordError != null) {
-                _state.update { it.copy(error = passwordError) }
+            // Login has no client-side minimum length: an existing
+            // account's password is whatever it is, and the server
+            // decides. Only an empty field is refused here. Register
+            // keeps the min-8 check above.
+            if (current.password.isEmpty()) {
+                _state.update { it.copy(error = UiMessage.Res(R.string.auth_error_password_empty)) }
                 return
             }
             _state.update { it.copy(isBusy = true, error = null, notice = null) }
             viewModelScope.launch {
-                when (val result = authRepository.logIn(current.email.trim(), current.password)) {
-                    is AuthResult.SignedIn -> ensureProfileAndSignIn(result.user, isRegister = false)
-                    is AuthResult.Failed -> _state.update { it.copy(isBusy = false, error = UiMessage.Text(result.message)) }
+                runCatching {
+                    authRepository.logIn(current.email.trim(), current.password)
+                }.onSuccess { result ->
+                    when (result) {
+                        is AuthResult.SignedIn -> ensureProfileAndSignIn(result.user, isRegister = false)
+                        is AuthResult.Failed -> _state.update {
+                            it.copy(isBusy = false, error = authErrorMessage(result.code))
+                        }
+                    }
+                }.onFailure {
+                    _state.update {
+                        it.copy(isBusy = false, error = authErrorMessage(AuthErrorCode.UNKNOWN))
+                    }
                 }
             }
         }
@@ -176,14 +211,24 @@ class AuthViewModel(
         }
         _state.update { it.copy(isBusy = true, error = null, notice = null) }
         viewModelScope.launch {
-            when (val result = authRepository.sendPasswordReset(current.email.trim())) {
-                is PasswordResetResult.Sent -> _state.update {
-                    it.copy(
-                        isBusy = false,
-                        notice = UiMessage.Res(R.string.auth_notice_reset_sent, listOf(current.email.trim()))
-                    )
+            runCatching {
+                authRepository.sendPasswordReset(current.email.trim())
+            }.onSuccess { result ->
+                when (result) {
+                    is PasswordResetResult.Sent -> _state.update {
+                        it.copy(
+                            isBusy = false,
+                            notice = UiMessage.Res(R.string.auth_notice_reset_sent, listOf(current.email.trim()))
+                        )
+                    }
+                    is PasswordResetResult.Failed -> _state.update {
+                        it.copy(isBusy = false, error = authErrorMessage(result.code))
+                    }
                 }
-                is PasswordResetResult.Failed -> _state.update { it.copy(isBusy = false, error = UiMessage.Text(result.message)) }
+            }.onFailure {
+                _state.update {
+                    it.copy(isBusy = false, error = authErrorMessage(AuthErrorCode.UNKNOWN))
+                }
             }
         }
     }
@@ -196,52 +241,112 @@ class AuthViewModel(
      * email — never a password.
      */
     private suspend fun ensureProfileAndSignIn(user: SignedInUser, isRegister: Boolean) {
-        val current = _state.value
-        val displayName = when {
-            isRegister -> current.displayName.trim()
-            user.displayName?.isNotBlank() == true -> user.displayName
-            else -> userDao.getById(user.uid)?.displayName ?: "Advocate"
-        }
-        if (userDao.getById(user.uid) == null) {
-            userDao.insert(
-                UserEntity(
-                    id = user.uid,
-                    displayName = displayName,
-                    email = user.email,
-                    phone = "",
-                    language = "en",
-                    createdAtEpochMillis = System.currentTimeMillis()
+        // A profile-row failure must never leave isBusy stuck on: the
+        // advocate is signed in with Firebase either way, so say what
+        // happened and let them retry instead of spinning forever.
+        runCatching {
+            val current = _state.value
+            val displayName = when {
+                isRegister -> current.displayName.trim()
+                user.displayName?.isNotBlank() == true -> user.displayName
+                else -> userDao.getById(user.uid)?.displayName ?: "Advocate"
+            }
+            if (userDao.getById(user.uid) == null) {
+                userDao.insert(
+                    UserEntity(
+                        id = user.uid,
+                        displayName = displayName,
+                        email = user.email,
+                        phone = "",
+                        language = "en",
+                        createdAtEpochMillis = System.currentTimeMillis()
+                    )
                 )
-            )
-        }
-        _state.update {
-            it.copy(
-                isBusy = false,
-                password = "",
-                confirmPassword = "",
-                signedInUser = user.copy(displayName = displayName)
-            )
-        }
-    }
-
-    fun signOut() {
-        authRepository.signOut()
-        _state.update {
-            it.copy(
-                signedInUser = null,
-                password = "",
-                confirmPassword = "",
-                error = null,
-                notice = null
-            )
+            }
+            displayName
+        }.onSuccess { displayName ->
+            _state.update {
+                it.copy(
+                    isBusy = false,
+                    password = "",
+                    confirmPassword = "",
+                    signedInUser = user.copy(displayName = displayName)
+                )
+            }
+        }.onFailure {
+            _state.update {
+                it.copy(
+                    isBusy = false,
+                    error = UiMessage.Res(R.string.auth_error_profile_save)
+                )
+            }
         }
     }
 
+    /**
+     * The one sign-out path. Buddy mirrors/phone and location sharing
+     * are cleared BEFORE the session ends (afterwards Firestore writes
+     * are denied) — the same cleanup Home and Settings run — then the
+     * session ends. Running it twice (Home/Settings, then here) is
+     * harmless: every step is idempotent while still signed in.
+     */
+    fun signOut(context: Context) {
+        viewModelScope.launch {
+            runCatching {
+                val uid = authRepository.currentUser()?.uid
+                val envelopeIds = if (uid == null || envelopeDao == null) {
+                    emptyList()
+                } else {
+                    envelopeDao.getAllVersionsForOwner(uid).map { it.id }.distinct()
+                }
+                val repo = buddyRepository
+                if (repo != null) {
+                    AccountCleanup.beforeSignOutOrDelete(context, repo, uid, envelopeIds)
+                } else {
+                    AccountCleanup.clearLocalSharing(context)
+                }
+            }
+            authRepository.signOut()
+            _state.update {
+                it.copy(
+                    signedInUser = null,
+                    password = "",
+                    confirmPassword = "",
+                    error = null,
+                    notice = null
+                )
+            }
+        }
+    }
+
+    /**
+     * A plain shape check, not a deliverability promise: one @, no
+     * spaces, and a domain of non-empty dot-separated labels — so
+     * "a@b." and "a@.com" are refused here instead of by Firebase.
+     */
     private fun isEmailOk(email: String): Boolean {
         val trimmed = email.trim()
-        val at = trimmed.indexOf('@')
-        return at > 0 && trimmed.indexOf('.', at) > at + 1
+        if (trimmed.any { it.isWhitespace() }) return false
+        val parts = trimmed.split('@')
+        if (parts.size != 2 || parts[0].isEmpty()) return false
+        val labels = parts[1].split('.')
+        return labels.size >= 2 && labels.all { it.isNotEmpty() }
     }
+
+    /** An auth failure code -> the message shown, in the current language. */
+    private fun authErrorMessage(code: AuthErrorCode): UiMessage = UiMessage.Res(
+        when (code) {
+            AuthErrorCode.NOT_CONFIGURED -> R.string.auth_error_not_configured
+            AuthErrorCode.NO_ACCOUNT -> R.string.auth_error_no_account
+            AuthErrorCode.ACCOUNT_EXISTS -> R.string.auth_error_account_exists
+            AuthErrorCode.WEAK_PASSWORD -> R.string.auth_error_weak_password
+            AuthErrorCode.INVALID_EMAIL -> R.string.auth_error_email
+            AuthErrorCode.WRONG_CREDENTIALS -> R.string.auth_error_wrong_credentials
+            AuthErrorCode.TOO_MANY_TRIES -> R.string.auth_error_too_many_tries
+            AuthErrorCode.NO_NETWORK -> R.string.auth_error_no_network
+            AuthErrorCode.UNKNOWN -> R.string.auth_error_unknown
+        }
+    )
 
     private fun passwordError(password: String): UiMessage? = when {
         password.isEmpty() -> UiMessage.Res(R.string.auth_error_password_empty)
@@ -258,6 +363,11 @@ class AuthViewModelFactory(
         require(modelClass.isAssignableFrom(AuthViewModel::class.java)) {
             "Unknown ViewModel class: ${modelClass.name}"
         }
-        return AuthViewModel(container.authRepository, container.userDao) as T
+        return AuthViewModel(
+            container.authRepository,
+            container.userDao,
+            container.buddyRepository,
+            container.envelopeDao
+        ) as T
     }
 }

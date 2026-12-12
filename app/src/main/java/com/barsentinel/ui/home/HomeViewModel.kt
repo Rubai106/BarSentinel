@@ -3,6 +3,10 @@ package com.barsentinel.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import android.content.Context
+import com.barsentinel.data.auth.AuthRepository
+import com.barsentinel.data.buddy.AccountCleanup
+import com.barsentinel.data.buddy.BuddyRepository
 import com.barsentinel.data.local.ContactDao
 import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EnvelopeEntity
@@ -38,7 +42,9 @@ class HomeViewModel(
     private val envelopeDao: EnvelopeDao,
     private val timelineDao: TimelineDao,
     private val contactDao: ContactDao,
-    private val evidenceDao: EvidenceDao
+    private val evidenceDao: EvidenceDao,
+    private val authRepository: AuthRepository? = null,
+    private val buddyRepository: BuddyRepository? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
@@ -53,16 +59,28 @@ class HomeViewModel(
     private var latest: List<EnvelopeEntity> = emptyList()
 
     init {
+        // Owner-scoped: a second account starts with an empty Home.
+        val uid = authRepository?.currentUser()?.uid
         viewModelScope.launch {
-            envelopeDao.getLatestVersions().collect { envelopes ->
-                latest = envelopes
-                _envelopeCount.value = envelopes.size
+            if (uid == null) {
+                latest = emptyList()
+                _envelopeCount.value = 0
                 refresh()
+            } else {
+                envelopeDao.getLatestVersionsForOwner(uid).collect { envelopes ->
+                    latest = envelopes
+                    _envelopeCount.value = envelopes.size
+                    refresh()
+                }
             }
         }
         viewModelScope.launch {
-            evidenceDao.getAll().collect { items ->
-                _vaultCount.value = items.size
+            if (uid == null) {
+                _vaultCount.value = 0
+            } else {
+                evidenceDao.getAllForOwner(uid).collect { items ->
+                    _vaultCount.value = items.size
+                }
             }
         }
         // Minutes-left counts down while Home is open.
@@ -71,6 +89,22 @@ class HomeViewModel(
                 delay(30_000)
                 refresh()
             }
+        }
+    }
+
+    /** Clears mirrors/sharing before the session ends, then signs out. */
+    fun signOut(context: Context, onDone: () -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                val uid = authRepository?.currentUser()?.uid
+                val envelopeIds = if (uid == null) emptyList() else
+                    envelopeDao.getAllVersionsForOwner(uid).map { it.id }.distinct()
+                val repo = buddyRepository
+                if (repo != null) {
+                    AccountCleanup.beforeSignOutOrDelete(context, repo, uid, envelopeIds)
+                }
+            }
+            onDone()
         }
     }
 
@@ -121,7 +155,9 @@ class HomeViewModelFactory(
             container.envelopeDao,
             container.timelineDao,
             container.contactDao,
-            container.evidenceDao
+            container.evidenceDao,
+            container.authRepository,
+            container.buddyRepository
         ) as T
     }
 }

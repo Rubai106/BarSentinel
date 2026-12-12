@@ -1,4 +1,6 @@
 package com.barsentinel.ui.home
+
+import com.barsentinel.ui.formatAppDateTime
 import com.barsentinel.ui.engagementLabel
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
@@ -52,6 +54,8 @@ import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.components.CountdownRing
 import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoInk
 import com.barsentinel.ui.theme.BentoMustard
 import com.barsentinel.ui.theme.BentoMustardInk
@@ -62,9 +66,6 @@ import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Home screen (spec §11), from real Room data only: one teal focal tile
@@ -95,14 +96,14 @@ fun HomeScreen(
     ) {
         Column(
             modifier = Modifier
+                // widthIn BEFORE fillMaxSize: after it, the cap is a
+                // no-op and tiles stretch edge to edge on wide screens.
+                .align(Alignment.TopCenter)
+                .widthIn(max = 560.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
                 .padding(top = 14.dp, bottom = 24.dp)
-                // Wide screens (600dp+): keep the tiles at a readable
-                // width instead of stretching them edge to edge.
-                .widthIn(max = 560.dp)
-                .align(Alignment.TopCenter)
         ) {
             Text(
                 text = "BarSentinel",
@@ -176,7 +177,7 @@ fun HomeScreen(
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
-            HomeFooter(onOpenPrivacy = onOpenPrivacy, onSignOut = onSignOut)
+            HomeFooter(onOpenPrivacy = onOpenPrivacy, onSignOut = { viewModel.signOut(app.applicationContext, onSignOut) })
         }
     }
 }
@@ -190,7 +191,7 @@ private fun NoEnvelopeContent(
     BentoColumnCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = BentoTeal,
-        contentColor = Color.White
+        contentColor = BentoOnTile
     ) {
         BentoPill(
             text = stringResource(R.string.home_no_live).uppercase(),
@@ -200,7 +201,7 @@ private fun NoEnvelopeContent(
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = stringResource(R.string.home_no_live_hint),
-            color = Color.White,
+            color = BentoOnTile,
             fontSize = 28.sp,
             lineHeight = 34.sp,
             fontWeight = FontWeight.ExtraBold
@@ -213,7 +214,7 @@ private fun NoEnvelopeContent(
                 } else {
                     stringResource(R.string.home_drafts_many, draftCount)
                 },
-                color = Color.White.copy(alpha = 0.85f),
+                color = BentoOnTileMuted,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -238,7 +239,7 @@ private fun ProposedContent(
     BentoColumnCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = BentoTeal,
-        contentColor = Color.White
+        contentColor = BentoOnTile
     ) {
         BentoPill(
             text = stringResource(R.string.home_proposed).uppercase(),
@@ -248,7 +249,7 @@ private fun ProposedContent(
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
-            color = Color.White,
+            color = BentoOnTile,
             fontSize = 26.sp,
             lineHeight = 32.sp,
             fontWeight = FontWeight.ExtraBold
@@ -256,7 +257,7 @@ private fun ProposedContent(
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = formatSchedule(envelope.startEpochMillis, envelope.expectedEndEpochMillis),
-            color = Color.White.copy(alpha = 0.85f),
+            color = BentoOnTileMuted,
             fontSize = 14.sp
         )
         Spacer(modifier = Modifier.height(12.dp))
@@ -265,13 +266,13 @@ private fun ProposedContent(
                 R.string.home_buddy,
                 buddyLabel ?: stringResource(R.string.home_no_buddy)
             ),
-            color = Color.White,
+            color = BentoOnTile,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold
         )
         Text(
             text = stringResource(R.string.home_no_acceptance),
-            color = Color.White.copy(alpha = 0.85f),
+            color = BentoOnTileMuted,
             fontSize = 13.sp
         )
         Spacer(modifier = Modifier.height(18.dp))
@@ -299,7 +300,7 @@ private fun LiveContent(
     BentoColumnCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = BentoTeal,
-        contentColor = Color.White
+        contentColor = BentoOnTile
     ) {
         BentoPill(
             text = stringResource(R.string.status_live),
@@ -316,9 +317,9 @@ private fun LiveContent(
                 fractionLeft = fractionLeft,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
                 progressColor = BentoMustard,
-                trackColor = Color.White.copy(alpha = 0.35f),
-                contentColor = Color.White,
-                mutedContentColor = Color.White.copy(alpha = 0.85f)
+                trackColor = BentoOnTile.copy(alpha = 0.35f),
+                contentColor = BentoOnTile,
+                mutedContentColor = BentoOnTileMuted
             )
             Spacer(modifier = Modifier.height(12.dp))
             LiveTileText(
@@ -334,9 +335,9 @@ private fun LiveContent(
                     minutesLeft = minutesLeft,
                     fractionLeft = fractionLeft,
                     progressColor = BentoMustard,
-                    trackColor = Color.White.copy(alpha = 0.35f),
-                    contentColor = Color.White,
-                    mutedContentColor = Color.White.copy(alpha = 0.85f)
+                    trackColor = BentoOnTile.copy(alpha = 0.35f),
+                    contentColor = BentoOnTile,
+                    mutedContentColor = BentoOnTileMuted
                 )
                 Spacer(modifier = Modifier.width(16.dp))
                 LiveTileText(
@@ -371,7 +372,7 @@ private fun LiveTileText(
         // the engagement itself, not a second statement of "live".
         Text(
             text = "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
-            color = Color.White,
+            color = BentoOnTile,
             fontSize = 20.sp,
             lineHeight = 25.sp,
             fontWeight = FontWeight.ExtraBold
@@ -384,7 +385,7 @@ private fun LiveTileText(
                 checkInTotal,
                 envelope.intervalMinutes
             ),
-            color = Color.White.copy(alpha = 0.85f),
+            color = BentoOnTileMuted,
             fontSize = 13.sp
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -398,7 +399,7 @@ private fun LiveTileText(
                 R.string.home_buddy,
                 buddyLabel ?: stringResource(R.string.home_no_buddy)
             ),
-            color = Color.White,
+            color = BentoOnTile,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold
         )
@@ -416,9 +417,9 @@ private fun CheckInDots(total: Int, current: Int) {
     ) {
         repeat(total) { index ->
             val color = when {
-                index < current - 1 -> Color.White
+                index < current - 1 -> BentoOnTile
                 index == current - 1 -> BentoMustard
-                else -> Color.White.copy(alpha = 0.3f)
+                else -> BentoOnTile.copy(alpha = 0.3f)
             }
             Box(
                 modifier = Modifier
@@ -537,7 +538,7 @@ private fun HomeFooter(onOpenPrivacy: () -> Unit, onSignOut: () -> Unit) {
     }
 }
 
-private fun formatSchedule(startEpochMillis: Long, endEpochMillis: Long): String {
-    val format = SimpleDateFormat("d MMM, h:mm a", Locale.getDefault())
-    return "${format.format(Date(startEpochMillis))} – ${format.format(Date(endEpochMillis))}"
-}
+@Composable
+private fun formatSchedule(startEpochMillis: Long, endEpochMillis: Long): String =
+    "${formatAppDateTime(startEpochMillis, "d MMM, h:mm a")} – " +
+        formatAppDateTime(endEpochMillis, "d MMM, h:mm a")

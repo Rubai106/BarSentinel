@@ -25,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -44,6 +43,7 @@ import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.profile.ProfileViewModel
 import com.barsentinel.ui.profile.ProfileViewModelFactory
+import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoMustardInk
 import com.barsentinel.ui.theme.BentoMustardSoft
@@ -107,12 +107,18 @@ fun QrCardScreen(
         }
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                // weight(1f), not fillMaxSize(): a fillMaxSize child of
+                // this Column measures a full screen tall, so the bottom
+                // (below the back button) could never be scrolled into
+                // view. widthIn/align come before the scroll so the cap
+                // actually constrains the column on wide screens.
+                .weight(1f)
+                .align(Alignment.CenterHorizontally)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
                 .padding(bottom = 32.dp)
-                .widthIn(max = 560.dp)
-                .align(Alignment.CenterHorizontally)
         ) {
             Text(
                 stringResource(R.string.qr_title),
@@ -164,11 +170,11 @@ fun QrCardScreen(
                     BentoColumnCard(
                         modifier = Modifier.fillMaxWidth(),
                         containerColor = BentoTeal,
-                        contentColor = Color.White
+                        contentColor = BentoOnTile
                     ) {
                         Text(
                             card.name,
-                            color = Color.White,
+                            color = BentoOnTile,
                             fontSize = 22.sp,
                             lineHeight = 27.sp,
                             fontWeight = FontWeight.ExtraBold

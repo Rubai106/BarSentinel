@@ -25,4 +25,13 @@ interface VenueDao {
 
     @Query("DELETE FROM venue_notes WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("SELECT * FROM venue_notes WHERE ownerId = :ownerId")
+    fun getAllForOwner(ownerId: String): Flow<List<VenueNoteEntity>>
+
+    @Query("SELECT * FROM venue_notes WHERE ownerId = :ownerId")
+    suspend fun getAllForOwnerList(ownerId: String): List<VenueNoteEntity>
+
+    @Query("DELETE FROM venue_notes WHERE id = :id AND ownerId = :ownerId")
+    suspend fun deleteOwned(id: String, ownerId: String): Int
 }

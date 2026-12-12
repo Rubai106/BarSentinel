@@ -2,7 +2,7 @@
 <resources>
     <!-- Live session location (feature-list #9) -->
     <string name="location_sharing_title">Share live location</string>
-    <string name="location_sharing_explain">Shares your live position with your accepted buddy only while this envelope is live. It stops when the envelope closes or you switch it off.</string>
+    <string name="location_sharing_explain">Shares your live position with your accepted buddy only while this envelope is live, updated about every 15 minutes. A notification stays visible while sharing. It stops when the envelope closes or you switch it off.</string>
     <string name="location_sharing_needs_buddy">Your buddy needs to accept first before you can share your live location.</string>
     <string name="location_sharing_on">Live location sharing is on</string>
     <string name="buddy_watching_live_sharing">Your buddy is sharing their live location with you.</string>

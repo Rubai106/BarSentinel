@@ -3,70 +3,111 @@ package com.barsentinel.domain.location
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
 
 /**
- * Live session location (feature-list #9, job-list #7).
+ * Live session location. Pure Kotlin rules.
  *
- * Pure Kotlin — no Android or Firebase imports — so the rules run as
- * plain unit tests, the same way EnvelopeLifecycle and BuddyModels do.
- *
- * The rule is deliberately narrow:
- *
- * - Sharing may be on only while the envelope is LIVE, and only when
- *   the advocate explicitly switched it on for that envelope. The
- *   switch defaults to off, per envelope.
- * - The mirror holds the latest fix only — one latitude/longitude pair,
- *   overwritten on every refresh. No trail, no history, no list of
- *   past fixes anywhere in the payload.
- * - Stopping — switched off, or the envelope closing — clears the
- *   fields: latitude and longitude go back to null and sharingOn to
- *   false, so the buddy sees nothing afterwards.
- * - Nothing is shared outside a live envelope. There is no background
- *   tracking: refreshes happen only while LIVE and sharing is on.
+ * Sharing may be on only while LIVE and explicitly switched on. The
+ * mirror holds the latest fix only (no trail). A visible location-type
+ * foreground service refreshes it about every [REFRESH_INTERVAL_MINUTES]
+ * minutes while sharing; WorkManager is only a backstop sweep.
+ * Stopping deletes coordinates, accuracy and fix time and sets
+ * sharingOn=false.
  */
 data class LiveLocationFix(
     val latitude: Double,
     val longitude: Double,
-    val timestampEpochMillis: Long
+    val timestampEpochMillis: Long,
+    val accuracyMeters: Double? = null
 )
 
 object LocationSharing {
 
-    /** How often the mirror fix refreshes while sharing is on. */
     const val REFRESH_INTERVAL_MINUTES = 15
 
-    /** Mirror field names, shared with the writer and the Firestore rules. */
+    /** Accuracy at/above this is labelled approximate to the buddy. */
+    const val APPROXIMATE_ACCURACY_METERS = 100.0
+
     const val FIELD_LAT = "lastKnownLat"
     const val FIELD_LNG = "lastKnownLng"
     const val FIELD_SHARING_ON = "sharingOn"
     const val FIELD_UPDATED_AT = "updatedAt"
+    const val FIELD_LOCATION_UPDATED_AT = "locationUpdatedAt"
+    const val FIELD_LOCATION_ACCURACY = "locationAccuracyMeters"
 
-    /** Sharing may be on only while the envelope is LIVE. */
     fun canShare(status: String): Boolean = status == EnvelopeLifecycle.LIVE
 
-    /** The buddy may see a live position only for a LIVE envelope that is sharing. */
     fun isSharingVisible(status: String, sharingOn: Boolean): Boolean =
         status == EnvelopeLifecycle.LIVE && sharingOn
 
-    /**
-     * The mirror payload for one refresh: the latest fix only, plus the
-     * sharing flag. Exactly four fields — there is nowhere in this map
-     * for a previous fix to hide.
-     */
+    /** Latest fix only: coordinates, sharing flag, fix time and accuracy. */
     fun publishPayload(fix: LiveLocationFix): Map<String, Any?> = mapOf(
         FIELD_LAT to fix.latitude,
         FIELD_LNG to fix.longitude,
         FIELD_SHARING_ON to true,
+        FIELD_LOCATION_UPDATED_AT to fix.timestampEpochMillis,
+        FIELD_LOCATION_ACCURACY to fix.accuracyMeters,
         FIELD_UPDATED_AT to fix.timestampEpochMillis
     )
 
-    /**
-     * The mirror payload for stopping: latitude and longitude back to
-     * null, sharing off. The writer turns the null coordinates into
-     * field deletes so nothing stale remains in the document.
-     */
+    /** Stopping: writer converts null location fields to field deletes. */
     fun clearPayload(nowEpochMillis: Long): Map<String, Any?> = mapOf(
         FIELD_LAT to null,
         FIELD_LNG to null,
+        FIELD_LOCATION_UPDATED_AT to null,
+        FIELD_LOCATION_ACCURACY to null,
         FIELD_SHARING_ON to false,
         FIELD_UPDATED_AT to nowEpochMillis
     )
+
+    fun isApproximate(accuracyMeters: Double?): Boolean =
+        accuracyMeters != null && accuracyMeters >= APPROXIMATE_ACCURACY_METERS
+
+    /** Whole minutes since the fix, never negative; null when unknown. */
+    fun ageMinutes(locationUpdatedAtEpochMillis: Long?, nowEpochMillis: Long): Long? {
+        val updatedAt = locationUpdatedAtEpochMillis ?: return null
+        return ((nowEpochMillis - updatedAt).coerceAtLeast(0L)) / 60_000L
+    }
+
+    /**
+     * Sweep rule: only ids still switched on are swept, and an
+     * escalating/SOS mirror is never cleared by the sweep — that
+     * location is the SOS location.
+     */
+    fun sweepAction(
+        sharingOn: Boolean,
+        envelopeStatus: String?,
+        mirrorStatus: String?,
+        mirrorSosAtEpochMillis: Long?
+    ): SweepAction {
+        if (!sharingOn) return SweepAction.SKIP_NOT_SHARING
+        if (mirrorStatus == EnvelopeLifecycle.ESCALATING || mirrorSosAtEpochMillis != null) {
+            return SweepAction.PRESERVE_SOS
+        }
+        if (envelopeStatus == EnvelopeLifecycle.LIVE) return SweepAction.PUBLISH
+        if (envelopeStatus == EnvelopeLifecycle.ESCALATING) return SweepAction.PRESERVE_SOS
+        return SweepAction.CLEAR_AND_REMOVE
+    }
+
+    enum class SweepAction { PUBLISH, CLEAR_AND_REMOVE, PRESERVE_SOS, SKIP_NOT_SHARING }
+}
+
+/**
+ * Generation guard: a clear bumps the generation, so a publish that
+ * started before the clear cannot dispatch after it. Thread-safe.
+ */
+class LocationPublishGuard {
+    private val generations = mutableMapOf<String, Long>()
+
+    @Synchronized
+    fun capture(envelopeId: String): Long = generations[envelopeId] ?: 0L
+
+    @Synchronized
+    fun invalidate(envelopeId: String): Long {
+        val next = (generations[envelopeId] ?: 0L) + 1L
+        generations[envelopeId] = next
+        return next
+    }
+
+    @Synchronized
+    fun isCurrent(envelopeId: String, generation: Long): Boolean =
+        (generations[envelopeId] ?: 0L) == generation
 }

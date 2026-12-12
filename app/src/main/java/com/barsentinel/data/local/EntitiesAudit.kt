@@ -37,7 +37,9 @@ data class EvidenceItemEntity(
     val fileReference: String,
     val sha256: String,
     val capturedAtEpochMillis: Long,
-    val accessLogReference: String?
+    val accessLogReference: String?,
+    /** Owning account uid (v5); backfilled from the envelope where one exists. */
+    val ownerId: String = ""
 )
 
 /** Guided incident record. Local-first, included in exports, never auto-submitted. */
@@ -48,5 +50,7 @@ data class IncidentRecordEntity(
     val narrative: String,
     val outcome: String?,
     /** Comma-separated evidence item ids. */
-    val evidenceIdsCsv: String
+    val evidenceIdsCsv: String,
+    /** Owning account uid (v5); backfilled from the envelope. */
+    val ownerId: String = ""
 )

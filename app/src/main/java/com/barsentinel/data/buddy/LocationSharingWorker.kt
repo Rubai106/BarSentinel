@@ -9,30 +9,17 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.barsentinel.data.local.LocationSharingStore
+import com.barsentinel.data.location.LocationSharingServiceController
 import com.barsentinel.di.AppContainer
-import com.barsentinel.domain.envelope.EnvelopeLifecycle
 import com.barsentinel.domain.location.LocationSharing
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 /**
- * Live-location refresher (feature-list #9). Runs every 15 minutes
- * while the phone is online and, for every envelope whose sharing
- * switch is on, writes one fresh fix to the mirror — latest fix only,
- * no trail. An envelope that is no longer LIVE has its switch turned
- * off and its mirror cleared, so sharing can never outlive the live
- * session it belonged to.
- *
- * No foreground service in this pass, and no continuous background
- * tracking: the worker only ever acts on envelopes the advocate
- * explicitly switched sharing on for, and only while they are LIVE.
- * Nothing is read or sent for any other envelope.
- *
- * The worker gets the [AppContainer] from the [WorkerFactory] the app
- * installs — never from a static holder — so it reads the same Room
- * database the screens use. The coordinator wires it into
- * [BuddyWorkerFactory] and schedules it; see the wiring snippet in
- * the item report.
+ * Backstop sweep only — the foreground service is the live refresher.
+ * Sweeps ONLY ids still switched on, never clears an escalating/SOS
+ * mirror, removes the switch key when sharing ends, and cancels the
+ * periodic work when nothing is sharing.
  */
 class LocationSharingWorker(
     appContext: Context,
@@ -44,24 +31,41 @@ class LocationSharingWorker(
     private val mirrorWriter = LocationMirrorWriter(appContext)
 
     override suspend fun doWork(): Result {
-        sharingStore.sharingEnvelopeIds().forEach { envelopeId ->
-            val latest = runCatching {
+        for (envelopeId in sharingStore.sharingEnvelopeIds()) {
+            val envelope = runCatching {
                 container.envelopeDao.getAllVersions(envelopeId).first().firstOrNull()
             }.getOrNull()
-            if (latest == null) {
-                // Envelope gone locally: switch off and clear, do not keep refreshing.
-                sharingStore.setSharing(envelopeId, false)
-                runCatching { mirrorWriter.clear(envelopeId) }
-                return@forEach
+            val mirror = runCatching {
+                container.buddyRepository.observeMirror(envelopeId).first()
+            }.getOrNull()
+            when (
+                LocationSharing.sweepAction(
+                    sharingOn = sharingStore.isSharingOn(envelopeId),
+                    envelopeStatus = envelope?.status,
+                    mirrorStatus = mirror?.status,
+                    mirrorSosAtEpochMillis = mirror?.sosAtEpochMillis
+                )
+            ) {
+                LocationSharing.SweepAction.PUBLISH -> {
+                    val uid = sharingStore.advocateUid(envelopeId) ?: envelope?.ownerId
+                    runCatching {
+                        mirrorWriter.publish(
+                            envelopeId, uid, envelope?.status ?: "LIVE",
+                            envelope?.graceMinutes
+                        )
+                    }
+                }
+                LocationSharing.SweepAction.CLEAR_AND_REMOVE -> {
+                    sharingStore.remove(envelopeId)
+                    runCatching { mirrorWriter.clear(envelopeId) }
+                }
+                LocationSharing.SweepAction.PRESERVE_SOS,
+                LocationSharing.SweepAction.SKIP_NOT_SHARING -> Unit
             }
-            if (latest.status == EnvelopeLifecycle.LIVE && sharingStore.isSharingOn(envelopeId)) {
-                runCatching { mirrorWriter.publish(envelopeId) }
-            } else {
-                // No longer live, or switched off since the last run:
-                // stop sharing for this envelope and clear the mirror.
-                sharingStore.setSharing(envelopeId, false)
-                runCatching { mirrorWriter.clear(envelopeId) }
-            }
+        }
+        if (sharingStore.sharingEnvelopeIds().isEmpty()) {
+            LocationSharingScheduler.cancel(applicationContext)
+            LocationSharingServiceController.stop(applicationContext)
         }
         return Result.success()
     }
@@ -71,9 +75,15 @@ class LocationSharingWorker(
     }
 }
 
-/** Schedules the unique periodic live-location work: every 15 minutes, online only. */
 object LocationSharingScheduler {
+    /** Schedule backstop only when something is actually sharing. */
     fun schedule(context: Context) {
+        if (LocationSharingStore(context.applicationContext)
+                .sharingEnvelopeIds().isEmpty()
+        ) {
+            cancel(context)
+            return
+        }
         val request = PeriodicWorkRequestBuilder<LocationSharingWorker>(
             LocationSharing.REFRESH_INTERVAL_MINUTES.toLong(), TimeUnit.MINUTES
         )
@@ -88,5 +98,12 @@ object LocationSharingScheduler {
             ExistingPeriodicWorkPolicy.KEEP,
             request
         )
+    }
+
+    fun cancel(context: Context) {
+        runCatching {
+            WorkManager.getInstance(context.applicationContext)
+                .cancelUniqueWork(LocationSharingWorker.UNIQUE_WORK_NAME)
+        }
     }
 }

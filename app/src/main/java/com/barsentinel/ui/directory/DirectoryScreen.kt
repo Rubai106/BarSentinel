@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,6 +49,8 @@ import com.barsentinel.domain.directory.EmergencyDirectory
 import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoInk
 import com.barsentinel.ui.theme.BentoMustardSoft
@@ -91,14 +94,18 @@ fun DirectoryScreen(onBack: () -> Unit) {
         }
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                // weight(1f), not fillMaxSize(): a fillMaxSize child of
+                // this Column measures a full screen tall, so the bottom
+                // of the list (below the back button) could never be
+                // scrolled into view. widthIn/align come before the
+                // scroll so the cap actually constrains the column.
+                .weight(1f)
+                .align(Alignment.CenterHorizontally)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
-                .padding(bottom = 32.dp)
-                // Wide screens (600dp+): keep tiles at a readable width
-                // instead of stretching edge to edge.
-                .widthIn(max = 560.dp)
-                .align(Alignment.CenterHorizontally),
+                .padding(bottom = 32.dp),
         ) {
             Text(
                 stringResource(R.string.directory_title),
@@ -159,8 +166,8 @@ private fun DirectoryTile(
     // 999 is the focal tile: teal, never red — red is SOS only.
     val focal = entry.group == DirectoryGroup.EMERGENCY
     val containerColor = if (focal) BentoTeal else BentoSurface
-    val nameColor = if (focal) Color.White else BentoInk
-    val descColor = if (focal) Color.White.copy(alpha = 0.85f) else TextSecondary
+    val nameColor = if (focal) BentoOnTile else BentoInk
+    val descColor = if (focal) BentoOnTileMuted else TextSecondary
     BentoCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
@@ -189,7 +196,10 @@ private fun DirectoryTile(
                 lineHeight = 18.sp,
             )
             Spacer(modifier = Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // At large font scales the number and the Call pill no
+            // longer fit side by side at 360dp, so the pill stacks
+            // under the number instead of overflowing the tile.
+            if (LocalDensity.current.fontScale > 1.3f) {
                 Text(
                     entry.number,
                     color = nameColor,
@@ -198,8 +208,22 @@ private fun DirectoryTile(
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.sp,
                 )
-                Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.height(8.dp))
                 CallPill(focal = focal)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        entry.number,
+                        color = nameColor,
+                        fontSize = 28.sp,
+                        lineHeight = 32.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    CallPill(focal = focal)
+                }
             }
         }
     }
@@ -211,7 +235,7 @@ private fun CallPill(focal: Boolean) {
     Surface(
         shape = RoundedCornerShape(50),
         color = if (focal) BentoSurface else BentoTeal,
-        contentColor = if (focal) BentoTeal else Color.White,
+        contentColor = if (focal) BentoTeal else BentoOnTile,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),

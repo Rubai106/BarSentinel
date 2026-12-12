@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Precaution rule wording (i18n wave). The compiler returns rule IDs
+         plus args; these resources are the only wording, mapped by rule ID
+         at display time so rows stored with English text by older builds
+         also show in the advocate's language. -->
+    <string name="rule_r01_action">Assign a buddy and require acceptance before start</string>
+    <string name="rule_r01_trigger">This engagement is at another person’s home or office, alone.</string>
+    <string name="rule_r02_action">Shorten the check-in interval; confirm return transport before start</string>
+    <string name="rule_r02_trigger">The engagement finishes after dark.</string>
+    <string name="rule_r03_action">Share the venue area with your buddy in the envelope; save the venue contact number offline</string>
+    <string name="rule_r03_trigger">This is a first visit to this venue.</string>
+    <string name="rule_r04_action">Meet with a colleague present or choose a public or known venue</string>
+    <string name="rule_r04_trigger">The counterparty is a first contact.</string>
+    <string name="rule_r05_action">Require buddy acceptance plus a second contact; set the shortest interval</string>
+    <string name="rule_r05_trigger">The counterparty has previously been difficult.</string>
+    <string name="rule_r06_action">Arrange independent return transport; record it in the envelope</string>
+    <string name="rule_r06_trigger">Travel is arranged by the counterparty.</string>
+    <string name="rule_r07_action">Enable session location escrow; buddy acceptance mandatory</string>
+    <string name="rule_r07_trigger">A home visit, alone, finishing after dark.</string>
+    <string name="rule_r08_action">Pre-load the SMS ladder; shorten the interval; download venue contacts offline</string>
+    <string name="rule_r08_trigger_poor">Connectivity at the venue is poor.</string>
+    <string name="rule_r08_trigger_unknown">Connectivity at the venue is unknown.</string>
+    <string name="rule_r09_action">Notify a contact of your expected end time</string>
+    <string name="rule_r09_trigger">A hearing at a known venue.</string>
+    <string name="rule_r10_action">Add a mid-engagement check-in regardless of interval</string>
+    <string name="rule_r10_trigger">The engagement lasts over 3 hours.</string>
+    <string name="rule_r11_action">Re-apply the alone rules and re-confirm the plan</string>
+    <string name="rule_r11_trigger">Company changed to alone after compilation.</string>
+
+    <!-- Interval conflict note, worded from the structured conflict data. -->
+    <string name="interval_conflict_default">Interval set to %1$d minutes by %2$s, overriding the %3$d-minute default.</string>
+    <string name="interval_conflict_rules">Interval set to %1$d minutes by %2$s, overriding the %3$d minutes from %4$s.</string>
+
+    <!-- Chain verification reasons, mapped from reason codes. -->
+    <string name="chain_broken_sequence_gap">Sequence gap or reorder: expected sequence %1$d, found %2$d.</string>
+    <string name="chain_broken_previous_hash">Previous-hash link broken: this event does not link to the preceding event.</string>
+    <string name="chain_broken_hash_mismatch">Event hash mismatch: the event contents changed after writing.</string>
+    <string name="chain_anchor_empty">The timeline is empty, but event #%1$d was recorded before. Every event has been removed.</string>
+    <string name="chain_anchor_truncated">The stored record ends at event #%1$d, but event #%2$d was recorded before. Events were cut off the end.</string>
+    <string name="chain_anchor_changed">The event at #%1$d does not match the recorded hash. The stored record was changed after writing.</string>
+
+    <!-- Auth failures, mapped from AuthErrorCode. -->
+    <string name="auth_error_not_configured">Sign-in is not set up on this build yet.</string>
+    <string name="auth_error_no_account">No account with this email. Register first.</string>
+    <string name="auth_error_account_exists">This account already exists. Log in instead.</string>
+    <string name="auth_error_weak_password">That password is too weak. Use at least 8 characters.</string>
+    <string name="auth_error_wrong_credentials">Wrong email or password. Try again.</string>
+    <string name="auth_error_too_many_tries">Too many tries. Wait a few minutes and try again.</string>
+    <string name="auth_error_no_network">No network connection. Check your signal and try again.</string>
+    <string name="auth_error_unknown">Sign-in failed. Try again.</string>
+    <string name="auth_error_profile_save">You are signed in, but your profile could not be saved on this phone. Try again.</string>
+
+    <!-- Settings / profile validation, mapped from validation codes. -->
+    <string name="validation_phone_missing">Add a phone number.</string>
+    <string name="validation_phone_too_short">That number looks too short. Check it and try again.</string>
+    <string name="validation_phone_too_long">That number looks too long. Check it and try again.</string>
+    <string name="validation_contact_name_missing">Add a name for this contact.</string>
+    <string name="validation_contact_name_too_long">That name is too long. Keep it under 100 characters.</string>
+    <string name="validation_name_missing">Add your name.</string>
+    <string name="validation_name_too_long">That name is too long. Keep it under 100 characters.</string>
+    <string name="validation_year_four_digits">Enrolment year should be four digits, like 2018.</string>
+    <string name="validation_year_range">Enrolment year should be between 1950 and 2026.</string>
+    <string name="validation_chamber_too_long">That chamber is too long. Keep it under 200 characters.</string>
+    <string name="validation_practice_areas_too_long">Those practice areas are too long. Keep them under 200 characters.</string>
+
+    <!-- Vault item types and the stored access log, mapped at display. -->
+    <string name="vault_audio">Audio</string>
+    <string name="vault_video">Video</string>
+    <string name="access_captured">Captured %1$s</string>
+    <string name="access_viewed">Viewed %1$s</string>
+    <string name="access_captured_sos_audio">Captured %1$s — SOS audio</string>
+    <string name="access_captured_sos_video">Captured %1$s — SOS video</string>
+
+    <!-- Scenario tester case labels, mapped by case ID. -->
+    <string name="scenario_case_c01">Hearing, known venue, daytime</string>
+    <string name="scenario_case_c02">Hearing, group, referred counterparty</string>
+    <string name="scenario_case_c03">Chamber meeting, own chamber</string>
+    <string name="scenario_case_c04">Chamber meeting, with client only</string>
+    <string name="scenario_case_c05">Hearing, 4 hours</string>
+    <string name="scenario_case_c06">Hearing, alone, known venue</string>
+    <string name="scenario_case_h01">Home visit, first visit, alone, first contact</string>
+    <string name="scenario_case_h02">Home visit, other premises, alone</string>
+    <string name="scenario_case_h03">Home visit, first visit, alone, after dark</string>
+    <string name="scenario_case_h04">Home visit, other premises, alone, after dark, first contact</string>
+    <string name="scenario_case_h05">Home visit, known venue, with colleague</string>
+    <string name="scenario_case_h06">Home visit, first visit, over 3 hours, first contact</string>
+    <string name="scenario_case_d01">Client meeting, after dark</string>
+    <string name="scenario_case_d02">Site visit, first visit, after dark</string>
+    <string name="scenario_case_d03">Chamber meeting, alone, after dark</string>
+    <string name="scenario_case_d04">Other engagement, other premises, after dark</string>
+    <string name="scenario_case_n01">Client meeting, poor connectivity</string>
+    <string name="scenario_case_n02">Site visit, first visit, unknown connectivity</string>
+    <string name="scenario_case_n03">Home visit, other premises, alone, poor connectivity</string>
+    <string name="scenario_case_n04">Hearing, unknown connectivity</string>
+    <string name="scenario_case_p01">Client meeting, first contact</string>
+    <string name="scenario_case_p02">Client meeting, previously difficult</string>
+    <string name="scenario_case_p03">Client meeting, other premises, alone, previously difficult</string>
+    <string name="scenario_case_p04">Client meeting, first visit (public café), alone, first contact</string>
+    <string name="scenario_case_p05">Client meeting, other premises, alone, first contact</string>
+    <string name="scenario_case_t01">Site visit, counterparty-arranged travel</string>
+    <string name="scenario_case_t02">Home visit, first visit, counterparty-arranged travel</string>
+    <string name="scenario_case_t03">Client meeting, after dark, difficult, arranged travel, poor signal</string>
+    <string name="scenario_case_v01">End time moves after dark</string>
+    <string name="scenario_case_v02">Company changes to alone</string>
+    <string name="scenario_case_v03">Venue becomes a known venue</string>
+    <string name="scenario_case_v04">Connectivity improves, interval relaxes</string>
+    <string name="scenario_case_v05">Venue becomes private, tier escalates</string>
+
+    <!-- Scenario tester failure details, mapped from problem codes. -->
+    <string name="scenario_yes">yes</string>
+    <string name="scenario_no">no</string>
+    <string name="scenario_problem_rules">Rules: expected %1$s, got %2$s</string>
+    <string name="scenario_problem_tier">Tier: expected %1$s, got %2$s</string>
+    <string name="scenario_problem_interval">Interval: expected %1$s, got %2$s</string>
+    <string name="scenario_problem_ruleset">Ruleset: expected %1$s, got %2$s</string>
+    <string name="scenario_problem_missing_explanation">%1$s carries English wording instead of a rule ID</string>
+    <string name="scenario_problem_level">%1$s level: expected %2$s, got %3$s</string>
+    <string name="scenario_problem_rule_args">%1$s args: expected %2$s, got %3$s</string>
+    <string name="scenario_problem_changed_fields">Changed fields: expected %1$s, got %2$s</string>
+    <string name="scenario_problem_invalidated">Invalidated: expected %1$s, got %2$s</string>
+    <string name="scenario_problem_newly_required">Newly required: expected %1$s, got %2$s</string>
+    <string name="scenario_problem_unchanged">Unchanged: expected %1$s, got %2$s</string>
+    <string name="scenario_problem_material">Material: expected %1$s, got %2$s</string>
+    <string name="scenario_problem_tier_changed">Tier changed: expected %1$s, got %2$s</string>
+    <string name="scenario_problem_interval_changed">Interval changed: expected %1$s, got %2$s</string>
+</resources>

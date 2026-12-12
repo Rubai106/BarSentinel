@@ -5,7 +5,6 @@
     <string name="smsqueue_queued">সারিতে আছে — সিগন্যাল ফিরলে পাঠানো হবে</string>
     <string name="smsqueue_sent">পাঠানো হয়েছে</string>
     <string name="smsqueue_failed">পাঠানো যায়নি</string>
-    <string name="smsqueue_retrying">আবার চেষ্টা করা হচ্ছে…</string>
     <string name="smsqueue_offline_note">সিগন্যাল নেই। আপনার SOS বার্তা এই ফোনে সারিতে আছে, সিগন্যাল ফিরলে নিজে থেকেই পাঠানো হবে — এখনও পাঠানো হয়নি।</string>
     <string name="smsqueue_queued_count">%2$dটির মধ্যে %1$dটি বার্তা সারিতে আছে — সিগন্যাল ফিরলে পাঠানো হবে</string>
     <string name="smsqueue_failed_note">কয়েকবার চেষ্টার পরও এই বার্তা পাঠানো যায়নি। সিগন্যাল পেলে আবার চেষ্টা করুন, অথবা ৯৯৯-এ কল করুন।</string>

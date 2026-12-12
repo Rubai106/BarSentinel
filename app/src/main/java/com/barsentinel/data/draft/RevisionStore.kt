@@ -18,13 +18,13 @@ class RevisionStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun put(envelopeId: String) {
-        prefs.edit().putString(KEY_ENVELOPE_ID, envelopeId).apply()
+        prefs.edit().putString(KEY_ENVELOPE_ID, envelopeId).commit()
     }
 
     fun get(): String? = prefs.getString(KEY_ENVELOPE_ID, null)
 
     fun clear() {
-        prefs.edit().clear().apply()
+        prefs.edit().clear().commit()
     }
 
     companion object {

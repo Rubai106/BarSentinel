@@ -5,6 +5,11 @@ import androidx.compose.ui.res.stringResource
 import com.barsentinel.R
 import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.EvidenceItemEntity
+import com.barsentinel.domain.compiler.IntervalConflict
+import com.barsentinel.domain.compiler.Precaution
+import com.barsentinel.domain.compiler.ScenarioProblem
+import com.barsentinel.domain.profile.ProfileValidationError
+import com.barsentinel.domain.settings.SettingsValidationError
 import java.util.Locale
 
 /**
@@ -58,11 +63,13 @@ fun venueLabel(raw: String): String = when (raw) {
     else -> prettyStoredName(raw)
 }
 
-/** Vault item type ("PHOTO" / "NOTE") -> the type label. */
+/** Vault item type ("PHOTO" / "NOTE" / "AUDIO" / "VIDEO") -> the type label. */
 @Composable
 fun evidenceTypeLabel(type: String): String = when (type) {
     "PHOTO" -> stringResource(R.string.vault_photo)
     "NOTE" -> stringResource(R.string.vault_note)
+    "AUDIO" -> stringResource(R.string.vault_audio)
+    "VIDEO" -> stringResource(R.string.vault_video)
     else -> prettyStoredName(type)
 }
 
@@ -141,5 +148,219 @@ private fun prettyStoredName(raw: String): String {
     val words = raw.lowercase(Locale.getDefault()).split('_')
     return words.joinToString(" ") { word ->
         word.replaceFirstChar { it.uppercaseChar() }
+    }
+}
+
+/**
+ * A precaution's action wording, mapped from its rule ID. The compiler
+ * returns IDs (plus args), never English; mapping by ID here also
+ * repairs rows stored by older builds, whose action column holds English
+ * text — the stored text is only a fallback for an unknown rule ID.
+ */
+@Composable
+fun precautionActionLabel(precaution: Precaution): String = when (precaution.ruleId) {
+    "R-01" -> stringResource(R.string.rule_r01_action)
+    "R-02" -> stringResource(R.string.rule_r02_action)
+    "R-03" -> stringResource(R.string.rule_r03_action)
+    "R-04" -> stringResource(R.string.rule_r04_action)
+    "R-05" -> stringResource(R.string.rule_r05_action)
+    "R-06" -> stringResource(R.string.rule_r06_action)
+    "R-07" -> stringResource(R.string.rule_r07_action)
+    "R-08" -> stringResource(R.string.rule_r08_action)
+    "R-09" -> stringResource(R.string.rule_r09_action)
+    "R-10" -> stringResource(R.string.rule_r10_action)
+    "R-11" -> stringResource(R.string.rule_r11_action)
+    else -> precaution.action.ifBlank { precaution.ruleId }
+}
+
+/**
+ * A precaution's trigger wording ("because …"), mapped from its rule ID
+ * the same way as [precautionActionLabel]. R-08's connectivity comes
+ * from the precaution's args; for a row stored by an older build (no
+ * args, English trigger text) it is read back out of that text.
+ */
+@Composable
+fun precautionTriggerLabel(precaution: Precaution): String = when (precaution.ruleId) {
+    "R-01" -> stringResource(R.string.rule_r01_trigger)
+    "R-02" -> stringResource(R.string.rule_r02_trigger)
+    "R-03" -> stringResource(R.string.rule_r03_trigger)
+    "R-04" -> stringResource(R.string.rule_r04_trigger)
+    "R-05" -> stringResource(R.string.rule_r05_trigger)
+    "R-06" -> stringResource(R.string.rule_r06_trigger)
+    "R-07" -> stringResource(R.string.rule_r07_trigger)
+    "R-08" -> when {
+        precaution.args.firstOrNull() == "UNKNOWN" ||
+            precaution.triggerText.contains("unknown", ignoreCase = true) ->
+            stringResource(R.string.rule_r08_trigger_unknown)
+        else -> stringResource(R.string.rule_r08_trigger_poor)
+    }
+    "R-09" -> stringResource(R.string.rule_r09_trigger)
+    "R-10" -> stringResource(R.string.rule_r10_trigger)
+    "R-11" -> stringResource(R.string.rule_r11_trigger)
+    else -> precaution.triggerText
+}
+
+/** The interval conflict note, worded from its structured data. */
+@Composable
+fun intervalConflictLabel(conflict: IntervalConflict): String =
+    if (conflict.overriddenRuleIds.isEmpty()) {
+        stringResource(
+            R.string.interval_conflict_default,
+            conflict.intervalMinutes,
+            conflict.winnerRuleId,
+            conflict.baseIntervalMinutes
+        )
+    } else {
+        stringResource(
+            R.string.interval_conflict_rules,
+            conflict.intervalMinutes,
+            conflict.winnerRuleId,
+            conflict.overriddenIntervalMinutes ?: conflict.baseIntervalMinutes,
+            conflict.overriddenRuleIds.joinToString(", ")
+        )
+    }
+
+/**
+ * A vault item's stored access log ("Captured … — SOS audio; Viewed …"),
+ * mapped segment by segment. The log is stored as English text written
+ * at capture/view time; the timestamp part is kept as stored, the words
+ * around it are shown in the advocate's language. Unknown segments show
+ * as stored, so nothing ever disappears.
+ */
+@Composable
+fun accessLogLabel(raw: String): String =
+    raw.split("; ").joinToString("; ") { segment -> accessLogSegmentLabel(segment) }
+
+@Composable
+private fun accessLogSegmentLabel(segment: String): String = when {
+    segment.startsWith("Captured ") && segment.endsWith(" — SOS audio") ->
+        stringResource(
+            R.string.access_captured_sos_audio,
+            segment.removePrefix("Captured ").removeSuffix(" — SOS audio")
+        )
+    segment.startsWith("Captured ") && segment.endsWith(" — SOS video") ->
+        stringResource(
+            R.string.access_captured_sos_video,
+            segment.removePrefix("Captured ").removeSuffix(" — SOS video")
+        )
+    segment.startsWith("Captured ") ->
+        stringResource(R.string.access_captured, segment.removePrefix("Captured "))
+    segment.startsWith("Viewed ") ->
+        stringResource(R.string.access_viewed, segment.removePrefix("Viewed "))
+    else -> segment
+}
+
+/** A Settings refusal code -> the message the screen shows. */
+fun SettingsValidationError.toUiMessage(): UiMessage = UiMessage.Res(
+    when (this) {
+        SettingsValidationError.PHONE_MISSING -> R.string.validation_phone_missing
+        SettingsValidationError.PHONE_HAS_LETTERS -> R.string.flows_phone_letters
+        SettingsValidationError.PHONE_TOO_SHORT -> R.string.validation_phone_too_short
+        SettingsValidationError.PHONE_TOO_LONG -> R.string.validation_phone_too_long
+        SettingsValidationError.CONTACT_NAME_MISSING -> R.string.validation_contact_name_missing
+        SettingsValidationError.CONTACT_NAME_TOO_LONG -> R.string.validation_contact_name_too_long
+    }
+)
+
+/** A Profile refusal code -> the message the screen shows. */
+fun ProfileValidationError.toUiMessage(): UiMessage = UiMessage.Res(
+    when (this) {
+        ProfileValidationError.NAME_MISSING -> R.string.validation_name_missing
+        ProfileValidationError.NAME_TOO_LONG -> R.string.validation_name_too_long
+        ProfileValidationError.PHONE_TOO_SHORT -> R.string.validation_phone_too_short
+        ProfileValidationError.PHONE_TOO_LONG -> R.string.validation_phone_too_long
+        ProfileValidationError.YEAR_NOT_FOUR_DIGITS -> R.string.validation_year_four_digits
+        ProfileValidationError.YEAR_OUT_OF_RANGE -> R.string.validation_year_range
+        ProfileValidationError.CHAMBER_TOO_LONG -> R.string.validation_chamber_too_long
+        ProfileValidationError.PRACTICE_AREAS_TOO_LONG -> R.string.validation_practice_areas_too_long
+    }
+)
+
+/** A scenario case ID ("C01" … "V05") -> its label; unknown IDs show the stored label. */
+@Composable
+fun scenarioCaseLabel(id: String, fallback: String): String = when (id) {
+    "C01" -> stringResource(R.string.scenario_case_c01)
+    "C02" -> stringResource(R.string.scenario_case_c02)
+    "C03" -> stringResource(R.string.scenario_case_c03)
+    "C04" -> stringResource(R.string.scenario_case_c04)
+    "C05" -> stringResource(R.string.scenario_case_c05)
+    "C06" -> stringResource(R.string.scenario_case_c06)
+    "H01" -> stringResource(R.string.scenario_case_h01)
+    "H02" -> stringResource(R.string.scenario_case_h02)
+    "H03" -> stringResource(R.string.scenario_case_h03)
+    "H04" -> stringResource(R.string.scenario_case_h04)
+    "H05" -> stringResource(R.string.scenario_case_h05)
+    "H06" -> stringResource(R.string.scenario_case_h06)
+    "D01" -> stringResource(R.string.scenario_case_d01)
+    "D02" -> stringResource(R.string.scenario_case_d02)
+    "D03" -> stringResource(R.string.scenario_case_d03)
+    "D04" -> stringResource(R.string.scenario_case_d04)
+    "N01" -> stringResource(R.string.scenario_case_n01)
+    "N02" -> stringResource(R.string.scenario_case_n02)
+    "N03" -> stringResource(R.string.scenario_case_n03)
+    "N04" -> stringResource(R.string.scenario_case_n04)
+    "P01" -> stringResource(R.string.scenario_case_p01)
+    "P02" -> stringResource(R.string.scenario_case_p02)
+    "P03" -> stringResource(R.string.scenario_case_p03)
+    "P04" -> stringResource(R.string.scenario_case_p04)
+    "P05" -> stringResource(R.string.scenario_case_p05)
+    "T01" -> stringResource(R.string.scenario_case_t01)
+    "T02" -> stringResource(R.string.scenario_case_t02)
+    "T03" -> stringResource(R.string.scenario_case_t03)
+    "V01" -> stringResource(R.string.scenario_case_v01)
+    "V02" -> stringResource(R.string.scenario_case_v02)
+    "V03" -> stringResource(R.string.scenario_case_v03)
+    "V04" -> stringResource(R.string.scenario_case_v04)
+    "V05" -> stringResource(R.string.scenario_case_v05)
+    else -> fallback
+}
+
+/**
+ * One scenario failure, worded from its problem code. Tier, level,
+ * changed-field and yes/no arguments are themselves translated; rule IDs
+ * and numbers pass through as they are.
+ */
+@Composable
+fun scenarioProblemLabel(problem: ScenarioProblem): String {
+    val args = problem.args
+    fun arg(index: Int): String = args.getOrElse(index) { "" }
+    fun yesNo(index: Int): String =
+        if (arg(index) == "true") stringResource(R.string.scenario_yes)
+        else stringResource(R.string.scenario_no)
+    fun fields(index: Int): String =
+        arg(index).split(", ").joinToString(", ") { changedFieldLabel(it) }
+    return when (problem.code) {
+        ScenarioProblem.Code.RULES ->
+            stringResource(R.string.scenario_problem_rules, arg(0), arg(1))
+        ScenarioProblem.Code.TIER ->
+            stringResource(R.string.scenario_problem_tier, tierLabel(arg(0)), tierLabel(arg(1)))
+        ScenarioProblem.Code.INTERVAL ->
+            stringResource(R.string.scenario_problem_interval, arg(0), arg(1))
+        ScenarioProblem.Code.RULESET ->
+            stringResource(R.string.scenario_problem_ruleset, arg(0), arg(1))
+        ScenarioProblem.Code.MISSING_EXPLANATION ->
+            stringResource(R.string.scenario_problem_missing_explanation, arg(0))
+        ScenarioProblem.Code.LEVEL -> stringResource(
+            R.string.scenario_problem_level,
+            arg(0),
+            precautionLevelLabel(arg(1)),
+            precautionLevelLabel(arg(2))
+        )
+        ScenarioProblem.Code.RULE_ARGS ->
+            stringResource(R.string.scenario_problem_rule_args, arg(0), arg(1), arg(2))
+        ScenarioProblem.Code.CHANGED_FIELDS ->
+            stringResource(R.string.scenario_problem_changed_fields, fields(0), fields(1))
+        ScenarioProblem.Code.INVALIDATED ->
+            stringResource(R.string.scenario_problem_invalidated, arg(0), arg(1))
+        ScenarioProblem.Code.NEWLY_REQUIRED ->
+            stringResource(R.string.scenario_problem_newly_required, arg(0), arg(1))
+        ScenarioProblem.Code.UNCHANGED ->
+            stringResource(R.string.scenario_problem_unchanged, arg(0), arg(1))
+        ScenarioProblem.Code.MATERIAL ->
+            stringResource(R.string.scenario_problem_material, yesNo(0), yesNo(1))
+        ScenarioProblem.Code.TIER_CHANGED ->
+            stringResource(R.string.scenario_problem_tier_changed, yesNo(0), yesNo(1))
+        ScenarioProblem.Code.INTERVAL_CHANGED ->
+            stringResource(R.string.scenario_problem_interval_changed, yesNo(0), yesNo(1))
     }
 }

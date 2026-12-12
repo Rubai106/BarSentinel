@@ -1,5 +1,7 @@
 package com.barsentinel.ui.components
 
+import com.barsentinel.ui.theme.BentoOnTile
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -45,7 +47,7 @@ fun BentoShield(
         }
         drawPath(
             path = inner,
-            color = Color.White.copy(alpha = 0.35f),
+            color = BentoOnTile.copy(alpha = 0.35f),
             style = Stroke(width = w * 0.018f, join = StrokeJoin.Round)
         )
         val check = Path().apply {

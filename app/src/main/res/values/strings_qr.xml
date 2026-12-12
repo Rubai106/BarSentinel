@@ -15,6 +15,8 @@
     <string name="qr_scan_title">Scan a card</string>
     <string name="qr_scan_hint">Point the camera at another advocate\'s QR card.</string>
     <string name="qr_camera_denied">The camera is off, so no card can be scanned. You can turn it on in your phone settings.</string>
+    <string name="qr_camera_try_again">Try again</string>
+    <string name="qr_open_app_settings">Open app settings</string>
     <string name="qr_camera_failed">The camera could not be started. Try again.</string>
     <string name="qr_not_a_card">That is not a BarSentinel card.</string>
     <string name="qr_scan_again">Scan again</string>

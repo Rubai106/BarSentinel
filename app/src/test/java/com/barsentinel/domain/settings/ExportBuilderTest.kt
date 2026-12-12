@@ -139,4 +139,36 @@ class ExportBuilderTest {
     fun buildIsDeterministic() {
         assertEquals(buildEmpty(), buildEmpty())
     }
+
+    @Test
+    fun extendedSectionsAndSosModeExport() {
+        val json = ExportBuilder.build(
+            exportedAtEpochMillis = 1L,
+            settings = ExportSettings("en", 30, 5, "017", sosConfirmationMode = "tap"),
+            contacts = emptyList(),
+            envelopes = emptyList(),
+            timelineEvents = emptyList(),
+            evidence = emptyList(),
+            incidents = emptyList(),
+            venueNotes = listOf(
+                ExportVenueNote("v1", "Court", "Old Dhaka", "Gate", null, "ENVELOPE", "e1", 1L, 2L)
+            ),
+            compilerInputs = listOf(
+                ExportCompilerInput("e1", 1, "COURT_HEARING", "KNOWN_VENUE", false, 60, "ALONE", null, "OWN_TRANSPORT", "GOOD")
+            ),
+            precautions = listOf(
+                ExportPrecaution("e1", 1, "R-01", "RECOMMENDED", "Act", "Why", "DISMISSED", "Already handled")
+            ),
+            profile = ExportProfile("u1", "Rahim", "r@example.com", "017", "en", "", "", "2018", "", 1L),
+            checkIns = listOf(ExportCheckIn("e1", 5L, "APP", "SENT")),
+            acceptances = listOf(ExportAcceptance("e1", 1, "buddy-1", "ACCEPTED", 6L))
+        )
+        assertTrue(json.contains("\"sosConfirmationMode\":\"tap\""))
+        assertTrue(json.contains("\"venueNotes\""))
+        assertTrue(json.contains("\"compilerInputs\""))
+        assertTrue(json.contains("\"state\":\"DISMISSED\""))
+        assertTrue(json.contains("\"profile\""))
+        assertTrue(json.contains("\"checkIns\""))
+        assertTrue(json.contains("\"acceptances\""))
+    }
 }

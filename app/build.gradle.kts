@@ -43,6 +43,11 @@ android {
     }
 }
 
+// Room exportSchema = true needs somewhere to write the schema JSON.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

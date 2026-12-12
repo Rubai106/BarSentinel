@@ -33,6 +33,10 @@ val BentoBrickSoft = Color(0xFFF3D9D2)
 val BentoSos = Color(0xFFD7261E)
 val BentoSosDeep = Color(0xFFA81510)
 
+/** Text and icons sitting on a coloured tile (teal, slate, brick). */
+val BentoOnTile = Color.White
+val BentoOnTileMuted = Color.White.copy(alpha = 0.85f)
+
 /** Semantic text and state aliases used across screens. */
 val TextPrimary = BentoInk
 val TextSecondary = BentoSlate

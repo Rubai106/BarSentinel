@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.barsentinel.ui.navigation.Routes
 import com.barsentinel.ui.theme.BentoBorder
 import com.barsentinel.ui.theme.BentoMuted
+import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.LocalReducedMotion
@@ -97,7 +98,7 @@ fun BarSentinelBottomBar(
                     label = "bottomBarContainer"
                 )
                 val contentColor by animateColorAsState(
-                    targetValue = if (selected) Color.White else BentoMuted,
+                    targetValue = if (selected) BentoOnTile else BentoMuted,
                     animationSpec = if (reducedMotion) snap() else tween(durationMillis = 180),
                     label = "bottomBarContent"
                 )
@@ -123,7 +124,10 @@ fun BarSentinelBottomBar(
                     ) {
                         Icon(
                             imageVector = item.icon,
-                            contentDescription = label,
+                            // The visible label already names the tab;
+                            // describing the icon too would read it twice.
+                            // Icon-only (large font) keeps the description.
+                            contentDescription = if (showLabels) null else label,
                             modifier = Modifier.size(22.dp)
                         )
                         if (showLabels) {

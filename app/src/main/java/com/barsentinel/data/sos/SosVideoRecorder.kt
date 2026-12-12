@@ -102,7 +102,11 @@ class SosVideoRecorder {
                 false
             }
         }
-        if (!bound) return false
+        if (!bound) {
+            unbind(provider)
+            releaseState()
+            return false
+        }
         val started = CompletableDeferred<Boolean>()
         val finalized = CompletableDeferred<Boolean>()
         startDeferred = started
@@ -114,6 +118,7 @@ class SosVideoRecorder {
             )
         } catch (_: Exception) {
             unbind(provider)
+            releaseState()
             return false
         }
         val activeRecording = try {
@@ -134,6 +139,7 @@ class SosVideoRecorder {
             }
         } catch (_: Exception) {
             unbind(provider)
+            releaseState()
             return false
         }
         val recordingStarted = withTimeoutOrNull(START_TIMEOUT_MILLIS) {
@@ -142,6 +148,7 @@ class SosVideoRecorder {
         if (!recordingStarted) {
             runCatching { activeRecording.stop() }
             unbind(provider)
+            releaseState()
             return false
         }
         cameraProvider = provider

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -25,16 +27,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -46,6 +51,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoShield
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BarSentinelShapes
 import com.barsentinel.ui.theme.Danger
 import com.barsentinel.ui.theme.BentoBorder
@@ -84,9 +91,11 @@ fun AuthScreen(viewModel: AuthViewModel) {
     ) {
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .widthIn(max = 560.dp)
+            // align/widthIn before fillMaxSize/scroll, so the 560dp
+            // cap actually constrains the column on wide screens.
             .align(Alignment.TopCenter)
+            .widthIn(max = 560.dp)
+            .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -98,26 +107,26 @@ fun AuthScreen(viewModel: AuthViewModel) {
         BentoColumnCard(
             modifier = Modifier.fillMaxWidth(),
             containerColor = BentoTeal,
-            contentColor = Color.White
+            contentColor = BentoOnTile
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BentoShield(
                     modifier = Modifier.size(54.dp),
-                    containerColor = Color.White,
+                    containerColor = BentoOnTile,
                     checkColor = BentoMustard
                 )
                 Spacer(modifier = Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "BarSentinel",
-                        color = Color.White,
+                        color = BentoOnTile,
                         fontSize = 30.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.auth_intro),
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = BentoOnTileMuted,
                         fontSize = 14.sp,
                         lineHeight = 19.sp
                     )
@@ -151,6 +160,7 @@ fun AuthScreen(viewModel: AuthViewModel) {
         BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
         ModeSwitch(
             mode = state.mode,
+            enabled = !state.isBusy,
             onModeChange = { viewModel.setMode(it) }
         )
         Spacer(modifier = Modifier.height(20.dp))
@@ -161,7 +171,8 @@ fun AuthScreen(viewModel: AuthViewModel) {
                 onValueChange = viewModel::setDisplayName,
                 label = stringResource(R.string.auth_name_label),
                 placeholder = stringResource(R.string.auth_name_placeholder),
-                keyboardType = KeyboardType.Text
+                keyboardType = KeyboardType.Text,
+                enabled = !state.isBusy
             )
             Spacer(modifier = Modifier.height(12.dp))
         }
@@ -170,7 +181,8 @@ fun AuthScreen(viewModel: AuthViewModel) {
             onValueChange = viewModel::setEmail,
             label = stringResource(R.string.auth_email_label),
             placeholder = stringResource(R.string.auth_email_placeholder),
-            keyboardType = KeyboardType.Email
+            keyboardType = KeyboardType.Email,
+            enabled = !state.isBusy
         )
         Spacer(modifier = Modifier.height(12.dp))
         AuthTextField(
@@ -179,7 +191,8 @@ fun AuthScreen(viewModel: AuthViewModel) {
             label = stringResource(R.string.auth_password_label),
             placeholder = stringResource(R.string.auth_password_placeholder),
             keyboardType = KeyboardType.Password,
-            visualTransformation = PasswordVisualTransformation()
+            visualTransformation = PasswordVisualTransformation(),
+            enabled = !state.isBusy
         )
         if (state.mode == AuthMode.REGISTER) {
             Spacer(modifier = Modifier.height(12.dp))
@@ -189,7 +202,8 @@ fun AuthScreen(viewModel: AuthViewModel) {
                 label = stringResource(R.string.auth_confirm_password_label),
                 placeholder = stringResource(R.string.auth_confirm_password_placeholder),
                 keyboardType = KeyboardType.Password,
-                visualTransformation = PasswordVisualTransformation()
+                visualTransformation = PasswordVisualTransformation(),
+                enabled = !state.isBusy
             )
         }
         Spacer(modifier = Modifier.height(16.dp))
@@ -273,8 +287,11 @@ fun AuthScreen(viewModel: AuthViewModel) {
 }
 
 @Composable
-private fun ModeSwitch(mode: AuthMode, onModeChange: (AuthMode) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun ModeSwitch(mode: AuthMode, enabled: Boolean, onModeChange: (AuthMode) -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.selectableGroup()
+    ) {
         AuthMode.values().forEach { option ->
             val selected = option == mode
             Surface(
@@ -282,16 +299,28 @@ private fun ModeSwitch(mode: AuthMode, onModeChange: (AuthMode) -> Unit) {
                 color = if (selected) BentoTeal else BentoSurfaceMuted,
                 border = BorderStroke(1.dp, if (selected) BentoTeal else BentoBorder),
                 onClick = { onModeChange(option) },
-                modifier = Modifier.weight(1f)
+                enabled = enabled,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics {
+                        role = Role.RadioButton
+                        this.selected = selected
+                    }
             ) {
-                Text(
-                    text = if (option == AuthMode.REGISTER) stringResource(R.string.auth_register) else stringResource(R.string.auth_login),
-                    color = if (selected) Color.White else BentoInk,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(vertical = 12.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (option == AuthMode.REGISTER) stringResource(R.string.auth_register) else stringResource(R.string.auth_login),
+                        color = if (selected) BentoOnTile else BentoInk,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
     }
@@ -304,23 +333,25 @@ private fun AuthTextField(
     label: String,
     placeholder: String,
     keyboardType: KeyboardType,
-    visualTransformation: VisualTransformation = VisualTransformation.None
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    enabled: Boolean = true
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
+        enabled = enabled,
         label = { Text(label, color = TextMuted, fontSize = 14.sp) },
         placeholder = { Text(placeholder, color = TextFaint, fontSize = 14.sp) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         visualTransformation = visualTransformation,
-        colors = TextFieldDefaults.colors(
+        colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = TextPrimary,
             unfocusedTextColor = TextPrimary,
             focusedContainerColor = BentoSurface,
             unfocusedContainerColor = BentoSurfaceMuted,
-            focusedIndicatorColor = BentoTeal,
-            unfocusedIndicatorColor = BentoBorder,
+            focusedBorderColor = BentoTeal,
+            unfocusedBorderColor = BentoBorder,
             focusedLabelColor = BentoTeal,
             unfocusedLabelColor = TextMuted,
             cursorColor = BentoTeal

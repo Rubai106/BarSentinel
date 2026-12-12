@@ -29,6 +29,8 @@ object SmsOutbox {
     const val MAX_ATTEMPTS = 5
 
     const val STATE_QUEUED = "QUEUED"
+    /** Claimed by a sender before dispatch; never shown as sent. Lease in nextRetryAt. */
+    const val STATE_SENDING = "SENDING"
     const val STATE_SENT = "SENT"
     const val STATE_DELIVERED = "DELIVERED"
     const val STATE_FAILED = "FAILED"
@@ -56,12 +58,38 @@ object SmsOutbox {
     fun dueForRetry(entries: List<QueuedSms>, nowEpochMillis: Long): List<QueuedSms> {
         return entries
             .filter { entry ->
-                entry.state == STATE_QUEUED &&
+                (entry.state == STATE_QUEUED || entry.state == STATE_SENDING) &&
                     (entry.nextRetryAtEpochMillis == null ||
                         entry.nextRetryAtEpochMillis <= nowEpochMillis)
             }
             .sortedBy { entry -> entry.nextRetryAtEpochMillis ?: Long.MIN_VALUE }
     }
+
+    /** Claim before dispatch so two drains cannot send the same row. */
+    fun claim(entry: QueuedSms, nowEpochMillis: Long): QueuedSms? =
+        if (entry.state == STATE_QUEUED || entry.state == STATE_SENDING) {
+            entry.copy(state = STATE_SENDING, nextRetryAtEpochMillis = nowEpochMillis + CLAIM_LEASE_MILLIS)
+        } else null
+
+    const val CLAIM_LEASE_MILLIS = 120_000L
+
+    /** Batch timestamp encoded in row ids ("sos-<millis>-<uuid>"); legacy rows are batch 0. */
+    fun batchMillisFromId(id: String): Long {
+        val parts = id.split("-")
+        return if (parts.size >= 3 && parts[0] == "sos") parts[1].toLongOrNull() ?: 0L else 0L
+    }
+
+    fun batchIdPrefix(batchMillis: Long): String = "sos-$batchMillis-"
+
+    /** Only the latest SOS batch is displayed; older batches are history/pruned. */
+    fun latestBatch(entries: List<QueuedSms>): List<QueuedSms> {
+        if (entries.isEmpty()) return entries
+        val latest = entries.maxOf { batchMillisFromId(it.id) }
+        return if (latest == 0L) entries else entries.filter { batchMillisFromId(it.id) == latest }
+    }
+
+    fun isTerminal(state: String): Boolean =
+        state == STATE_SENT || state == STATE_DELIVERED || state == STATE_FAILED
 
     /**
      * One new outbox row for a message that could not be sent now:

@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.LocalReducedMotion
 
@@ -39,7 +40,7 @@ fun BentoButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     containerColor: Color = BentoTeal,
-    contentColor: Color = Color.White
+    contentColor: Color = BentoOnTile
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()

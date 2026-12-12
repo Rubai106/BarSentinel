@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="location_sharing_notification_title">লাইভ অবস্থান শেয়ার হচ্ছে</string>
+    <string name="location_sharing_notification_text">আপনার বাডির সঙ্গে আপনার লাইভ অবস্থান শেয়ার হচ্ছে</string>
+    <string name="location_sharing_channel_name">লাইভ অবস্থান শেয়ারিং</string>
+    <string name="location_sharing_channel_description">বাডির সঙ্গে লাইভ অবস্থান শেয়ার করার সময় দেখানো হয়</string>
+    <string name="location_sharing_service_failed">ব্যাকগ্রাউন্ডে অবস্থান শেয়ারিং শুরু করা যায়নি। অ্যাপ খুলে আবার চালু করুন।</string>
+    <string name="location_sharing_failed">শেয়ারিং বদলানো যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।</string>
+    <string name="location_sharing_pending">শেয়ারিং আপডেট হচ্ছে…</string>
+    <string name="location_sharing_approximate">শুধু আনুমানিক অবস্থান — আপনার বাডি মোটামুটি অবস্থান দেখবেন।</string>
+    <string name="location_permission_rationale_title">আপনার লাইভ অবস্থান শেয়ার করবেন?</string>
+    <string name="location_permission_rationale_body">এই এনভেলপ লাইভ থাকা অবস্থায় এবং শেয়ারিং চালু থাকলেই আপনার গৃহীত বাডি আপনার সর্বশেষ অবস্থান দেখবেন, প্রায় প্রতি ১৫ মিনিটে আপডেট হবে। শেয়ারিং চলাকালে একটি নোটিফিকেশন দেখা যাবে। যেকোনো সময় বন্ধ করতে পারবেন।</string>
+    <string name="location_permission_denied">অবস্থানের অনুমতি বন্ধ, তাই শেয়ারিং শুরু করা যাচ্ছে না। অ্যাপ সেটিংসে অনুমতি দিতে পারবেন।</string>
+    <string name="common_open_app_settings">অ্যাপ সেটিংস খুলুন</string>
+    <string name="common_allow">অনুমতি দিন</string>
+    <string name="buddy_watching_updated_minutes_ago">%1$d মিনিট আগে আপডেট হয়েছে</string>
+    <string name="buddy_watching_updated_just_now">এইমাত্র আপডেট হয়েছে</string>
+    <string name="buddy_watching_approximate">আনুমানিক অবস্থান</string>
+    <string name="missed_checkin_title">চেক-ইন মিস হয়েছে</string>
+    <string name="missed_checkin_body">%1$s-এর চেক-ইন মিস হয়েছে — অবস্থা দেখতে অ্যাপ খুলুন</string>
+    <string name="missed_checkin_channel_name">মিস হওয়া চেক-ইন</string>
+    <string name="missed_checkin_channel_description">আপনি যে এনভেলপ দেখছেন তার চেক-ইন মিস হলে সতর্কবার্তা</string>
+    <string name="sos_intro_tap">টেক্সট করে আপনার বাডি ও বিশ্বস্ত যোগাযোগদের সতর্ক করতে ট্যাপ করুন। SMS পৌঁছানোর নিশ্চয়তা নেই।</string>
+    <string name="sos_sms_template">BarSentinel SOS: %1$s-এর সাহায্য দরকার। %2$s। %3$s। অবস্থান: %4$s। স্বয়ংক্রিয় সতর্কবার্তা; পৌঁছানোর নিশ্চয়তা নেই।</string>
+    <string name="sos_sms_location_unavailable">পাওয়া যায়নি</string>
+    <string name="sos_no_recipients_title">টেক্সট পাঠানোর কেউ নেই</string>
+    <string name="sos_no_recipients_body">আগে একজন বাডি বা বিশ্বস্ত যোগাযোগ যোগ করুন — SOS পাঠানোর কোনো নম্বর নেই। নিচে ৯৯৯-এ কল করতে পারবেন।</string>
+    <string name="sos_location_permission_title">SOS টেক্সটের জন্য অবস্থান</string>
+    <string name="sos_location_permission_body">SOS টেক্সটে আপনার অবস্থান থাকতে পারে। অনুমতি ছাড়াও টেক্সট যাবে এবং অবস্থান পাওয়া যায়নি বলা থাকবে। আনুমানিক অবস্থানও চলবে।</string>
+    <string name="sos_location_allow">অবস্থানের অনুমতি দিন</string>
+    <string name="sos_sms_allow">টেক্সটের অনুমতি দিন</string>
+    <string name="sos_permission_denied_settings">অনুমতি বন্ধ আছে। অ্যাপ সেটিংসে অনুমতি দিতে পারবেন।</string>
+    <string name="sos_recording_leave_note">এই স্ক্রিন ছাড়লে রেকর্ডিং থেমে ভল্টে সেভ হবে। ৩০ মিনিট পর নিজে থেকেই থামবে।</string>
+    <string name="sos_arm_accessibility">SOS চালু করুন</string>
+    <string name="buddy_incoming_notify">মিস হওয়া চেক-ইনের সতর্কবার্তা পেতে নোটিফিকেশনের অনুমতি দিন।</string>
+    <string name="buddy_incoming_allow_notify">নোটিফিকেশনের অনুমতি দিন</string>
+</resources>

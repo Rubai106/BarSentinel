@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Wave 2 feature-flow strings. EN/BN parity is exact with values. -->
+    <string name="flows_schedule_area_label">এলাকা (শুধু বিস্তৃত নাম)</string>
+    <string name="flows_schedule_area_hint">যেমন আদালত এলাকা, ধানমন্ডি — কখনো মক্কেলের ঠিকানা নয়</string>
+    <string name="flows_schedule_start">শুরু</string>
+    <string name="flows_schedule_end">প্রত্যাশিত শেষ</string>
+    <string name="flows_schedule_pick_start">শুরুর তারিখ ও সময় বেছে নিন</string>
+    <string name="flows_schedule_pick_end">শেষের তারিখ ও সময় বেছে নিন</string>
+    <string name="flows_schedule_not_set">এখনো ঠিক করা হয়নি</string>
+    <string name="flows_schedule_end_before_start">প্রত্যাশিত শেষ সময় শুরুর পরে হতে হবে। আরও পরের শেষ সময় বেছে নিন।</string>
+    <string name="flows_schedule_required">চালিয়ে যেতে এলাকা এবং শুরু ও শেষের সময় যোগ করুন।</string>
+    <string name="flows_template_replace_title">আপনার উত্তরগুলো বদলে দেবেন?</string>
+    <string name="flows_template_replace_body">আপনার উত্তর ইতিমধ্যে সংরক্ষিত আছে। এই টেমপ্লেট ব্যবহার করলে সেগুলো বদলে যাবে। আপনার এলাকা ও সময় আগের মতোই থাকবে।</string>
+    <string name="flows_template_replace_confirm">টেমপ্লেট ব্যবহার করুন</string>
+    <string name="flows_template_replace_keep">আমার উত্তর রাখুন</string>
+    <string name="flows_revision_blocked">এই পরিকল্পনা আর সংশোধন করা যাবে না, কারণ এটি বন্ধ বা এসকেলেটিং অবস্থায় আছে। বদলে নতুন পরিকল্পনা শুরু করুন।</string>
+    <string name="flows_contact_duplicate_phone">এই ফোন নম্বরের একজন বিশ্বস্ত যোগাযোগ ইতিমধ্যে সংরক্ষিত আছে।</string>
+    <string name="flows_phone_letters">ওই নম্বরে অক্ষর আছে। শুধু সংখ্যা ব্যবহার করুন, শুরুতে চাইলে + দিতে পারেন।</string>
+    <string name="flows_evidence_open">এই আইটেমটি খুলে যাচাই করুন</string>
+    <string name="flows_evidence_opening">খোলা হচ্ছে…</string>
+    <string name="flows_evidence_verified">হ্যাশ যাচাই হয়েছে — এই ফাইলটি ধারণের সময় রেকর্ড করা SHA-256-এর সঙ্গে মিলেছে।</string>
+    <string name="flows_evidence_mismatch">হ্যাশ মিলছে না — এই ফাইলটি ধারণের সময় রেকর্ড করা ফাইলের মতো নয়। এর উপর নির্ভর করবেন না।</string>
+    <string name="flows_evidence_open_failed">এই আইটেমটি খোলা যায়নি। ফাইলটি হয়তো নেই বা ক্ষতিগ্রস্ত।</string>
+    <string name="flows_evidence_open_with">অন্য অ্যাপ দিয়ে খুলুন</string>
+    <string name="flows_evidence_no_app">এই ফোনের কোনো অ্যাপ এই ফাইলটি খুলতে পারে না।</string>
+    <string name="flows_evidence_attach_to">সংযুক্ত আছে</string>
+    <string name="flows_evidence_unfiled">কোনো পরিকল্পনার সঙ্গে সংযুক্ত নয়</string>
+    <string name="flows_evidence_reassigned">সংযুক্তি হালনাগাদ হয়েছে।</string>
+    <string name="flows_incident_error_type">এটি কী ধরনের ঘটনা ছিল তা বেছে নিন।</string>
+    <string name="flows_incident_error_time">কখন ঘটেছিল তা যোগ করুন।</string>
+    <string name="flows_incident_error_description">কী ঘটেছিল তা লিখুন — সংক্ষিপ্ত বিবরণ আবশ্যক।</string>
+    <string name="flows_incident_error_envelope">ওই পরিকল্পনা এই ফোনে আর নেই, তাই প্রতিবেদন সংরক্ষণ করা যাচ্ছে না।</string>
+    <string name="flows_incident_error_evidence">সংযুক্ত একটি আইটেম এই পরিকল্পনার নয়। সেটি সরিয়ে আবার চেষ্টা করুন।</string>
+    <string name="flows_incident_save_failed">প্রতিবেদন সংরক্ষণ করা যায়নি। কিছুই সংরক্ষিত হয়নি।</string>
+    <string name="flows_profile_year_future">তালিকাভুক্তির বছর ভবিষ্যতে হতে পারে না।</string>
+    <string name="flows_profile_photo_too_large">ওই ছবিটি খুব বড়। ছোট একটি বেছে নিন।</string>
+    <string name="flows_profile_photo_type">ওই ফাইলটি JPEG বা PNG ছবি নয়। বদলে একটি ছবি বেছে নিন।</string>
+    <string name="flows_delete_copy">এতে এই ফোনের প্রতিটি পরিকল্পনা, টাইমলাইন, ভল্ট আইটেম, প্রতিবেদন, ভেন্যু নোট ও যোগাযোগ, ভল্ট ও প্রোফাইলের ফাইল, ক্যাশে থাকা রপ্তানি এবং আপনার BarSentinel অ্যাকাউন্ট মুছে যাবে। শেয়ার করা লাইভ অবস্থান, আপনার ফোন রেকর্ড ও বাডি মিরর আগে পরিষ্কার করা হয়। ইতিমধ্যে পাঠানো বাডি অনুরোধ Firestore-এ থেকে যেতে পারে। এটি ফেরানো যাবে না।</string>
+    <string name="flows_export_copy">আপনার অ্যাকাউন্টের জন্য এই ফোনের সবকিছু — প্রতিটি পরিকল্পনার সংস্করণ, টাইমলাইন, প্রতিবেদন, ভেন্যু নোট, চেক-ইন, গ্রহণ, প্রোফাইল ও ভল্টের তালিকা — একটি ফাইলে ডাউনলোড করে। ছবি শুধু নাম ও হ্যাশ দিয়ে তালিকাভুক্ত; ছবিগুলো নিজে অন্তর্ভুক্ত নয়। আপনি শেয়ার না করা পর্যন্ত কিছুই কোথাও পাঠানো হয় না।</string>
+    <string name="venues_error_invalid_link">এই নোটটি কোন রেকর্ডের সঙ্গে যুক্ত তা বেছে নিন, অথবা কোনো লিংক নয় বেছে নিন।</string>
+</resources>
