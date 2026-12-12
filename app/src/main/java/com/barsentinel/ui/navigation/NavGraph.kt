@@ -30,7 +30,13 @@ import com.barsentinel.ui.incidents.IncidentDetailScreen
 import com.barsentinel.ui.incidents.IncidentFormScreen
 import com.barsentinel.ui.incidents.IncidentsScreen
 import com.barsentinel.ui.invalidation.InvalidationDiffScreen
+import com.barsentinel.ui.directory.DirectoryScreen
 import com.barsentinel.ui.more.MoreScreen
+import com.barsentinel.ui.qr.QrCardScreen
+import com.barsentinel.ui.qr.QrScanScreen
+import com.barsentinel.ui.venue.VenueDetailScreen
+import com.barsentinel.ui.venue.VenueFormScreen
+import com.barsentinel.ui.venue.VenuesScreen
 import com.barsentinel.ui.profile.ProfileScreen
 import com.barsentinel.ui.settings.SettingsScreen
 import com.barsentinel.ui.sos.SosHistoryScreen
@@ -142,11 +148,50 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                         onOpenPrivacy = { navController.navigate(Routes.PRIVACY_CENTRE) },
                         onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                         onOpenBuddy = { navController.navigate(Routes.BUDDY_INCOMING) },
-                        onOpenSosHistory = { navController.navigate(Routes.SOS_HISTORY) }
+                        onOpenSosHistory = { navController.navigate(Routes.SOS_HISTORY) },
+                        onOpenDirectory = { navController.navigate(Routes.DIRECTORY) },
+                        onOpenVenues = { navController.navigate(Routes.VENUES) }
                     )
                 }
                 composable(Routes.PROFILE) {
-                    ProfileScreen(onBack = { navController.popBackStack() })
+                    ProfileScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenQrCard = { navController.navigate(Routes.QR_CARD) }
+                    )
+                }
+                composable(Routes.QR_CARD) {
+                    QrCardScreen(
+                        onBack = { navController.popBackStack() },
+                        onScan = { navController.navigate(Routes.QR_SCAN) }
+                    )
+                }
+                composable(Routes.QR_SCAN) {
+                    QrScanScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Routes.DIRECTORY) {
+                    DirectoryScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Routes.VENUES) {
+                    VenuesScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenVenue = { id -> navController.navigate(Routes.venueDetail(id)) },
+                        onAddVenue = { navController.navigate(Routes.venueForm("new")) }
+                    )
+                }
+                composable(Routes.VENUE_DETAIL) { backStackEntry ->
+                    val venueId = backStackEntry.arguments?.getString("venueId").orEmpty()
+                    VenueDetailScreen(
+                        venueId = venueId,
+                        onBack = { navController.popBackStack() },
+                        onEdit = { id -> navController.navigate(Routes.venueForm(id)) }
+                    )
+                }
+                composable(Routes.VENUE_FORM) { backStackEntry ->
+                    val venueId = backStackEntry.arguments?.getString("venueId").orEmpty()
+                    VenueFormScreen(
+                        venueId = venueId,
+                        onBack = { navController.popBackStack() }
+                    )
                 }
                 composable(Routes.SOS_HISTORY) {
                     SosHistoryScreen(onBack = { navController.popBackStack() })

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- QR identity card -->
+    <string name="qr_title">আমার QR কার্ড</string>
+    <string name="qr_profile_tile_sub">আপনার কার্ড দেখান, বা অন্য আইনজীবীর কার্ড স্ক্যান করুন</string>
+    <string name="qr_self_declared_pill">নিজের দেওয়া তথ্য</string>
+    <string name="qr_not_verified">এই তথ্য নিজের দেওয়া এবং বার কাউন্সিল দ্বারা যাচাই করা নয়।</string>
+    <string name="qr_scan_action">কার্ড স্ক্যান করুন</string>
+    <string name="qr_missing_details">আগে প্রোফাইলে আপনার নাম ও ফোন নম্বর যোগ করুন, তারপর এখানে আপনার QR কার্ড দেখা যাবে।</string>
+    <string name="qr_code_description">আপনার QR কোড</string>
+    <string name="qr_code_failed">আপনার QR কোড তৈরি করা যায়নি। আবার চেষ্টা করুন।</string>
+
+    <!-- QR card scanning -->
+    <string name="qr_scan_title">কার্ড স্ক্যান করুন</string>
+    <string name="qr_scan_hint">ক্যামেরা অন্য আইনজীবীর QR কার্ডের দিকে ধরুন।</string>
+    <string name="qr_camera_denied">ক্যামেরা বন্ধ আছে, তাই কোনো কার্ড স্ক্যান করা যাবে না। ফোনের সেটিংস থেকে এটি চালু করতে পারেন।</string>
+    <string name="qr_camera_failed">ক্যামেরা চালু করা যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="qr_not_a_card">এটি BarSentinel-এর কার্ড নয়।</string>
+    <string name="qr_scan_again">আবার স্ক্যান করুন</string>
+    <string name="qr_name_label">নাম</string>
+    <string name="qr_phone_label">ফোন নম্বর</string>
+    <string name="qr_detail_chamber">চেম্বার: %1$s</string>
+    <string name="qr_detail_areas">চর্চার ক্ষেত্র: %1$s</string>
+    <string name="qr_detail_year">তালিকাভুক্তির বছর: %1$s</string>
+    <string name="qr_add_contact">বিশ্বস্ত যোগাযোগ হিসেবে যোগ করুন</string>
+    <string name="qr_added">%1$s এখন আপনার বিশ্বস্ত যোগাযোগে আছেন।</string>
+    <string name="qr_already_contact">এই নম্বরটি ইতিমধ্যে আপনার বিশ্বস্ত যোগাযোগে আছে।</string>
+    <string name="qr_add_failed">যোগাযোগটি সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।</string>
+
+</resources>

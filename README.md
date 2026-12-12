@@ -50,6 +50,14 @@ follow spec §18; the current phase is marked below.
 | 7. Invalidation + polish | Diff UI, offline states, Bangla pass, accessibility pass | Diff UI built Dec 2026; Bangla pass in progress in this build; offline states, accessibility still to do |
 | 8. Showcase freeze | Demo build, script rehearsal, case study, measurements published | Not started |
 
+Also built (Dec 2026, honest forms of original feature-list items):
+QR identity card (self-declared profile as a vCard QR, scan to add a
+trusted contact — never Bar-Council-verified), emergency resource
+directory (verified Bangladesh numbers only: 999, 109, 1098, 16699;
+tap opens the dialler), and venue notes (the advocate's own records,
+labelled as such). Threat network, Bar dashboard, and protocol
+learning remain unbuilt: they would need data that does not exist.
+
 ### Evidence gates (spec §2)
 
 A gate stays **AT RISK** until its evidence exists. Nothing here is assumed.

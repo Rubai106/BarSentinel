@@ -26,6 +26,12 @@ object Routes {
     const val EVIDENCE_DETAIL = "vault/evidence/{evidenceId}"
     const val PROFILE = "profile"
     const val SOS_HISTORY = "sos_history"
+    const val QR_CARD = "profile/qr"
+    const val QR_SCAN = "profile/qr/scan"
+    const val DIRECTORY = "directory"
+    const val VENUES = "venues"
+    const val VENUE_DETAIL = "venue/{venueId}"
+    const val VENUE_FORM = "venue/form/{venueId}"
 
     fun envelopeDetail(envelopeId: String) = "envelope/$envelopeId"
     fun invalidationDiff(envelopeId: String) = "invalidation/$envelopeId"
@@ -33,6 +39,8 @@ object Routes {
     fun incidentForm(envelopeId: String) = "incident/form/$envelopeId"
     fun incidentDetail(envelopeId: String) = "incident/$envelopeId"
     fun evidenceDetail(evidenceId: String) = "vault/evidence/$evidenceId"
+    fun venueDetail(venueId: String) = "venue/$venueId"
+    fun venueForm(venueId: String) = "venue/form/$venueId"
 
     /** Destinations that show the bottom navigation bar. */
     val bottomNavRoutes = setOf(HOME, ENVELOPES, VAULT, MORE)

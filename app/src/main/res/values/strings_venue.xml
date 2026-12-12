@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Venue notes: the advocate's own notes, never checked by anyone -->
+    <string name="more_venues">Venue notes</string>
+    <string name="more_venues_sub">Your own notes on places you visit</string>
+    <string name="venues_title">Venue notes</string>
+    <string name="venues_subtitle">Your own notes — not verified by anyone</string>
+    <string name="venues_add">Add a venue</string>
+    <string name="venues_empty">No venue notes yet. Add a place you visit — where to wait, who to ask for, what to watch for — and it will be here next time.</string>
+    <string name="venues_last_visited">Last visited %1$s</string>
+    <string name="venues_pill_envelope">Envelope</string>
+    <string name="venues_pill_incident">Incident report</string>
+    <string name="venues_not_found">This venue note could not be found.</string>
+    <string name="venues_notes_label">Notes</string>
+    <string name="venues_no_notes">No notes yet.</string>
+    <string name="venues_last_visited_label">Last visited</string>
+    <string name="venues_link_missing">The linked record is no longer available.</string>
+    <string name="venues_edit">Edit</string>
+    <string name="venues_delete">Delete</string>
+    <string name="venues_delete_title">Delete this venue note?</string>
+    <string name="venues_delete_body">“%1$s” will be removed from this phone. This cannot be undone.</string>
+    <string name="venues_edit_title">Edit venue note</string>
+    <string name="venues_section_place">Place</string>
+    <string name="venues_name_label">Venue name</string>
+    <string name="venues_name_placeholder">For example Dhaka Judge Court</string>
+    <string name="venues_area_label">Area</string>
+    <string name="venues_area_placeholder">For example Mirpur, Dhaka</string>
+    <string name="venues_notes_placeholder">Where to wait, who to ask for, what to watch for…</string>
+    <string name="venues_date_not_set">Not set</string>
+    <string name="venues_date_pick">Pick a date</string>
+    <string name="venues_date_change">Change</string>
+    <string name="venues_date_clear">Clear</string>
+    <string name="venues_date_confirm">OK</string>
+    <string name="venues_link_label">Link to a record</string>
+    <string name="venues_link_none">None</string>
+    <string name="venues_link_envelope">Envelope</string>
+    <string name="venues_link_incident">Incident report</string>
+    <string name="venues_link_no_envelopes">No envelopes yet.</string>
+    <string name="venues_link_no_incidents">No incident reports yet.</string>
+    <string name="venues_save">Save venue note</string>
+    <string name="venues_error_name_required">Add the venue name.</string>
+    <string name="venues_error_name_too_long">That name is too long — 100 characters at most.</string>
+    <string name="venues_error_area_too_long">That area is too long — 100 characters at most.</string>
+    <string name="venues_error_notes_too_long">Those notes are too long — 2,000 characters at most.</string>
+    <string name="venues_error_last_visited_future">Last visited cannot be in the future.</string>
+
+</resources>

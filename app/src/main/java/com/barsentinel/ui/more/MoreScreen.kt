@@ -24,6 +24,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.PhoneInTalk
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Science
@@ -69,7 +71,9 @@ fun MoreScreen(
     onOpenPrivacy: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenBuddy: () -> Unit,
-    onOpenSosHistory: () -> Unit
+    onOpenSosHistory: () -> Unit,
+    onOpenDirectory: () -> Unit,
+    onOpenVenues: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -191,6 +195,37 @@ fun MoreScreen(
                     subtitleColor = TextMuted,
                     chipColor = BentoSurface,
                     chipContentColor = BentoBrick,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MenuTile(
+                    icon = Icons.Filled.PhoneInTalk,
+                    title = stringResource(R.string.more_directory),
+                    subtitle = stringResource(R.string.more_directory_sub),
+                    onClick = onOpenDirectory,
+                    containerColor = BentoSurface,
+                    titleColor = BentoInk,
+                    subtitleColor = TextMuted,
+                    chipColor = BentoTealSoft,
+                    chipContentColor = BentoTeal,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+                MenuTile(
+                    icon = Icons.Filled.Place,
+                    title = stringResource(R.string.more_venues),
+                    subtitle = stringResource(R.string.more_venues_sub),
+                    onClick = onOpenVenues,
+                    containerColor = BentoMustardSoft,
+                    titleColor = BentoInk,
+                    subtitleColor = TextMuted,
+                    chipColor = BentoSurface,
+                    chipContentColor = BentoMustardInk,
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
             }

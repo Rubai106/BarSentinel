@@ -26,7 +26,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -58,8 +60,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.R
 import com.barsentinel.ui.UiMessage
+import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.resolve
 import com.barsentinel.ui.theme.Danger
 import com.barsentinel.ui.theme.BarSentinelShapes
@@ -87,7 +91,8 @@ private data class PendingPhoto(val file: File, val uri: Uri)
 
 @Composable
 fun ProfileScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenQrCard: () -> Unit
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
@@ -319,6 +324,37 @@ fun ProfileScreen(
                             )
                         }
                     }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // QR identity card: show the saved details as a scannable
+                // card, or scan another advocate's.
+                BentoCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenQrCard
+                ) {
+                    BentoIconChip(icon = Icons.Filled.QrCode)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.qr_title),
+                            color = TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            stringResource(R.string.qr_profile_tile_sub),
+                            color = TextMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                    Icon(
+                        Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = TextMuted
+                    )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
 

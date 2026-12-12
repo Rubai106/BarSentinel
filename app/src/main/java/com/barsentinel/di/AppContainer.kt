@@ -25,7 +25,8 @@ class AppContainer(context: Context) {
         BarSentinelDatabase.NAME
     ).addMigrations(
         BarSentinelDatabase.MIGRATION_1_2,
-        BarSentinelDatabase.MIGRATION_2_3
+        BarSentinelDatabase.MIGRATION_2_3,
+        BarSentinelDatabase.MIGRATION_3_4
     ).build()
 
     init {
@@ -45,6 +46,7 @@ class AppContainer(context: Context) {
     val checkInDao get() = database.checkInDao()
     val acceptanceDao get() = database.acceptanceDao()
     val incidentDao get() = database.incidentDao()
+    val venueDao get() = database.venueDao()
 
     /**
      * Chain-head anchor: the (sequence, hash) of the last timeline event
