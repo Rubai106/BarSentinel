@@ -228,8 +228,12 @@ fun intervalConflictLabel(conflict: IntervalConflict): String =
  * as stored, so nothing ever disappears.
  */
 @Composable
-fun accessLogLabel(raw: String): String =
-    raw.split("; ").joinToString("; ") { segment -> accessLogSegmentLabel(segment) }
+fun accessLogLabel(raw: String): String {
+    val parts = raw.split("; ")
+    val labelled = ArrayList<String>(parts.size)
+    for (segment in parts) labelled.add(accessLogSegmentLabel(segment))
+    return labelled.joinToString("; ")
+}
 
 @Composable
 private fun accessLogSegmentLabel(segment: String): String = when {
@@ -324,11 +328,11 @@ fun scenarioCaseLabel(id: String, fallback: String): String = when (id) {
 fun scenarioProblemLabel(problem: ScenarioProblem): String {
     val args = problem.args
     fun arg(index: Int): String = args.getOrElse(index) { "" }
-    fun yesNo(index: Int): String =
-        if (arg(index) == "true") stringResource(R.string.scenario_yes)
-        else stringResource(R.string.scenario_no)
-    fun fields(index: Int): String =
-        arg(index).split(", ").joinToString(", ") { changedFieldLabel(it) }
+    val yes = stringResource(R.string.scenario_yes)
+    val no = stringResource(R.string.scenario_no)
+    fun yesNo(index: Int): String = if (arg(index) == "true") yes else no
+    val fields0 = changedFieldsLabel(arg(0))
+    val fields1 = changedFieldsLabel(arg(1))
     return when (problem.code) {
         ScenarioProblem.Code.RULES ->
             stringResource(R.string.scenario_problem_rules, arg(0), arg(1))
@@ -349,7 +353,7 @@ fun scenarioProblemLabel(problem: ScenarioProblem): String {
         ScenarioProblem.Code.RULE_ARGS ->
             stringResource(R.string.scenario_problem_rule_args, arg(0), arg(1), arg(2))
         ScenarioProblem.Code.CHANGED_FIELDS ->
-            stringResource(R.string.scenario_problem_changed_fields, fields(0), fields(1))
+            stringResource(R.string.scenario_problem_changed_fields, fields0, fields1)
         ScenarioProblem.Code.INVALIDATED ->
             stringResource(R.string.scenario_problem_invalidated, arg(0), arg(1))
         ScenarioProblem.Code.NEWLY_REQUIRED ->
@@ -363,4 +367,13 @@ fun scenarioProblemLabel(problem: ScenarioProblem): String {
         ScenarioProblem.Code.INTERVAL_CHANGED ->
             stringResource(R.string.scenario_problem_interval_changed, yesNo(0), yesNo(1))
     }
+}
+
+/** A stored changed-field list ("venue, company, …"), each word translated. */
+@Composable
+private fun changedFieldsLabel(raw: String): String {
+    val parts = raw.split(", ")
+    val labelled = ArrayList<String>(parts.size)
+    for (part in parts) labelled.add(changedFieldLabel(part))
+    return labelled.joinToString(", ")
 }

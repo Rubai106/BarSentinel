@@ -166,8 +166,12 @@ private fun CaseGroup(title: String, outcomes: List<ScenarioOutcome>) {
                 Text(scenarioCaseLabel(outcome.id, outcome.label), color = TextPrimary, fontSize = 14.sp, lineHeight = 19.sp)
                 if (!outcome.passed) {
                     Spacer(modifier = Modifier.height(4.dp))
+                    val problemLabels = ArrayList<String>(outcome.problems.size)
+                    for (problem in outcome.problems) {
+                        problemLabels.add(scenarioProblemLabel(problem))
+                    }
                     Text(
-                        outcome.problems.joinToString("; ") { scenarioProblemLabel(it) },
+                        problemLabels.joinToString("; "),
                         color = Danger,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
