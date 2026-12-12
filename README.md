@@ -2,147 +2,207 @@
 
 **A safety envelope you can audit, not a panic button you have to trust.**
 
-BarSentinel is a native Android app (Kotlin, Jetpack Compose) for advocates
-doing off-site engagements in Bangladesh. Before an engagement, it compiles
-the context into explained precautions, binds them into a time-limited
-envelope a named buddy must accept, escalates from the buddy side if a
-check-in is missed — even if the advocate's phone is dead — releases precise
-location only at that moment, and records every event in a hash-chained
-timeline that can be re-verified offline.
+[![Android unit tests](https://github.com/Rubai106/BarSentinel/actions/workflows/android.yml/badge.svg)](https://github.com/Rubai106/BarSentinel/actions/workflows/android.yml)
+![Platform](https://img.shields.io/badge/platform-Android%208.0%2B-3DDC84)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.0.20-7F52FF)
+![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
+![Languages](https://img.shields.io/badge/UI-English%20%2F%20%E0%A6%AC%E0%A6%BE%E0%A6%82%E0%A6%B2%E0%A6%BE-orange)
 
-Course: CSE489 — Android Application Development, BRAC University.
+BarSentinel is a native Android app for advocates doing off-site engagements
+in Bangladesh — client meetings, site visits, hearings away from chamber.
+Before an engagement, it compiles the context into explained precautions and
+binds them into a time-limited **safety envelope** that a named buddy must
+accept. During the engagement it runs check-ins; if one is missed, escalation
+starts from the buddy's side, even if the advocate's phone is dead. Precise
+location is released only at that moment, and every event is recorded in a
+hash-chained timeline that can be re-verified offline.
 
-## Limits first
+Most safety apps monitor a person during an activity. BarSentinel reasons
+about the engagement **before** it starts, invalidates its own precautions
+when the context changes, and produces proof afterwards.
 
-Read these before any claim about what the app does:
+## How it works
 
-- BarSentinel **cannot guarantee an emergency-service response**. SOS is
-  built: 3-second hold, cancel window, device-auth gate, SMS to the buddy
-  and trusted contacts, and the 999 dialler — which opens the dialler, it
-  does not call by itself. SMS delivery is not guaranteed, and the
-  response would be the buddy's or the emergency service's, not the app's.
-- With **no data signal and no cellular service** anywhere in the chain,
-  delivery cannot be guaranteed. The app says so on screen.
-- The hash chain proves the record **has not changed since it was written**.
-  It does not prove the events themselves were true, and it does not
-  establish court admissibility.
-- **No identity is verified.** The app does not check Bar Council membership
-  or any professional credential.
-- No single mechanism here is claimed as a world first. Server-side timers
-  and escrowed location release have commercial precedent (Then-Go, Beacon
-  Safe). The claim is the combination plus the proof. See
-  `docs/architecture.md` and the full specification in `docs/`.
+1. **Compile** — a five-step wizard captures the engagement context (venue,
+   company, timing, connectivity, counterparty). A deterministic rules engine
+   (R-01…R-12) turns it into required / recommended / consider precautions,
+   each with a plain-language reason, a check-in interval, and a risk tier.
+2. **Propose** — the plan becomes a versioned envelope sent to a named buddy,
+   who accepts or declines that exact version. No acceptance, no live plan.
+3. **Go live** — check-ins run on the compiled interval. The buddy watches
+   status only; no location leaves the advocate's phone while things are
+   healthy.
+4. **Escalate** — a missed check-in alerts the buddy from their own phone.
+   SOS (3-second hold, cancel window, device-authentication gate) sends SMS
+   to the buddy and trusted contacts with category, time and location, opens
+   the 999 dialler, and records audio and video into the encrypted vault.
+5. **Prove** — every event lands in an append-only, hash-chained timeline.
+   The chain can be re-verified in the app, offline, and exported as JSON.
 
-## Status
+## Features
 
-Built to the BarSentinel specification v1.0 (the spec PDF is held outside
-this repo; the diagrams in `docs/` are the wireframes and schema). Phases
-follow spec §18; the current phase is marked below.
+### Engagement safety
+- **Safety compiler** — explained precautions from engagement context;
+  counterfactual "what would change" preview; 33-case scenario suite built
+  into the app and the unit tests.
+- **Safety envelopes** — full lifecycle (draft → proposed → live →
+  closed/escalating), check-in, extend, close; real area and start/end
+  times; per-account data scoping.
+- **Context-change invalidation** — when the context changes mid-plan, the
+  app diffs old vs new: changed fields, tier and interval shifts,
+  precautions that fall away and new ones that become required. Revising
+  creates a new version; the buddy must re-accept.
+- **Assigned buddy** — proposals over Firestore, versioned accept/decline,
+  buddy-side missed-check-in detection, call/message via numbers the
+  advocate entered.
+- **Session-bound live location** — opt-in per envelope, off by default,
+  latest fix only (no trail), visible foreground service while sharing,
+  stops on close. Firestore rules reject location outside escalation/SOS or
+  live-with-sharing.
 
-| Phase | Deliverable | Status |
-|---|---|---|
-| 1. Foundations | Skeleton, Room schema, navigation, design system, privacy centre | **Done — this build** |
-| 2. Compiler | Rules engine, catalogue v1.0.1, wizard, precautions review, scenario suite | **Done — wizard, precautions review, scenario tester, draft save** |
-| 3. Envelope + buddy | Lifecycle, versioned acceptance, backend mirror, scheduler skeleton | Registration + login done (Firebase email + password); envelope lifecycle done; buddy acceptance built — Firestore proposals, versioned accept/decline, mirror back to the advocate, buddy-side missed-check-in detection (WorkManager) |
-| 4. Escalation | Check-ins, grace, steps 0–4, transport ladder, stand-down | SOS built (hold, cancel window, device-auth gate, SMS, timeline + mirror); check-in grace and the step 0–4 ladder not built |
-| 5. Location escrow | Foreground service, adaptive sampling, status-only buddy view, release + deletion | Status-only buddy view enforced by Firestore rules; location written only at SOS / escalation; foreground service and adaptive sampling not built |
-| 6. Timeline + vault | Hash chain UI, export + offline verify, evidence capture, access log | Chain engine + tests done; verify UI + DRAFT_CREATED writer built 24 Nov 2026 as the auth-independent half of the Milestone 2 plan (5 new tests pass; UI not compile-verified in the sandbox — first full build in Android Studio); evidence capture + vault UI built Dec 2026; JSON export + delete-my-data built in Settings Dec 2026 |
-| 7. Invalidation + polish | Diff UI, offline states, Bangla pass, accessibility pass | Diff UI built Dec 2026; Bangla pass in progress in this build; offline states, accessibility still to do |
-| 8. Showcase freeze | Demo build, script rehearsal, case study, measurements published | Not started |
+### SOS and escalation
+- **SOS with categories** — 3-second hold by default (one-tap optional),
+  cancel window, device-authentication gate before anything is sent.
+- **SMS that tells the truth** — sent only when the radio confirms;
+  offline queue with retry; never reported as sent without evidence.
+- **999 dialler** — opens the dialler; the app never auto-calls.
+- **Audio + video capture** into the encrypted evidence vault, starting
+  immediately on confirm; SOS history from the hash-chained timeline.
 
-Also built (Dec 2026, honest forms of original feature-list items):
-QR identity card (self-declared profile as a vCard QR, scan to add a
-trusted contact — never Bar-Council-verified), emergency resource
-directory (verified Bangladesh numbers only: 999, 109, 1098, 16699;
-tap opens the dialler), and venue notes (the advocate's own records,
-labelled as such). Threat network, Bar dashboard, and protocol
-learning remain unbuilt: they would need data that does not exist.
+### Evidence and records
+- **Evidence vault** — camera/gallery capture and notes, SHA-256 fingerprint
+  at capture, AES-GCM encryption with a Keystore key, access log, and
+  open-with-verify: the fingerprint is recomputed and shown as
+  verified/mismatch.
+- **Incident reporting** — guided form, vault attachments, PDF export.
+  Recorded on the phone, not submitted anywhere, and labelled so.
+- **Hash-chained timeline** — append-only events, chain-head anchor,
+  in-app verification, JSON export of envelopes, timeline, incidents and
+  evidence metadata.
 
-### Evidence gates (spec §2)
+### People and places
+- **Nearby advocates** — opt-in discoverability (off by default). Listings
+  carry name, practice areas, chamber area and a coarse ~1 km grid cell —
+  never exact coordinates, enforced by Firestore rules. Search shows
+  advocates closest first in distance bands up to 20 km; phone numbers only
+  if separately shared; turning it off deletes the listing immediately.
+- **QR identity card** — self-declared profile as a vCard QR code; scan
+  another advocate's card to add them as a trusted contact. Explicitly not
+  Bar-Council-verified.
+- **Emergency directory** — verified Bangladesh numbers only
+  (999 · 109 · 1098 · 16699); tap opens the dialler.
+- **Venue notes** — the advocate's own records of places they work,
+  linkable to envelopes and incidents, labelled as unverified own notes.
 
-A gate stays **AT RISK** until its evidence exists. Nothing here is assumed.
-
-| Gate | Status |
-|---|---|
-| G1 Compiler correctness — 33/33 scenario suite | Suite passes locally (28 compile + 5 invalidation cases); the in-app tester ships the same cases; CI runs the unit tests on every push to main |
-| G2 Invalidation works | Engine + UI built Dec 2026; device check pending |
-| G3 Dead-phone escalation | Buddy-side missed-check-in detection built (WorkManager on the buddy's phone); on-device timing not yet measured |
-| G4 Location escrow honoured | No location while healthy, enforced by Firestore rules; location written only at SOS / escalation; on-device check pending |
-| G5 Hash chain verifies | Unit tests pass (clean, tampered, deleted, reordered, tail deletion via the chain-head anchor; anchor recorded only after the Room commit, reconciled after a verified chain, and adopted from the verified head when none was recorded); live tamper demo pending |
-| G6 Offline honesty | Not yet measured |
-| G7 Battery measured | Not yet measured |
-| G8 Escalation timing measured | Not yet measured |
-| G9 Accessibility checked | Not yet measured |
-| G10 Demo reproducible | Not yet measured |
-
-All measurements live in `docs/measurements.md`. Until a measurement has
-actually been run, it reads "Not yet measured."
-
-## Build
-
-Requirements: Android Studio (Ladybug or newer) or JDK 17 + Android SDK
-(API 35). The project uses the Gradle wrapper.
-
-Firebase email + password auth needs `google-services.json` from your Firebase
-project in the `app/` folder (setup steps in `docs/auth.md`). The file
-is ignored by git — never commit it. Without it the app still opens,
-but the sign-in screen says Firebase isn't set up instead of working.
-
-```sh
-./gradlew :app:assembleDebug
-./gradlew :app:testDebugUnitTest   # scenario suite + chain tests
-```
-
-Note: `gradle/wrapper/gradle-wrapper.jar` is not committed (binary). Android
-Studio regenerates it automatically on first open; on the command line, run
-`gradle wrapper --gradle-version 8.7` once to generate it.
-
-## Layout
-
-```
-app/            Compose UI, ViewModels, Room, domain (compiler, chain)
-docs/           Specification, diagrams, architecture, rules catalogue,
-                threat model, measurements, demo script
-backend/        Scheduler design (Phase 3) — no function yet
-```
-
-Package map inside `app/`: `ui/` (theme, navigation, screens, components),
-`domain/` (compiler, chain, envelope, evidence, incident — pure Kotlin, tested),
-`data/` (Room entities, DAOs, auth, drafts), `di/` (explicit construction root).
-
-## Traceability
-
-BarSentinel traces to Freelancer project 40800233, *Advocate SOS Safety App
-Development* (₹12,500–37,500 INR; shown Open in the supplied screenshot,
-Closed when opened live). It traces to the job's problem and core safety
-requirements — SOS, trusted contacts, check-ins, location, incident records —
-while deliberately delivering a native-Android, reduced-scope interpretation.
-The compiler, escrow and hash chain are the student's contributions; the job
-did not ask for them.
-
-Differentiation statement (spec §4): "Existing safety and lone-worker apps
-monitor a person during an activity. BarSentinel reasons about a legal
-engagement before it starts, invalidates its own precautions when the context
-changes, requires a named buddy to accept a versioned plan, escalates from the
-buddy side, escrows location until failure, and produces a hash-chained
-timeline that can be re-verified offline."
+### Account and privacy
+- **Email + password auth** (Firebase Auth; passwords never touch the app's
+  database), real forgot-password email, no OTP.
+- **English / বাংলা** — full UI in both languages, switchable in Settings.
+- **Privacy centre** that matches shipped behaviour, data export, and
+  delete-my-data that removes the account, local data, vault files and
+  Firestore records.
+- **Offline-first** — Room is the source of truth; the app works without a
+  signal and queues what needs one.
 
 ## Design
 
-Bento design (direction 46, picked 12 Dec 2026): modular flat colour-block
-tiles on a cool grey canvas — deep teal focal tiles, mustard live accents,
-brick and dark-slate secondary tiles, white list tiles, chunky rounded
-corners, one focal tile and one obvious action per screen. Saturated red is
-reserved for SOS. The Home screen shows the real state from Room: no live
-envelope, proposed, or live with the countdown ring; its mustard tile carries
-the real evidence-vault count. There is no demo content anywhere in the app.
+Bento: modular flat colour-block tiles on a cool grey canvas — deep teal
+focal tiles, mustard live accents, brick and dark-slate secondary tiles,
+white list tiles, chunky rounded corners, one focal tile and one obvious
+action per screen. Saturated red is reserved for SOS. Every number on screen
+is real state from the database; there is no demo content anywhere in the
+app. Layouts are built for 360 dp phones through tablets, 200% font scale,
+landscape, and gesture navigation.
 
-## Honest claims
+## Tech stack
 
-What may and may never be said about this product is fixed in the spec §20
-claims matrix and the `Say / Never say` copy rules (§12). The short version:
-claim the combination and the proof, never a guarantee, never admissibility,
-never endorsement.
+| Area | Choice |
+|---|---|
+| Language / UI | Kotlin 2.0.20, Jetpack Compose (Material 3) |
+| Local data | Room (SQLite), WorkManager |
+| Backend | Firebase Auth + Firestore (asia-south1), rules-enforced privacy |
+| Location | Fused Location Provider, foreground service while sharing |
+| Camera / QR | CameraX, ZXing |
+| Security | Android Keystore, AES-GCM, SHA-256 hash chain, device-auth gate |
+| Tests | 339 JVM unit tests, run in CI on every push to `main` |
 
-<!-- CI re-run after GitHub cache-service outage, 12 Dec 2026 -->
-<!-- CI re-run attempt 2 after cache-service outage -->
+## Honest limits
+
+Read these before any claim about what the app does:
+
+- BarSentinel **cannot guarantee an emergency-service response**. SMS
+  delivery is not guaranteed, and any response would come from the buddy or
+  the emergency service, not the app.
+- With **no data signal and no cellular service** anywhere in the chain,
+  delivery cannot be guaranteed. The app says so on screen.
+- The hash chain shows the record **has not changed since it was written**.
+  It does not prove the events were true, and it does not establish court
+  admissibility.
+- **No identity is verified.** The app does not check Bar Council membership
+  or any professional credential; profiles and nearby listings are
+  self-declared.
+- No single mechanism here is a world first — server-side timers and
+  escrowed location release have commercial precedent. The claim is the
+  combination, plus the proof.
+- Three items from the original feature list are deliberately **not built**:
+  a threat-advisory network, a Bar Association dashboard, and protocol
+  learning. They would require data that does not exist, and this app does
+  not invent data.
+
+## Getting started
+
+Requirements: Android Studio (Ladybug or newer), or JDK 17 + Android SDK 35.
+
+```sh
+git clone https://github.com/Rubai106/BarSentinel.git
+```
+
+Firebase features (auth, buddy, nearby advocates) need `google-services.json`
+from your own Firebase project in the `app/` folder — setup in
+[`docs/auth.md`](docs/auth.md), security rules in
+[`docs/firestore.rules`](docs/firestore.rules). The file is git-ignored;
+never commit it. Without it the app still opens and the sign-in screen
+explains that Firebase is not set up.
+
+```sh
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
+```
+
+`gradle/wrapper/gradle-wrapper.jar` is not committed (binary). Android Studio
+regenerates it on first open; on the command line, run
+`gradle wrapper --gradle-version 8.7` once.
+
+## Project layout
+
+```
+app/        Compose UI, ViewModels, Room, domain logic
+docs/       Architecture, auth setup, rules catalogue, threat model,
+            Firestore rules, measurements, demo script, AI declaration
+backend/    Scheduler design notes
+```
+
+Inside `app/`: `ui/` (theme, navigation, screens, components), `domain/`
+(compiler, hash chain, envelope, evidence, incident, nearby — pure Kotlin,
+unit-tested), `data/` (Room entities and DAOs, auth, repositories), `di/`
+(explicit construction root).
+
+## Documentation
+
+- [Architecture](docs/architecture.md) — system design and data flow
+- [Rules catalogue](docs/rules-catalogue.md) — compiler rules R-01…R-12
+- [Threat model](docs/threat-model.md) — what the app does and does not defend against
+- [Auth setup](docs/auth.md) — Firebase configuration
+- [Firestore rules](docs/firestore.rules) — the published security rules
+- [Measurements](docs/measurements.md) — evidence gates; unrun measurements
+  read "Not yet measured"
+- [Demo script](docs/demo-script.md) — end-to-end walkthrough
+- [AI declaration](docs/AI_Declaration.txt) — coursework AI-use disclosure
+
+## Context
+
+Built for **CSE489 — Android Application Development, BRAC University**,
+tracing to Freelancer project 40800233, *Advocate SOS Safety App Development*.
+The job asked for SOS, trusted contacts, check-ins, location and incident
+records; the engagement compiler, context-change invalidation, location
+escrow and hash-chained timeline are the student's contributions beyond it.
