@@ -73,55 +73,6 @@
     <string name="access_captured_sos_video">তোলা হয়েছে %1$s — এসওএস ভিডিও</string>
 
     <!-- Scenario tester case labels, mapped by case ID. -->
-    <string name="scenario_case_c01">শুনানি, পরিচিত জায়গা, দিনের বেলা</string>
-    <string name="scenario_case_c02">শুনানি, দলসহ, পরিচিতের মাধ্যমে আসা অপর পক্ষ</string>
-    <string name="scenario_case_c03">চেম্বারে বৈঠক, নিজের চেম্বার</string>
-    <string name="scenario_case_c04">চেম্বারে বৈঠক, শুধু মক্কেলসহ</string>
-    <string name="scenario_case_c05">শুনানি, ৪ ঘণ্টা</string>
-    <string name="scenario_case_c06">শুনানি, একা, পরিচিত জায়গা</string>
-    <string name="scenario_case_h01">বাসায় যাওয়া, প্রথমবার, একা, প্রথম যোগাযোগ</string>
-    <string name="scenario_case_h02">বাসায় যাওয়া, অন্যের জায়গা, একা</string>
-    <string name="scenario_case_h03">বাসায় যাওয়া, প্রথমবার, একা, সন্ধ্যার পর</string>
-    <string name="scenario_case_h04">বাসায় যাওয়া, অন্যের জায়গা, একা, সন্ধ্যার পর, প্রথম যোগাযোগ</string>
-    <string name="scenario_case_h05">বাসায় যাওয়া, পরিচিত জায়গা, সহকর্মীসহ</string>
-    <string name="scenario_case_h06">বাসায় যাওয়া, প্রথমবার, ৩ ঘণ্টার বেশি, প্রথম যোগাযোগ</string>
-    <string name="scenario_case_d01">মক্কেলের সঙ্গে বৈঠক, সন্ধ্যার পর</string>
-    <string name="scenario_case_d02">জায়গা দেখতে যাওয়া, প্রথমবার, সন্ধ্যার পর</string>
-    <string name="scenario_case_d03">চেম্বারে বৈঠক, একা, সন্ধ্যার পর</string>
-    <string name="scenario_case_d04">অন্য কাজ, অন্যের জায়গা, সন্ধ্যার পর</string>
-    <string name="scenario_case_n01">মক্কেলের সঙ্গে বৈঠক, দুর্বল নেটওয়ার্ক</string>
-    <string name="scenario_case_n02">জায়গা দেখতে যাওয়া, প্রথমবার, নেটওয়ার্ক জানা নেই</string>
-    <string name="scenario_case_n03">বাসায় যাওয়া, অন্যের জায়গা, একা, দুর্বল নেটওয়ার্ক</string>
-    <string name="scenario_case_n04">শুনানি, নেটওয়ার্ক জানা নেই</string>
-    <string name="scenario_case_p01">মক্কেলের সঙ্গে বৈঠক, প্রথম যোগাযোগ</string>
-    <string name="scenario_case_p02">মক্কেলের সঙ্গে বৈঠক, আগে ঝামেলা করেছে</string>
-    <string name="scenario_case_p03">মক্কেলের সঙ্গে বৈঠক, অন্যের জায়গা, একা, আগে ঝামেলা করেছে</string>
-    <string name="scenario_case_p04">মক্কেলের সঙ্গে বৈঠক, প্রথমবার (প্রকাশ্য ক্যাফে), একা, প্রথম যোগাযোগ</string>
-    <string name="scenario_case_p05">মক্কেলের সঙ্গে বৈঠক, অন্যের জায়গা, একা, প্রথম যোগাযোগ</string>
-    <string name="scenario_case_t01">জায়গা দেখতে যাওয়া, অপর পক্ষের ব্যবস্থা করা যাতায়াত</string>
-    <string name="scenario_case_t02">বাসায় যাওয়া, প্রথমবার, অপর পক্ষের ব্যবস্থা করা যাতায়াত</string>
-    <string name="scenario_case_t03">মক্কেলের সঙ্গে বৈঠক, সন্ধ্যার পর, ঝামেলার অপর পক্ষ, ব্যবস্থা করা যাতায়াত, দুর্বল সিগন্যাল</string>
-    <string name="scenario_case_v01">শেষ সময় সন্ধ্যার পরে চলে গেছে</string>
-    <string name="scenario_case_v02">সঙ্গ বদলে একা হয়ে গেছে</string>
-    <string name="scenario_case_v03">জায়গা পরিচিত হয়ে গেছে</string>
-    <string name="scenario_case_v04">নেটওয়ার্ক ভালো হয়েছে, ব্যবধান শিথিল হয়েছে</string>
-    <string name="scenario_case_v05">জায়গা ব্যক্তিগত হয়ে গেছে, স্তর বেড়েছে</string>
 
     <!-- Scenario tester failure details, mapped from problem codes. -->
-    <string name="scenario_yes">হ্যাঁ</string>
-    <string name="scenario_no">না</string>
-    <string name="scenario_problem_rules">নিয়ম: প্রত্যাশিত %1$s, পাওয়া গেছে %2$s</string>
-    <string name="scenario_problem_tier">স্তর: প্রত্যাশিত %1$s, পাওয়া গেছে %2$s</string>
-    <string name="scenario_problem_interval">ব্যবধান: প্রত্যাশিত %1$s, পাওয়া গেছে %2$s</string>
-    <string name="scenario_problem_ruleset">নিয়ম সেট: প্রত্যাশিত %1$s, পাওয়া গেছে %2$s</string>
-    <string name="scenario_problem_missing_explanation">%1$s নিয়ম নম্বরের বদলে ইংরেজি লেখা বহন করছে</string>
-    <string name="scenario_problem_level">%1$s-এর মাত্রা: প্রত্যাশিত %2$s, পাওয়া গেছে %3$s</string>
-    <string name="scenario_problem_rule_args">%1$s-এর আর্গুমেন্ট: প্রত্যাশিত %2$s, পাওয়া গেছে %3$s</string>
-    <string name="scenario_problem_changed_fields">বদলানো ক্ষেত্র: প্রত্যাশিত %1$s, পাওয়া গেছে %2$s</string>
-    <string name="scenario_problem_invalidated">বাতিল হয়েছে: প্রত্যাশিত %1$s, পাওয়া গেছে %2$s</string>
-    <string name="scenario_problem_newly_required">নতুন করে দরকার: প্রত্যাশিত %1$s, পাওয়া গেছে %2$s</string>
-    <string name="scenario_problem_unchanged">অপরিবর্তিত: প্রত্যাশিত %1$s, পাওয়া গেছে %2$s</string>
-    <string name="scenario_problem_material">গুরুত্বপূর্ণ বদল: প্রত্যাশিত %1$s, পাওয়া গেছে %2$s</string>
-    <string name="scenario_problem_tier_changed">স্তর বদলেছে: প্রত্যাশিত %1$s, পাওয়া গেছে %2$s</string>
-    <string name="scenario_problem_interval_changed">ব্যবধান বদলেছে: প্রত্যাশিত %1$s, পাওয়া গেছে %2$s</string>
 </resources>

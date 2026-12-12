@@ -1,0 +1,215 @@
+package com.barsentinel.ui.buddy
+
+import com.barsentinel.R
+import androidx.compose.ui.res.stringResource
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.barsentinel.BarSentinelApp
+import com.barsentinel.ui.components.BentoCard
+import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.components.ProfileAvatar
+import com.barsentinel.ui.home.HomeUiState
+import com.barsentinel.ui.home.HomeViewModel
+import com.barsentinel.ui.home.HomeViewModelFactory
+import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoInk
+import com.barsentinel.ui.theme.BentoMustard
+import com.barsentinel.ui.theme.BentoMustardInk
+import com.barsentinel.ui.theme.BentoMustardSoft
+import com.barsentinel.ui.theme.BentoOnTile
+import com.barsentinel.ui.theme.BentoOnTileMuted
+import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.TextFaint
+import com.barsentinel.ui.theme.TextMuted
+import com.barsentinel.ui.theme.TextPrimary
+
+/**
+ * Buddy tab (Direction A): who is watching you, requests for you, and
+ * the plans you watch — one place, real Firestore/Room state only.
+ */
+@Composable
+fun BuddyScreen(
+    onOpenProfile: () -> Unit,
+    onOpenYouTab: () -> Unit
+) {
+    val app = LocalContext.current.applicationContext as BarSentinelApp
+    val homeViewModel: HomeViewModel = viewModel(
+        factory = HomeViewModelFactory(app.container)
+    )
+    val homeState by homeViewModel.state.collectAsState()
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BentoBackground)
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .widthIn(max = 560.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp)
+                .padding(top = 14.dp, bottom = 24.dp)
+        ) {
+            Text(
+                stringResource(R.string.nav_buddy),
+                color = BentoInk,
+                fontSize = 30.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            WatchingYouHero(homeState)
+            Spacer(modifier = Modifier.height(20.dp))
+
+            SectionLabel(stringResource(R.string.buddy_requests_for_you))
+            Spacer(modifier = Modifier.height(10.dp))
+            BuddyIncomingContent(onOpenProfile = onOpenProfile)
+            Spacer(modifier = Modifier.height(20.dp))
+
+            SectionLabel(stringResource(R.string.buddy_you_are_watching))
+            Spacer(modifier = Modifier.height(10.dp))
+            BuddyWatchingContent()
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Trusted contacts also receive the SOS message; the editor
+            // lives under You, this tile is the signpost.
+            BentoCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = BentoMustardSoft,
+                contentColor = BentoMustardInk,
+                onClick = onOpenYouTab
+            ) {
+                BentoIconChip(
+                    icon = Icons.Filled.Group,
+                    containerColor = BentoSurface,
+                    contentColor = BentoMustardInk
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Text(
+                    text = stringResource(R.string.buddy_trusted_contacts_sos),
+                    color = BentoMustardInk,
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = BentoMustardInk
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text.uppercase(),
+        color = TextMuted,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = 0.8.sp
+    )
+}
+
+/** Who watches the current plan, from the same state Home shows. */
+@Composable
+private fun WatchingYouHero(state: HomeUiState) {
+    val buddyName = when (state) {
+        is HomeUiState.Live -> state.buddyName
+        is HomeUiState.Escalating -> state.buddyName
+        is HomeUiState.Proposed ->
+            if (state.acceptance == "ACCEPTED") state.buddyName else null
+        else -> null
+    }
+    if (buddyName.isNullOrBlank()) {
+        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = stringResource(R.string.buddy_nobody_watching),
+                color = TextPrimary,
+                fontSize = 16.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.buddy_nobody_watching_hint),
+                color = TextMuted,
+                fontSize = 13.sp,
+                lineHeight = 17.sp
+            )
+        }
+        return
+    }
+    BentoColumnCard(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = BentoTeal,
+        contentColor = BentoOnTile
+    ) {
+        BentoPill(
+            text = stringResource(R.string.buddy_watching_you),
+            containerColor = BentoMustard,
+            contentColor = BentoMustardInk
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ProfileAvatar(
+                name = buddyName,
+                size = 46.dp,
+                containerColor = BentoSurface,
+                contentColor = BentoTeal
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = buddyName,
+                    color = BentoOnTile,
+                    fontSize = 19.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = stringResource(R.string.home_buddy_alerted),
+                    color = BentoOnTileMuted,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp
+                )
+            }
+        }
+    }
+}

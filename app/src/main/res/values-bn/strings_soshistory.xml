@@ -9,5 +9,4 @@
     <string name="soshistory_outcome_closed">এসওএসের পর বন্ধ করা হয়েছে</string>
     <string name="soshistory_category_unknown">ধরন রেকর্ড করা হয়নি</string>
     <string name="soshistory_note">বাতিল করা এসওএস রেকর্ড করা হয় না, তাই বাতিল করা সতর্কতা এখানে দেখা যাবে না।</string>
-    <string name="soshistory_more_sub">আগের এসওএস সতর্কতা, নতুনটি আগে</string>
 </resources>

@@ -9,5 +9,4 @@
     <string name="soshistory_outcome_closed">Closed after SOS</string>
     <string name="soshistory_category_unknown">Category not recorded</string>
     <string name="soshistory_note">A cancelled SOS is not recorded, so cancelled alerts do not appear here.</string>
-    <string name="soshistory_more_sub">Past SOS alerts, newest first</string>
 </resources>

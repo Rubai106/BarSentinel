@@ -6,20 +6,18 @@ package com.barsentinel.ui.navigation
  */
 object Routes {
     const val HOME = "home"
+    /** Labelled "Plans" in the bottom bar; route name kept stable. */
     const val ENVELOPES = "envelopes"
+    const val BUDDY = "buddy"
     const val VAULT = "vault"
-    const val MORE = "more"
+    const val YOU = "you"
     const val COMPILE = "compile"
     const val ENVELOPE_DETAIL = "envelope/{envelopeId}"
     const val INVALIDATION_DIFF = "invalidation/{envelopeId}"
-    const val BUDDY_INCOMING = "buddy/incoming"
-    const val BUDDY_WATCHING = "buddy/watching"
     /** SOS takes an optional envelope id: "sos" alone still matches (nullable arg). */
     const val SOS = "sos?envelopeId={envelopeId}"
     const val TIMELINE = "timeline/{envelopeId}"
-    const val SCENARIO_TESTER = "scenarios"
     const val PRIVACY_CENTRE = "privacy"
-    const val SETTINGS = "settings"
     const val INCIDENTS = "incidents"
     const val INCIDENT_FORM = "incident/form/{envelopeId}"
     const val INCIDENT_DETAIL = "incident/{envelopeId}"
@@ -46,5 +44,5 @@ object Routes {
     fun venueForm(venueId: String) = "venue/form/$venueId"
 
     /** Destinations that show the bottom navigation bar. */
-    val bottomNavRoutes = setOf(HOME, ENVELOPES, VAULT, MORE)
+    val bottomNavRoutes = setOf(HOME, ENVELOPES, BUDDY, VAULT, YOU)
 }

@@ -241,9 +241,7 @@ class BuddyWatchingViewModelFactory(
  * a plain note when its number is missing. No number is invented here.
  */
 @Composable
-fun BuddyWatchingScreen(
-    onBack: () -> Unit
-) {
+fun BuddyWatchingContent() {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
     val viewModel: BuddyWatchingViewModel = viewModel(
@@ -272,121 +270,89 @@ fun BuddyWatchingScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(BentoBackground)
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
-        }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .widthIn(max = 560.dp)
-                .align(Alignment.CenterHorizontally)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp)
-                .padding(bottom = 24.dp)
+    Column(modifier = Modifier.fillMaxWidth()) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
+        BentoColumnCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = BentoMustard,
+            contentColor = BentoMustardInk
         ) {
             Text(
-                stringResource(R.string.buddy_watching_title),
+                stringResource(R.string.buddy_watching_notify),
+                color = BentoMustardInk,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            BentoButton(
+                text = stringResource(R.string.buddy_watching_allow_notify),
+                onClick = {
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                },
+                containerColor = BentoSurface,
+                contentColor = BentoMustardInk
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+    }
+
+    if (stateValue.isLoading) {
+        Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
+    } else if (stateValue.listUnavailable) {
+        BentoColumnCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = BentoBrickSoft
+        ) {
+            Text(
+                stringResource(R.string.buddy_watching_unavailable),
                 color = TextPrimary,
-                fontSize = 28.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.buddy_watching_unavailable_hint),
+                color = TextSecondary,
+                fontSize = 13.sp
+            )
+        }
+    } else if (stateValue.items.isEmpty()) {
+        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                stringResource(R.string.buddy_watching_none),
+                color = TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                stringResource(R.string.buddy_watching_subtitle),
-                color = TextMuted,
-                fontSize = 14.sp
+                stringResource(R.string.buddy_watching_none_hint),
+                color = TextSecondary,
+                fontSize = 13.sp
             )
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
-                BentoColumnCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = BentoMustard,
-                    contentColor = BentoMustardInk
-                ) {
-                    Text(
-                        stringResource(R.string.buddy_watching_notify),
-                        color = BentoMustardInk,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    BentoButton(
-                        text = stringResource(R.string.buddy_watching_allow_notify),
-                        onClick = {
-                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        },
-                        containerColor = BentoSurface,
-                        contentColor = BentoMustardInk
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-
-            if (stateValue.isLoading) {
-                Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
-            } else if (stateValue.listUnavailable) {
-                BentoColumnCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = BentoBrickSoft
-                ) {
-                    Text(
-                        stringResource(R.string.buddy_watching_unavailable),
-                        color = TextPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.buddy_watching_unavailable_hint),
-                        color = TextSecondary,
-                        fontSize = 13.sp
-                    )
-                }
-            } else if (stateValue.items.isEmpty()) {
-                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        stringResource(R.string.buddy_watching_none),
-                        color = TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        stringResource(R.string.buddy_watching_none_hint),
-                        color = TextSecondary,
-                        fontSize = 13.sp
-                    )
-                }
-            } else {
-                stateValue.items.forEach { item ->
-                    WatchingCard(
-                        item = item,
-                        nowEpochMillis = stateValue.nowEpochMillis,
-                        onOpenInMaps = { lat, lng ->
-                            mapsError = openInMaps(context, lat, lng)
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
-            }
-
-            val mapsErrorValue = mapsError
-            if (mapsErrorValue != null) {
-                Text(mapsErrorValue.resolve(), color = BentoBrick, fontSize = 13.sp)
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-            val watchingError = stateValue.error
-            if (watchingError != null) {
-                Text(watchingError.resolve(), color = BentoBrick, fontSize = 13.sp)
-            }
         }
+    } else {
+        stateValue.items.forEach { item ->
+            WatchingCard(
+                item = item,
+                nowEpochMillis = stateValue.nowEpochMillis,
+                onOpenInMaps = { lat, lng ->
+                    mapsError = openInMaps(context, lat, lng)
+                }
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+    }
+
+    val mapsErrorValue = mapsError
+    if (mapsErrorValue != null) {
+        Text(mapsErrorValue.resolve(), color = BentoBrick, fontSize = 13.sp)
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+    val watchingError = stateValue.error
+    if (watchingError != null) {
+        Text(watchingError.resolve(), color = BentoBrick, fontSize = 13.sp)
+    }
     }
 }
 
@@ -425,55 +391,55 @@ private fun WatchingCard(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         BentoColumnCard(
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = focalColor,
-            contentColor = onFocal
+    modifier = Modifier.fillMaxWidth(),
+    containerColor = focalColor,
+    contentColor = onFocal
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusPill(mirror = mirror, isSos = isSos, isMissed = isMissed)
-                Text(
-                    tierLabel(proposal.tier),
-                    color = onFocalSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 8.dp),
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                proposal.advocateName,
-                color = onFocal,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                "${engagementLabel(proposal.envelopeType)} · ${proposal.areaLabel}",
-                color = onFocalSecondary,
-                fontSize = 14.sp
-            )
-            if (isSos) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    stringResource(R.string.buddy_watching_sos, proposal.advocateName),
-                    color = BentoOnTile,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            } else if (isMissed) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    stringResource(R.string.buddy_watching_missed),
-                    color = BentoBrick,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        StatusPill(mirror = mirror, isSos = isSos, isMissed = isMissed)
+        Text(
+            tierLabel(proposal.tier),
+            color = onFocalSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 8.dp),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+    Spacer(modifier = Modifier.height(10.dp))
+    Text(
+        proposal.advocateName,
+        color = onFocal,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.ExtraBold
+    )
+    Spacer(modifier = Modifier.height(2.dp))
+    Text(
+        "${engagementLabel(proposal.envelopeType)} · ${proposal.areaLabel}",
+        color = onFocalSecondary,
+        fontSize = 14.sp
+    )
+    if (isSos) {
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            stringResource(R.string.buddy_watching_sos, proposal.advocateName),
+            color = BentoOnTile,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+    } else if (isMissed) {
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            stringResource(R.string.buddy_watching_missed),
+            color = BentoBrick,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
         }
         Spacer(modifier = Modifier.height(10.dp))
         BentoColumnCard(modifier = Modifier.fillMaxWidth()) {

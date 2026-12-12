@@ -21,7 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,15 +53,16 @@ private data class BottomItem(val route: String, @StringRes val labelRes: Int, v
 
 private val ITEMS = listOf(
     BottomItem(Routes.HOME, R.string.nav_home, Icons.Filled.Home),
-    BottomItem(Routes.ENVELOPES, R.string.nav_envelopes, Icons.Filled.Email),
+    BottomItem(Routes.ENVELOPES, R.string.nav_plans, Icons.Filled.Email),
+    BottomItem(Routes.BUDDY, R.string.nav_buddy, Icons.Filled.Group),
     BottomItem(Routes.VAULT, R.string.nav_vault, Icons.Filled.Lock),
-    BottomItem(Routes.MORE, R.string.nav_more, Icons.Filled.MoreHoriz)
+    BottomItem(Routes.YOU, R.string.nav_you, Icons.Filled.Person)
 )
 
 /**
  * Bento pill bottom bar: white bar, active tab filled teal with a white
- * label, inactive tabs plain. Only the four advocate destinations; the
- * buddy view is reached through envelopes.
+ * label, inactive tabs plain. Five destinations: Home, Plans, Buddy,
+ * Vault, You.
  */
 @Composable
 fun BarSentinelBottomBar(

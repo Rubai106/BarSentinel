@@ -2,8 +2,6 @@
 <resources>
     <!-- Emergency resource directory: verified numbers only.
          The numbers themselves live in domain data, not here. -->
-    <string name="more_directory">Emergency numbers</string>
-    <string name="more_directory_sub">Emergency helplines, tap to call</string>
     <string name="directory_title">Emergency numbers</string>
     <string name="directory_intro">Tap a number to open your dialler. The app never calls by itself.</string>
     <string name="directory_group_emergency">Emergency</string>

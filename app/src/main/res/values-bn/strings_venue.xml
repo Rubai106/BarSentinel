@@ -2,8 +2,6 @@
 <resources>
 
     <!-- Venue notes: the advocate's own notes, never checked by anyone -->
-    <string name="more_venues">জায়গার নোট</string>
-    <string name="more_venues_sub">যেসব জায়গায় যান, সেগুলো নিয়ে আপনার নিজের নোট</string>
     <string name="venues_title">জায়গার নোট</string>
     <string name="venues_subtitle">আপনার নিজের নোট — কেউ যাচাই করে না</string>
     <string name="venues_add">জায়গা যোগ করুন</string>

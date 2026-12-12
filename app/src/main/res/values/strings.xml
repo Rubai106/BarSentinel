@@ -17,9 +17,7 @@
 
     <!-- Bottom navigation -->
     <string name="nav_home">Home</string>
-    <string name="nav_envelopes">Envelopes</string>
     <string name="nav_vault">Vault</string>
-    <string name="nav_more">More</string>
 
     <!-- Countdown ring -->
     <string name="countdown_min_left">MIN LEFT</string>
@@ -56,22 +54,14 @@
 
     <!-- Home -->
     <string name="home_vault_title">Evidence vault</string>
-    <string name="home_vault_items">Items: %1$d</string>
-    <string name="home_envelopes_title">Envelopes</string>
-    <string name="home_envelopes_saved">%1$d saved</string>
     <string name="home_privacy">Privacy centre</string>
-    <string name="home_sign_out">Sign out</string>
     <string name="home_no_live">No live envelope</string>
     <string name="home_no_live_hint">Start one before your next engagement.</string>
     <string name="home_start_envelope">Start an envelope →</string>
     <string name="home_draft_one">1 draft plan saved</string>
     <string name="home_drafts_many">%1$d draft plans saved</string>
-    <string name="home_proposed">Proposed</string>
-    <string name="home_buddy">Buddy: %1$s</string>
     <string name="home_no_buddy">No buddy assigned yet</string>
-    <string name="home_no_acceptance">No acceptance recorded yet.</string>
     <string name="home_open_envelope">Open envelope →</string>
-    <string name="home_checkin_progress">Check-in %1$d of %2$d · every %3$d min</string>
 
     <!-- Engagement types -->
     <string name="engagement_court_hearing">Court hearing</string>
@@ -204,8 +194,7 @@
     <string name="precautions_matches">Matches your current answers.</string>
 
     <!-- Envelopes list -->
-    <string name="envelopes_title">Envelopes</string>
-    <string name="envelopes_subtitle">Every plan you have saved, latest version only.</string>
+    <string name="envelopes_title">Plans</string>
     <string name="envelopes_none">No envelopes yet</string>
     <string name="envelopes_start">Start an envelope</string>
     <string name="envelopes_row_times">%1$s – %2$s · check-in every %3$d min</string>
@@ -257,22 +246,16 @@
     <string name="buddy_incoming_sign_in">Sign in again to answer this request.</string>
     <string name="buddy_incoming_watching">You are now watching this envelope</string>
     <string name="buddy_incoming_declined">Declined</string>
-    <string name="buddy_incoming_title">Buddy requests</string>
-    <string name="buddy_incoming_subtitle">People who asked you to watch over their plan.</string>
     <string name="buddy_incoming_save_phone">Save your phone number in Settings first</string>
     <string name="buddy_incoming_save_phone_hint">Buddy requests find you by the phone number in your profile.</string>
-    <string name="buddy_incoming_open_settings">Open Settings</string>
     <string name="buddy_incoming_none">No buddy requests right now.</string>
     <string name="buddy_incoming_privacy">While all is well you only see the status — no map. If a check-in is missed, you get an alert and an SMS.</string>
     <string name="buddy_incoming_working">Working…</string>
     <string name="buddy_incoming_accept">Accept</string>
     <string name="buddy_incoming_decline">Decline</string>
-    <string name="buddy_incoming_watching_link">Envelopes I’m watching</string>
 
     <!-- Buddy watching -->
     <string name="buddy_watching_sign_in">Sign in again to see the envelopes you watch.</string>
-    <string name="buddy_watching_title">Watching</string>
-    <string name="buddy_watching_subtitle">Envelopes you agreed to watch over.</string>
     <string name="buddy_watching_notify">Allow notifications so you get an alert if a check-in is missed.</string>
     <string name="buddy_watching_allow_notify">Allow notifications</string>
     <string name="buddy_watching_none">You are not watching any envelopes yet.</string>
@@ -322,7 +305,6 @@
     <string name="sos_sms_title">SOS cannot text without permission</string>
     <string name="sos_sms_body_off">Texting permission is off, so SOS cannot text your buddy. You can still call 999 below.</string>
     <string name="sos_sms_body_first">SOS sends one text to your buddy and trusted contacts from this phone. Location is read when SOS fires, or while you have live sharing switched on for a live envelope.</string>
-    <string name="sos_allow_permissions">Allow texting and location</string>
     <string name="sos_sending_in">Sending in %1$d sec</string>
     <string name="sos_sending_hint">Your buddy and trusted contacts will be texted. Cancel now and nothing is sent.</string>
     <string name="sos_cancel_button">Cancel SOS — don’t send</string>
@@ -336,21 +318,15 @@
     <string name="sos_no_response_promised">No emergency-service response is promised. SOS alerts your buddy and trusted contacts; the response is theirs, not the app’s.</string>
 
     <!-- Settings -->
-    <string name="settings_title">Settings</string>
-    <string name="settings_subtitle">Your language, check-ins, contacts and data.</string>
     <string name="settings_language">Language</string>
-    <string name="settings_language_hint">Applies right away.</string>
     <string name="settings_language_en">English</string>
     <string name="settings_language_bn">বাংলা</string>
     <string name="settings_interval">Check-in default</string>
     <string name="settings_interval_hint">New plans start with this check-in gap. Safety rules can only make it shorter, never longer.</string>
     <string name="settings_sos_window">SOS cancel window</string>
-    <string name="settings_sos_window_hint">How long you have to cancel SOS after you start it.</string>
     <string name="settings_phone">My phone number</string>
-    <string name="settings_phone_hint">Buddy requests are matched to this number. Leave it blank and no buddy request can reach this phone.</string>
     <string name="settings_phone_label">Phone number</string>
     <string name="settings_phone_placeholder">01XXXXXXXXX</string>
-    <string name="settings_save_phone">Save phone number</string>
     <string name="settings_contacts">Trusted contacts</string>
     <string name="settings_contacts_hint">These are the people you can pick as a buddy, and who get your SOS message.</string>
     <string name="settings_no_contacts">No trusted contacts yet. Add one below — someone you trust to watch over you.</string>
@@ -365,13 +341,10 @@
     <string name="settings_add_contact">Add contact</string>
     <string name="settings_cancel_edit">Cancel edit</string>
     <string name="settings_export">Export my data</string>
-    <string name="settings_export_hint">Downloads everything on this phone — plans, timeline, reports and vault list — as one file. Photos are listed by name and hash only; the photos themselves are not included. Nothing is sent anywhere until you share it.</string>
     <string name="settings_preparing">Preparing…</string>
     <string name="settings_prepare_export">Prepare export</string>
     <string name="settings_export_ready_line">Ready: %1$s (%2$s)</string>
     <string name="settings_share_export">Share export</string>
-    <string name="settings_delete">Delete my data</string>
-    <string name="settings_delete_hint">This deletes every plan, timeline, vault item and report on this phone, and your BarSentinel account. Shared live location and your phone record are cleared first. Buddy requests already sent may remain in Firestore. This cannot be undone.</string>
     <string name="settings_account_still_there">The account is still there, but you can still delete everything on this phone.</string>
     <string name="settings_deleting">Deleting…</string>
     <string name="settings_delete_local_only">Delete the data on this phone only</string>
@@ -387,9 +360,6 @@
     <string name="settings_lang_en">Language set to English. It applies right away.</string>
     <string name="settings_interval_saved">Check-in default saved. New plans start with a %1$d-minute gap.</string>
     <string name="settings_sos_saved">SOS window saved. You will have %1$d sec to cancel SOS.</string>
-    <string name="settings_phone_cleared">Phone number cleared. No buddy request can reach this phone now.</string>
-    <string name="settings_phone_saved">Phone number saved.</string>
-    <string name="settings_phone_lookup_failed">Saved on this phone, but the buddy lookup could not be updated (%1$s). Check your connection and save it again.</string>
     <string name="settings_contact_added">Contact added.</string>
     <string name="settings_contact_add_failed">Could not add that contact. Try again.</string>
     <string name="settings_contact_updated">Contact updated.</string>
@@ -512,15 +482,8 @@
     <string name="field_buddy">buddy</string>
 
     <!-- More -->
-    <string name="more_title">More</string>
     <string name="more_incidents">Incident reports</string>
     <string name="more_incidents_sub">Kept on this phone, never sent</string>
-    <string name="more_scenarios">Scenario tester</string>
-    <string name="more_scenarios_sub">33 compiler cases</string>
-    <string name="more_privacy_sub">What the app does with your data</string>
-    <string name="more_buddy">Buddy</string>
-    <string name="more_buddy_sub">Requests to watch, and envelopes you watch</string>
-    <string name="more_settings_sub">Language, check-ins, SOS, contacts, my data</string>
 
     <!-- Privacy centre -->
     <string name="privacy_intro">BarSentinel is built so you can check what it does. This screen states what the app does with your information today.</string>
@@ -545,15 +508,6 @@
     <string name="privacy_footer">This screen describes the app as built today. When a behaviour lands, this screen changes in the same release.</string>
 
     <!-- Scenario tester -->
-    <string name="scenario_intro">The 33-case suite, run inside the app against ruleset %1$s. The unit tests run these exact cases.</string>
-    <string name="scenario_passed">%1$d / %2$d passed</string>
-    <string name="scenario_run_again">Run again</string>
-    <string name="scenario_gate_holds">Gate G1 holds: every case produces the expected rules, tier and interval.</string>
-    <string name="scenario_gate_fails">Failing cases are listed below with what went wrong. A failing case blocks release.</string>
-    <string name="scenario_compile">Compile cases</string>
-    <string name="scenario_invalidation">Invalidation cases</string>
-    <string name="scenario_pass">PASS</string>
-    <string name="scenario_fail">FAIL</string>
 
     <!-- Timeline event types -->
     <string name="event_draft_created">Draft created</string>

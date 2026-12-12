@@ -2,8 +2,6 @@
 <resources>
     <!-- Emergency resource directory: verified numbers only.
          The numbers themselves live in domain data, not here. -->
-    <string name="more_directory">জরুরি নম্বর</string>
-    <string name="more_directory_sub">জরুরি হেল্পলাইন, কল করতে ট্যাপ করুন</string>
     <string name="directory_title">জরুরি নম্বর</string>
     <string name="directory_intro">নম্বরে ট্যাপ করলে আপনার ডায়ালার খুলবে। অ্যাপ নিজে থেকে কখনো কল করে না।</string>
     <string name="directory_group_emergency">জরুরি</string>

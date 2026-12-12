@@ -17,9 +17,7 @@
 
     <!-- Bottom navigation -->
     <string name="nav_home">হোম</string>
-    <string name="nav_envelopes">খাম</string>
     <string name="nav_vault">ভল্ট</string>
-    <string name="nav_more">আরও</string>
 
     <!-- Countdown ring -->
     <string name="countdown_min_left">মিনিট বাকি</string>
@@ -56,22 +54,14 @@
 
     <!-- Home -->
     <string name="home_vault_title">প্রমাণ ভল্ট</string>
-    <string name="home_vault_items">আইটেম: %1$dটি</string>
-    <string name="home_envelopes_title">খাম</string>
-    <string name="home_envelopes_saved">%1$dটি সংরক্ষিত</string>
     <string name="home_privacy">গোপনীয়তা কেন্দ্র</string>
-    <string name="home_sign_out">সাইন আউট</string>
     <string name="home_no_live">কোনো লাইভ খাম নেই</string>
     <string name="home_no_live_hint">পরের কাজের আগে একটি শুরু করুন।</string>
     <string name="home_start_envelope">খাম শুরু করুন →</string>
     <string name="home_draft_one">১টি খসড়া পরিকল্পনা সংরক্ষিত</string>
     <string name="home_drafts_many">%1$dটি খসড়া পরিকল্পনা সংরক্ষিত</string>
-    <string name="home_proposed">প্রস্তাবিত</string>
-    <string name="home_buddy">বাডি: %1$s</string>
     <string name="home_no_buddy">এখনো কোনো বাডি দেওয়া হয়নি</string>
-    <string name="home_no_acceptance">এখনো কোনো গ্রহণযোগ্যতা রেকর্ড হয়নি।</string>
     <string name="home_open_envelope">খাম খুলুন →</string>
-    <string name="home_checkin_progress">চেক-ইন %1$d / %2$d · প্রতি %3$d মিনিটে</string>
 
     <!-- Engagement types -->
     <string name="engagement_court_hearing">আদালতের শুনানি</string>
@@ -204,8 +194,7 @@
     <string name="precautions_matches">আপনার বর্তমান উত্তরের সঙ্গে মিলে যাচ্ছে।</string>
 
     <!-- Envelopes list -->
-    <string name="envelopes_title">খাম</string>
-    <string name="envelopes_subtitle">আপনার সংরক্ষিত প্রতিটি পরিকল্পনা, শুধু সর্বশেষ সংস্করণ।</string>
+    <string name="envelopes_title">পরিকল্পনা</string>
     <string name="envelopes_none">এখনো কোনো খাম নেই</string>
     <string name="envelopes_start">খাম শুরু করুন</string>
     <string name="envelopes_row_times">%1$s – %2$s · প্রতি %3$d মিনিটে চেক-ইন</string>
@@ -257,22 +246,16 @@
     <string name="buddy_incoming_sign_in">এই অনুরোধের উত্তর দিতে আবার সাইন ইন করুন।</string>
     <string name="buddy_incoming_watching">আপনি এখন এই খামটি দেখছেন</string>
     <string name="buddy_incoming_declined">প্রত্যাখ্যান করা হয়েছে</string>
-    <string name="buddy_incoming_title">বাডি অনুরোধ</string>
-    <string name="buddy_incoming_subtitle">যারা তাদের পরিকল্পনা দেখার জন্য আপনাকে বলেছে।</string>
     <string name="buddy_incoming_save_phone">আগে সেটিংসে আপনার ফোন নম্বর সংরক্ষণ করুন</string>
     <string name="buddy_incoming_save_phone_hint">বাডি অনুরোধ আপনার প্রোফাইলের ফোন নম্বর দিয়ে আপনাকে খুঁজে পায়।</string>
-    <string name="buddy_incoming_open_settings">সেটিংস খুলুন</string>
     <string name="buddy_incoming_none">এখন কোনো বাডি অনুরোধ নেই।</string>
     <string name="buddy_incoming_privacy">সব ঠিক থাকলে আপনি শুধু স্ট্যাটাস দেখবেন — কোনো ম্যাপ নয়। চেক-ইন মিস হলে আপনি অ্যালার্ট ও SMS পাবেন।</string>
     <string name="buddy_incoming_working">কাজ চলছে…</string>
     <string name="buddy_incoming_accept">গ্রহণ করুন</string>
     <string name="buddy_incoming_decline">প্রত্যাখ্যান করুন</string>
-    <string name="buddy_incoming_watching_link">যে খামগুলো আমি দেখছি</string>
 
     <!-- Buddy watching -->
     <string name="buddy_watching_sign_in">যে খামগুলো দেখেন সেগুলো দেখতে আবার সাইন ইন করুন।</string>
-    <string name="buddy_watching_title">দেখছি</string>
-    <string name="buddy_watching_subtitle">যে খামগুলো দেখতে আপনি রাজি হয়েছেন।</string>
     <string name="buddy_watching_notify">চেক-ইন মিস হলে অ্যালার্ট পেতে নোটিফিকেশন চালু করুন।</string>
     <string name="buddy_watching_allow_notify">নোটিফিকেশন চালু করুন</string>
     <string name="buddy_watching_none">আপনি এখনো কোনো খাম দেখছেন না।</string>
@@ -322,7 +305,6 @@
     <string name="sos_sms_title">অনুমতি ছাড়া SOS টেক্সট পাঠাতে পারবে না</string>
     <string name="sos_sms_body_off">টেক্সটের অনুমতি বন্ধ, তাই SOS আপনার বাডিকে টেক্সট পাঠাতে পারবে না। তবুও নিচে ৯৯৯-এ কল করতে পারেন।</string>
     <string name="sos_sms_body_first">SOS এই ফোন থেকে আপনার বাডি ও বিশ্বস্ত যোগাযোগদের একটি করে টেক্সট পাঠায়। অবস্থান পড়া হয় SOS চালু হলে, অথবা লাইভ এনভেলপের জন্য লাইভ শেয়ারিং চালু থাকলে।</string>
-    <string name="sos_allow_permissions">টেক্সট ও অবস্থানের অনুমতি দিন</string>
     <string name="sos_sending_in">%1$d সেকেন্ডে পাঠানো হবে</string>
     <string name="sos_sending_hint">আপনার বাডি ও বিশ্বস্ত যোগাযোগদের টেক্সট পাঠানো হবে। এখনই বাতিল করলে কিছুই পাঠানো হবে না।</string>
     <string name="sos_cancel_button">SOS বাতিল করুন — পাঠাবেন না</string>
@@ -336,21 +318,15 @@
     <string name="sos_no_response_promised">জরুরি সেবার কোনো প্রতিক্রিয়ার প্রতিশ্রুতি দেওয়া হয় না। SOS আপনার বাডি ও বিশ্বস্ত যোগাযোগদের সতর্ক করে; প্রতিক্রিয়া তাদের, অ্যাপের নয়।</string>
 
     <!-- Settings -->
-    <string name="settings_title">সেটিংস</string>
-    <string name="settings_subtitle">আপনার ভাষা, চেক-ইন, যোগাযোগ ও ডেটা।</string>
     <string name="settings_language">ভাষা</string>
-    <string name="settings_language_hint">সঙ্গে সঙ্গে প্রযোজ্য হয়।</string>
     <string name="settings_language_en">English</string>
     <string name="settings_language_bn">বাংলা</string>
     <string name="settings_interval">চেক-ইন ডিফল্ট</string>
     <string name="settings_interval_hint">নতুন পরিকল্পনা এই চেক-ইন ব্যবধান দিয়ে শুরু হয়। নিরাপত্তা নিয়ম শুধু কমাতে পারে, বাড়াতে পারে না।</string>
     <string name="settings_sos_window">SOS বাতিলের সময়</string>
-    <string name="settings_sos_window_hint">SOS শুরু করার পর বাতিল করতে কতক্ষণ সময় পাবেন।</string>
     <string name="settings_phone">আমার ফোন নম্বর</string>
-    <string name="settings_phone_hint">বাডি অনুরোধ এই নম্বরের সঙ্গে মেলানো হয়। ফাঁকা রাখলে কোনো বাডি অনুরোধ এই ফোনে পৌঁছাবে না।</string>
     <string name="settings_phone_label">ফোন নম্বর</string>
     <string name="settings_phone_placeholder">01XXXXXXXXX</string>
-    <string name="settings_save_phone">ফোন নম্বর সংরক্ষণ করুন</string>
     <string name="settings_contacts">বিশ্বস্ত যোগাযোগ</string>
     <string name="settings_contacts_hint">এরা সেই মানুষ যাদের বাডি হিসেবে বেছে নিতে পারেন, এবং যারা আপনার SOS মেসেজ পাবে।</string>
     <string name="settings_no_contacts">এখনো কোনো বিশ্বস্ত যোগাযোগ নেই। নিচে একজন যোগ করুন — যাকে আপনি ভরসা করেন।</string>
@@ -365,13 +341,10 @@
     <string name="settings_add_contact">যোগাযোগ যোগ করুন</string>
     <string name="settings_cancel_edit">সম্পাদনা বাতিল করুন</string>
     <string name="settings_export">আমার ডেটা এক্সপোর্ট করুন</string>
-    <string name="settings_export_hint">এই ফোনের সবকিছু — পরিকল্পনা, টাইমলাইন, রিপোর্ট ও ভল্টের তালিকা — একটি ফাইলে ডাউনলোড করে। ছবি শুধু নাম ও হ্যাশ দিয়ে তালিকায় থাকে; ছবিগুলো অন্তর্ভুক্ত হয় না। আপনি শেয়ার না করা পর্যন্ত কিছুই কোথাও পাঠানো হয় না।</string>
     <string name="settings_preparing">প্রস্তুত হচ্ছে…</string>
     <string name="settings_prepare_export">এক্সপোর্ট প্রস্তুত করুন</string>
     <string name="settings_export_ready_line">প্রস্তুত: %1$s (%2$s)</string>
     <string name="settings_share_export">এক্সপোর্ট শেয়ার করুন</string>
-    <string name="settings_delete">আমার ডেটা মুছে ফেলুন</string>
-    <string name="settings_delete_hint">এটি এই ফোনের প্রতিটি পরিকল্পনা, টাইমলাইন, ভল্ট আইটেম ও রিপোর্ট এবং আপনার BarSentinel অ্যাকাউন্ট মুছে ফেলবে। শেয়ার করা লাইভ অবস্থান ও আপনার ফোন রেকর্ড আগে মুছে ফেলা হবে। ইতিমধ্যে পাঠানো বাডি অনুরোধ Firestore-এ থেকে যেতে পারে। এটি আর ফেরানো যাবে না।</string>
     <string name="settings_account_still_there">অ্যাকাউন্টটি এখনো আছে, তবে এই ফোনের সবকিছু এখনো মুছে ফেলতে পারেন।</string>
     <string name="settings_deleting">মোছা হচ্ছে…</string>
     <string name="settings_delete_local_only">শুধু এই ফোনের ডেটা মুছে ফেলুন</string>
@@ -387,9 +360,6 @@
     <string name="settings_lang_en">ভাষা ইংরেজিতে সেট হয়েছে। সঙ্গে সঙ্গে প্রযোজ্য হবে।</string>
     <string name="settings_interval_saved">চেক-ইন ডিফল্ট সংরক্ষিত হয়েছে। নতুন পরিকল্পনা %1$d মিনিটের ব্যবধান দিয়ে শুরু হবে।</string>
     <string name="settings_sos_saved">SOS সময় সংরক্ষিত হয়েছে। SOS বাতিল করতে %1$d সেকেন্ড সময় পাবেন।</string>
-    <string name="settings_phone_cleared">ফোন নম্বর মোছা হয়েছে। এখন কোনো বাডি অনুরোধ এই ফোনে পৌঁছাবে না।</string>
-    <string name="settings_phone_saved">ফোন নম্বর সংরক্ষিত হয়েছে।</string>
-    <string name="settings_phone_lookup_failed">এই ফোনে সংরক্ষিত হয়েছে, কিন্তু বাডি লুকআপ আপডেট করা যায়নি (%1$s)। সংযোগ দেখে আবার সংরক্ষণ করুন।</string>
     <string name="settings_contact_added">যোগাযোগ যোগ করা হয়েছে।</string>
     <string name="settings_contact_add_failed">যোগাযোগ যোগ করা যায়নি। আবার চেষ্টা করুন।</string>
     <string name="settings_contact_updated">যোগাযোগ আপডেট হয়েছে।</string>
@@ -512,15 +482,8 @@
     <string name="field_buddy">বাডি</string>
 
     <!-- More -->
-    <string name="more_title">আরও</string>
     <string name="more_incidents">ঘটনার রিপোর্ট</string>
     <string name="more_incidents_sub">এই ফোনেই থাকে, কখনো পাঠানো হয় না</string>
-    <string name="more_scenarios">সিনারিও পরীক্ষক</string>
-    <string name="more_scenarios_sub">৩৩টি কম্পাইলার কেস</string>
-    <string name="more_privacy_sub">অ্যাপ আপনার ডেটা দিয়ে কী করে</string>
-    <string name="more_buddy">বাডি</string>
-    <string name="more_buddy_sub">দেখার অনুরোধ, এবং যে খামগুলো দেখেন</string>
-    <string name="more_settings_sub">ভাষা, চেক-ইন, SOS, যোগাযোগ, আমার ডেটা</string>
 
     <!-- Privacy centre -->
     <string name="privacy_intro">BarSentinel এমনভাবে তৈরি যাতে আপনি দেখতে পারেন এটি কী করে। এই স্ক্রিনে আজ আপনার তথ্য দিয়ে অ্যাপ কী করে তা বলা আছে।</string>
@@ -545,15 +508,6 @@
     <string name="privacy_footer">এই স্ক্রিনে অ্যাপ আজ যেমন তৈরি, তেমনই বর্ণনা করা আছে। কোনো আচরণ যোগ হলে, এই স্ক্রিনও একই রিলিজে বদলে যাবে।</string>
 
     <!-- Scenario tester -->
-    <string name="scenario_intro">৩৩টি কেসের স্যুট, অ্যাপের ভেতরে নিয়ম সেট %1$s-এর বিপরীতে চালানো। ইউনিট টেস্টে ঠিক এই কেসগুলোই চলে।</string>
-    <string name="scenario_passed">%1$d / %2$d পাস করেছে</string>
-    <string name="scenario_run_again">আবার চালান</string>
-    <string name="scenario_gate_holds">গেট G1 ধরে আছে: প্রতিটি কেস প্রত্যাশিত নিয়ম, স্তর ও ব্যবধান দিয়েছে।</string>
-    <string name="scenario_gate_fails">ব্যর্থ কেসগুলো নিচে তালিকাভুক্ত, কী ভুল হয়েছে তা সহ। একটি ব্যর্থ কেস রিলিজ আটকে দেয়।</string>
-    <string name="scenario_compile">কম্পাইল কেস</string>
-    <string name="scenario_invalidation">ইনভ্যালিডেশন কেস</string>
-    <string name="scenario_pass">পাস</string>
-    <string name="scenario_fail">ফেল</string>
 
     <!-- Timeline event types -->
     <string name="event_draft_created">খসড়া তৈরি হয়েছে</string>

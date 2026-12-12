@@ -91,12 +91,6 @@ fun EnvelopesScreen(
                 fontSize = 28.sp,
                 fontWeight = FontWeight.ExtraBold
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.envelopes_subtitle),
-                color = TextSecondary,
-                fontSize = 14.sp
-            )
             Spacer(modifier = Modifier.height(16.dp))
 
             if (state.isLoading) {

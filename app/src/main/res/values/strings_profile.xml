@@ -4,7 +4,6 @@
     <!-- Profile -->
     <string name="profile_title">My profile</string>
     <string name="profile_subtitle">What buddies see about you. Practice details are what you write here — nothing is checked against any register.</string>
-    <string name="profile_more_sub">Your name, photo and practice details</string>
     <string name="profile_photo">Photo</string>
     <string name="profile_photo_hint">A photo helps your buddy recognise you. It stays on this phone.</string>
     <string name="profile_take_photo">Take a photo</string>
@@ -12,7 +11,6 @@
     <string name="profile_remove_photo">Remove photo</string>
     <string name="profile_photo_not_saved">That photo was not saved. Try again.</string>
     <string name="profile_photo_not_taken">No photo was taken.</string>
-    <string name="profile_gallery_read_failed">That photo could not be read. Try another one.</string>
     <string name="profile_camera_off">The camera is off, so no photo was taken. You can turn it on in your phone settings.</string>
     <string name="profile_name_label">Name</string>
     <string name="profile_name_placeholder">Your full name</string>

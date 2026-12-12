@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
@@ -72,6 +73,7 @@ import com.barsentinel.domain.evidence.EvidenceHash
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoBorder
@@ -88,6 +90,7 @@ import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextMuted
+import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextSecondary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -254,7 +257,8 @@ private data class PendingPhoto(val id: String, val file: File, val uri: Uri)
 
 @Composable
 fun VaultScreen(
-    onOpenEvidence: (String) -> Unit
+    onOpenEvidence: (String) -> Unit,
+    onOpenIncidents: () -> Unit
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
@@ -346,6 +350,38 @@ fun VaultScreen(
                     lineHeight = 18.sp
                 )
                 Spacer(modifier = Modifier.height(18.dp))
+
+                // Incident reports live with the records they attach to.
+                BentoCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenIncidents
+                ) {
+                    BentoIconChip(
+                        icon = Icons.Filled.Description,
+                        containerColor = BentoMustardSoft,
+                        contentColor = BentoMustardInk
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.more_incidents),
+                            color = BentoInk,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            stringResource(R.string.more_incidents_sub),
+                            color = TextMuted,
+                            fontSize = 13.sp
+                        )
+                    }
+                    Icon(
+                        Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = TextFaint
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // The one obvious action, as on the board.
                 BentoButton(

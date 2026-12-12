@@ -2,8 +2,6 @@
 <resources>
 
     <!-- Venue notes: the advocate's own notes, never checked by anyone -->
-    <string name="more_venues">Venue notes</string>
-    <string name="more_venues_sub">Your own notes on places you visit</string>
     <string name="venues_title">Venue notes</string>
     <string name="venues_subtitle">Your own notes — not verified by anyone</string>
     <string name="venues_add">Add a venue</string>

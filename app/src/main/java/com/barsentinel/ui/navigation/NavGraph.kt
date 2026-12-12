@@ -21,8 +21,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
-import com.barsentinel.ui.buddy.BuddyIncomingScreen
-import com.barsentinel.ui.buddy.BuddyWatchingScreen
+import com.barsentinel.ui.buddy.BuddyScreen
 import com.barsentinel.ui.components.BarSentinelBottomBar
 import com.barsentinel.ui.compile.CompileFlowScreen
 import com.barsentinel.ui.envelopes.EnvelopeDetailScreen
@@ -33,7 +32,6 @@ import com.barsentinel.ui.incidents.IncidentFormScreen
 import com.barsentinel.ui.incidents.IncidentsScreen
 import com.barsentinel.ui.invalidation.InvalidationDiffScreen
 import com.barsentinel.ui.directory.DirectoryScreen
-import com.barsentinel.ui.more.MoreScreen
 import com.barsentinel.ui.nearby.NearbyScreen
 import com.barsentinel.ui.qr.QrCardScreen
 import com.barsentinel.ui.qr.QrScanScreen
@@ -41,11 +39,10 @@ import com.barsentinel.ui.venue.VenueDetailScreen
 import com.barsentinel.ui.venue.VenueFormScreen
 import com.barsentinel.ui.venue.VenuesScreen
 import com.barsentinel.ui.profile.ProfileScreen
-import com.barsentinel.ui.settings.SettingsScreen
+import com.barsentinel.ui.you.YouScreen
 import com.barsentinel.ui.sos.SosHistoryScreen
 import com.barsentinel.ui.sos.SosScreen
 import com.barsentinel.ui.privacy.PrivacyCentreScreen
-import com.barsentinel.ui.scenarios.ScenarioTesterScreen
 import com.barsentinel.ui.timeline.TimelineVerifyScreen
 import com.barsentinel.ui.vault.EvidenceDetailScreen
 import com.barsentinel.ui.vault.VaultScreen
@@ -53,9 +50,8 @@ import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.LocalReducedMotion
 
 /**
- * Single-activity navigation (spec §11). Bottom navigation serves the
- * advocate role; the buddy view is deliberately smaller and is reached
- * through envelopes, not the bottom bar.
+ * Single-activity navigation. Five bottom tabs (Direction A): Home,
+ * Plans, Buddy, Vault, You. Everything else is one tap from a tab.
  */
 @Composable
 fun BarSentinelNavGraph(onSignOut: () -> Unit) {
@@ -65,26 +61,25 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
     val showBottomBar = currentRoute in Routes.bottomNavRoutes
 
     val reducedMotion = LocalReducedMotion.current
+    // Tab switching the same way the bottom bar does it, so tab
+    // destinations never stack on top of each other. (The earlier
+    // saveState/restoreState combination restored the wrong tab on this
+    // Navigation version, so no state is saved across tabs.)
+    fun switchTab(route: String) {
+        if (route != currentRoute) {
+            navController.navigate(route) {
+                popUpTo(Routes.HOME)
+                launchSingleTop = true
+            }
+        }
+    }
     Scaffold(
         containerColor = BentoBackground,
         bottomBar = {
             if (showBottomBar) {
                 BarSentinelBottomBar(
                     currentRoute = currentRoute ?: Routes.HOME,
-                    onNavigate = { route ->
-                        // Plain tab switching: pop back to Home, one copy of
-                        // the tab on top. The earlier
-                        // popUpTo(HOME) { saveState = true } + restoreState
-                        // combination restored the wrong tab on this
-                        // Navigation version (tapping Home showed Vault), so
-                        // no state is saved or restored across tabs.
-                        if (route != currentRoute) {
-                            navController.navigate(route) {
-                                popUpTo(Routes.HOME)
-                                launchSingleTop = true
-                            }
-                        }
-                    }
+                    onNavigate = { route -> switchTab(route) }
                 )
             }
         }
@@ -117,24 +112,16 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                 composable(Routes.HOME) {
                     HomeScreen(
                         onStartEnvelope = { navController.navigate(Routes.COMPILE) },
-                        onOpenPrivacy = { navController.navigate(Routes.PRIVACY_CENTRE) },
-                        // Home tiles to tab destinations switch tabs the
-                        // same way the bottom bar does, so Vault/Envelopes
-                        // never stack on top of Home.
-                        onOpenVault = {
-                            navController.navigate(Routes.VAULT) {
-                                popUpTo(Routes.HOME)
-                                launchSingleTop = true
-                            }
-                        },
-                        onOpenEnvelopes = {
-                            navController.navigate(Routes.ENVELOPES) {
-                                popUpTo(Routes.HOME)
-                                launchSingleTop = true
-                            }
-                        },
                         onOpenEnvelope = { id -> navController.navigate(Routes.envelopeDetail(id)) },
-                        onSignOut = onSignOut
+                        onOpenBuddyTab = { switchTab(Routes.BUDDY) },
+                        onOpenYouTab = { switchTab(Routes.YOU) },
+                        onOpenDirectory = { navController.navigate(Routes.DIRECTORY) },
+                        onOpenNearby = { navController.navigate(Routes.NEARBY) },
+                        onOpenIncidents = { navController.navigate(Routes.INCIDENTS) },
+                        onOpenVenues = { navController.navigate(Routes.VENUES) },
+                        onOpenSosHistory = { navController.navigate(Routes.SOS_HISTORY) },
+                        onOpenTimeline = { id -> navController.navigate(Routes.timeline(id)) },
+                        onOpenPlans = { switchTab(Routes.ENVELOPES) }
                     )
                 }
                 composable(Routes.ENVELOPES) {
@@ -143,9 +130,25 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                         onStartEnvelope = { navController.navigate(Routes.COMPILE) }
                     )
                 }
+                composable(Routes.BUDDY) {
+                    BuddyScreen(
+                        onOpenProfile = { navController.navigate(Routes.PROFILE) },
+                        onOpenYouTab = { switchTab(Routes.YOU) }
+                    )
+                }
                 composable(Routes.VAULT) {
                     VaultScreen(
-                        onOpenEvidence = { id -> navController.navigate(Routes.evidenceDetail(id)) }
+                        onOpenEvidence = { id -> navController.navigate(Routes.evidenceDetail(id)) },
+                        onOpenIncidents = { navController.navigate(Routes.INCIDENTS) }
+                    )
+                }
+                composable(Routes.YOU) {
+                    YouScreen(
+                        onOpenProfile = { navController.navigate(Routes.PROFILE) },
+                        onOpenQrCard = { navController.navigate(Routes.QR_CARD) },
+                        onOpenPrivacy = { navController.navigate(Routes.PRIVACY_CENTRE) },
+                        onOpenNearby = { navController.navigate(Routes.NEARBY) },
+                        onSignOut = onSignOut
                     )
                 }
                 composable(Routes.EVIDENCE_DETAIL) { backStackEntry ->
@@ -153,20 +156,6 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                     EvidenceDetailScreen(
                         evidenceId = evidenceId,
                         onBack = { navController.popBackStack() }
-                    )
-                }
-                composable(Routes.MORE) {
-                    MoreScreen(
-                        onOpenProfile = { navController.navigate(Routes.PROFILE) },
-                        onOpenIncidents = { navController.navigate(Routes.INCIDENTS) },
-                        onOpenScenarios = { navController.navigate(Routes.SCENARIO_TESTER) },
-                        onOpenPrivacy = { navController.navigate(Routes.PRIVACY_CENTRE) },
-                        onOpenSettings = { navController.navigate(Routes.SETTINGS) },
-                        onOpenBuddy = { navController.navigate(Routes.BUDDY_INCOMING) },
-                        onOpenSosHistory = { navController.navigate(Routes.SOS_HISTORY) },
-                        onOpenDirectory = { navController.navigate(Routes.DIRECTORY) },
-                        onOpenVenues = { navController.navigate(Routes.VENUES) },
-                        onOpenNearby = { navController.navigate(Routes.NEARBY) }
                     )
                 }
                 composable(Routes.PROFILE) {
@@ -264,18 +253,6 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                         onOpenCompile = { navController.navigate(Routes.COMPILE) }
                     )
                 }
-                composable(Routes.BUDDY_INCOMING) {
-                    BuddyIncomingScreen(
-                        onBack = { navController.popBackStack() },
-                        onOpenSettings = { navController.navigate(Routes.SETTINGS) },
-                        onOpenWatching = { navController.navigate(Routes.BUDDY_WATCHING) }
-                    )
-                }
-                composable(Routes.BUDDY_WATCHING) {
-                    BuddyWatchingScreen(
-                        onBack = { navController.popBackStack() }
-                    )
-                }
                 composable(
                     Routes.SOS,
                     arguments = listOf(
@@ -299,17 +276,8 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                         onBack = { navController.popBackStack() }
                     )
                 }
-                composable(Routes.SCENARIO_TESTER) {
-                    ScenarioTesterScreen(onBack = { navController.popBackStack() })
-                }
                 composable(Routes.PRIVACY_CENTRE) {
                     PrivacyCentreScreen(onBack = { navController.popBackStack() })
-                }
-                composable(Routes.SETTINGS) {
-                    SettingsScreen(
-                        onBack = { navController.popBackStack() },
-                        onSignOut = onSignOut
-                    )
                 }
             }
         }

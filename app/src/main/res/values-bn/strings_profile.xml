@@ -4,7 +4,6 @@
     <!-- Profile -->
     <string name="profile_title">আমার প্রোফাইল</string>
     <string name="profile_subtitle">আপনার বাডি আপনার সম্পর্কে যা দেখবে। চর্চার তথ্য আপনি এখানে যা লিখবেন তাই — কোনো রেজিস্টারের সঙ্গে যাচাই করা হয় না।</string>
-    <string name="profile_more_sub">আপনার নাম, ছবি ও চর্চার তথ্য</string>
     <string name="profile_photo">ছবি</string>
     <string name="profile_photo_hint">একটি ছবি আপনার বাডিকে আপনাকে চিনতে সাহায্য করে। এটি এই ফোনেই থাকবে।</string>
     <string name="profile_take_photo">ছবি তুলুন</string>
@@ -12,7 +11,6 @@
     <string name="profile_remove_photo">ছবি সরান</string>
     <string name="profile_photo_not_saved">ছবিটি সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।</string>
     <string name="profile_photo_not_taken">কোনো ছবি তোলা হয়নি।</string>
-    <string name="profile_gallery_read_failed">ছবিটি পড়া যায়নি। অন্য একটি চেষ্টা করুন।</string>
     <string name="profile_camera_off">ক্যামেরা বন্ধ আছে, তাই কোনো ছবি তোলা হয়নি। ফোনের সেটিংস থেকে এটি চালু করতে পারেন।</string>
     <string name="profile_name_label">নাম</string>
     <string name="profile_name_placeholder">আপনার পুরো নাম</string>

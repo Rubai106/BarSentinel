@@ -7,7 +7,6 @@ import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.EvidenceItemEntity
 import com.barsentinel.domain.compiler.IntervalConflict
 import com.barsentinel.domain.compiler.Precaution
-import com.barsentinel.domain.compiler.ScenarioProblem
 import com.barsentinel.domain.profile.ProfileValidationError
 import com.barsentinel.domain.settings.SettingsValidationError
 import java.util.Locale
@@ -279,101 +278,3 @@ fun ProfileValidationError.toUiMessage(): UiMessage = UiMessage.Res(
         ProfileValidationError.PRACTICE_AREAS_TOO_LONG -> R.string.validation_practice_areas_too_long
     }
 )
-
-/** A scenario case ID ("C01" … "V05") -> its label; unknown IDs show the stored label. */
-@Composable
-fun scenarioCaseLabel(id: String, fallback: String): String = when (id) {
-    "C01" -> stringResource(R.string.scenario_case_c01)
-    "C02" -> stringResource(R.string.scenario_case_c02)
-    "C03" -> stringResource(R.string.scenario_case_c03)
-    "C04" -> stringResource(R.string.scenario_case_c04)
-    "C05" -> stringResource(R.string.scenario_case_c05)
-    "C06" -> stringResource(R.string.scenario_case_c06)
-    "H01" -> stringResource(R.string.scenario_case_h01)
-    "H02" -> stringResource(R.string.scenario_case_h02)
-    "H03" -> stringResource(R.string.scenario_case_h03)
-    "H04" -> stringResource(R.string.scenario_case_h04)
-    "H05" -> stringResource(R.string.scenario_case_h05)
-    "H06" -> stringResource(R.string.scenario_case_h06)
-    "D01" -> stringResource(R.string.scenario_case_d01)
-    "D02" -> stringResource(R.string.scenario_case_d02)
-    "D03" -> stringResource(R.string.scenario_case_d03)
-    "D04" -> stringResource(R.string.scenario_case_d04)
-    "N01" -> stringResource(R.string.scenario_case_n01)
-    "N02" -> stringResource(R.string.scenario_case_n02)
-    "N03" -> stringResource(R.string.scenario_case_n03)
-    "N04" -> stringResource(R.string.scenario_case_n04)
-    "P01" -> stringResource(R.string.scenario_case_p01)
-    "P02" -> stringResource(R.string.scenario_case_p02)
-    "P03" -> stringResource(R.string.scenario_case_p03)
-    "P04" -> stringResource(R.string.scenario_case_p04)
-    "P05" -> stringResource(R.string.scenario_case_p05)
-    "T01" -> stringResource(R.string.scenario_case_t01)
-    "T02" -> stringResource(R.string.scenario_case_t02)
-    "T03" -> stringResource(R.string.scenario_case_t03)
-    "V01" -> stringResource(R.string.scenario_case_v01)
-    "V02" -> stringResource(R.string.scenario_case_v02)
-    "V03" -> stringResource(R.string.scenario_case_v03)
-    "V04" -> stringResource(R.string.scenario_case_v04)
-    "V05" -> stringResource(R.string.scenario_case_v05)
-    else -> fallback
-}
-
-/**
- * One scenario failure, worded from its problem code. Tier, level,
- * changed-field and yes/no arguments are themselves translated; rule IDs
- * and numbers pass through as they are.
- */
-@Composable
-fun scenarioProblemLabel(problem: ScenarioProblem): String {
-    val args = problem.args
-    fun arg(index: Int): String = args.getOrElse(index) { "" }
-    val yes = stringResource(R.string.scenario_yes)
-    val no = stringResource(R.string.scenario_no)
-    fun yesNo(index: Int): String = if (arg(index) == "true") yes else no
-    val fields0 = changedFieldsLabel(arg(0))
-    val fields1 = changedFieldsLabel(arg(1))
-    return when (problem.code) {
-        ScenarioProblem.Code.RULES ->
-            stringResource(R.string.scenario_problem_rules, arg(0), arg(1))
-        ScenarioProblem.Code.TIER ->
-            stringResource(R.string.scenario_problem_tier, tierLabel(arg(0)), tierLabel(arg(1)))
-        ScenarioProblem.Code.INTERVAL ->
-            stringResource(R.string.scenario_problem_interval, arg(0), arg(1))
-        ScenarioProblem.Code.RULESET ->
-            stringResource(R.string.scenario_problem_ruleset, arg(0), arg(1))
-        ScenarioProblem.Code.MISSING_EXPLANATION ->
-            stringResource(R.string.scenario_problem_missing_explanation, arg(0))
-        ScenarioProblem.Code.LEVEL -> stringResource(
-            R.string.scenario_problem_level,
-            arg(0),
-            precautionLevelLabel(arg(1)),
-            precautionLevelLabel(arg(2))
-        )
-        ScenarioProblem.Code.RULE_ARGS ->
-            stringResource(R.string.scenario_problem_rule_args, arg(0), arg(1), arg(2))
-        ScenarioProblem.Code.CHANGED_FIELDS ->
-            stringResource(R.string.scenario_problem_changed_fields, fields0, fields1)
-        ScenarioProblem.Code.INVALIDATED ->
-            stringResource(R.string.scenario_problem_invalidated, arg(0), arg(1))
-        ScenarioProblem.Code.NEWLY_REQUIRED ->
-            stringResource(R.string.scenario_problem_newly_required, arg(0), arg(1))
-        ScenarioProblem.Code.UNCHANGED ->
-            stringResource(R.string.scenario_problem_unchanged, arg(0), arg(1))
-        ScenarioProblem.Code.MATERIAL ->
-            stringResource(R.string.scenario_problem_material, yesNo(0), yesNo(1))
-        ScenarioProblem.Code.TIER_CHANGED ->
-            stringResource(R.string.scenario_problem_tier_changed, yesNo(0), yesNo(1))
-        ScenarioProblem.Code.INTERVAL_CHANGED ->
-            stringResource(R.string.scenario_problem_interval_changed, yesNo(0), yesNo(1))
-    }
-}
-
-/** A stored changed-field list ("venue, company, …"), each word translated. */
-@Composable
-private fun changedFieldsLabel(raw: String): String {
-    val parts = raw.split(", ")
-    val labelled = ArrayList<String>(parts.size)
-    for (part in parts) labelled.add(changedFieldLabel(part))
-    return labelled.joinToString(", ")
-}

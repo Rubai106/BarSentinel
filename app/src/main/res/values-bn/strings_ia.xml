@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Direction A information architecture: five tabs, Home dashboard,
+         Buddy tab, You screen. -->
+    <string name="nav_plans">পরিকল্পনা</string>
+    <string name="nav_buddy">বাডি</string>
+    <string name="nav_you">আপনি</string>
+
+    <string name="home_greeting_morning">শুভ সকাল</string>
+    <string name="home_greeting_afternoon">শুভ অপরাহ্ন</string>
+    <string name="home_greeting_evening">শুভ সন্ধ্যা</string>
+    <string name="home_greeting_fallback">অ্যাডভোকেট</string>
+    <string name="home_live_plan">লাইভ পরিকল্পনা</string>
+    <string name="home_next_checkin">পরের চেক-ইন %1$d মিনিটে · শেষ %2$s</string>
+    <string name="home_check_in_now">এখনই চেক-ইন করুন</string>
+    <string name="home_checked_in">চেক-ইন হয়েছে ✓</string>
+    <string name="home_escalating_hint">এই পরিকল্পনায় SOS সক্রিয়। আপনার বাডি ও বিশ্বস্ত যোগাযোগদের সতর্ক করা হয়েছে।</string>
+    <string name="home_buddy_watching">%1$s নজর রাখছেন</string>
+    <string name="home_buddy_alerted">চেক-ইন মিস করলে সতর্ক হবেন</string>
+    <string name="home_buddy_waiting">এই পরিকল্পনা গ্রহণের অপেক্ষায়</string>
+    <string name="home_buddy_declined">এই পরিকল্পনা প্রত্যাখ্যান করেছেন — অন্য বাডি বেছে নিন</string>
+    <string name="home_buddy_call">%1$s-কে কল করুন</string>
+    <string name="home_buddy_message">%1$s-কে বার্তা পাঠান</string>
+    <string name="home_buddy_setup_title">আপনার বাডি</string>
+    <string name="home_buddy_setup_hint">অনুরোধ ও আপনার নজরে থাকা পরিকল্পনা এখানে</string>
+    <string name="home_quick_emergency">জরুরি</string>
+    <string name="home_quick_nearby">কাছের</string>
+    <string name="home_quick_report">রিপোর্ট</string>
+    <string name="home_quick_venues">ভেন্যু</string>
+    <string name="home_quick_sos_history">SOS ইতিহাস</string>
+    <string name="home_quick_timeline">টাইমলাইন</string>
+    <string name="home_recent_activity">সাম্প্রতিক কার্যকলাপ</string>
+
+    <string name="buddy_watching_you">আপনার উপর নজর রাখছেন</string>
+    <string name="buddy_nobody_watching">এখন কেউ আপনার উপর নজর রাখছেন না</string>
+    <string name="buddy_nobody_watching_hint">একটি পরিকল্পনা শুরু করে বাডিকে পাঠান। চেক-ইন মিস করলে তিনি সতর্ক হবেন।</string>
+    <string name="buddy_requests_for_you">আপনার জন্য অনুরোধ</string>
+    <string name="buddy_you_are_watching">আপনি নজর রাখছেন</string>
+    <string name="buddy_trusted_contacts_sos">বিশ্বস্ত যোগাযোগরাও আপনার SOS পান</string>
+    <string name="buddy_incoming_open_profile">প্রোফাইল খুলুন</string>
+
+    <string name="you_section_safety">নিরাপত্তা</string>
+    <string name="you_section_privacy_data">গোপনীয়তা ও ডেটা</string>
+    <string name="you_section_app">অ্যাপ</string>
+    <string name="you_profile_name_fallback">আপনার প্রোফাইল</string>
+    <string name="you_qr_card">আমার QR কার্ড</string>
+    <string name="you_discoverability">কাছের অ্যাডভোকেটদের কাছে দৃশ্যমানতা</string>
+    <string name="you_on">চালু</string>
+    <string name="you_off">বন্ধ</string>
+    <string name="you_phone_not_set">দেওয়া হয়নি</string>
+    <string name="you_sos_hold_value">৩ সেকেন্ড ধরে রাখুন</string>
+    <string name="you_sos_tap_value">এক ট্যাপ</string>
+    <string name="you_delete_account">অ্যাকাউন্ট মুছুন</string>
+    <string name="you_sign_out_title">সাইন আউট করবেন?</string>
+    <string name="you_sign_out_body">আবার সাইন ইন না করা পর্যন্ত বাডির নজরদারি ও চেক-ইন সুরক্ষা বন্ধ থাকবে। আপনার পরিকল্পনা ও রেকর্ড এই ফোনেই থাকবে।</string>
+</resources>

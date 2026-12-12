@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Direction A information architecture: five tabs, Home dashboard,
+         Buddy tab, You screen. -->
+    <string name="nav_plans">Plans</string>
+    <string name="nav_buddy">Buddy</string>
+    <string name="nav_you">You</string>
+
+    <string name="home_greeting_morning">Good morning</string>
+    <string name="home_greeting_afternoon">Good afternoon</string>
+    <string name="home_greeting_evening">Good evening</string>
+    <string name="home_greeting_fallback">Advocate</string>
+    <string name="home_live_plan">LIVE PLAN</string>
+    <string name="home_next_checkin">Next check-in in %1$d min · ends %2$s</string>
+    <string name="home_check_in_now">Check in now</string>
+    <string name="home_checked_in">Checked in ✓</string>
+    <string name="home_escalating_hint">SOS is active for this plan. Your buddy and trusted contacts were alerted.</string>
+    <string name="home_buddy_watching">%1$s is watching</string>
+    <string name="home_buddy_alerted">Alerted if you miss a check-in</string>
+    <string name="home_buddy_waiting">Waiting for them to accept this plan</string>
+    <string name="home_buddy_declined">Declined this plan — pick another buddy</string>
+    <string name="home_buddy_call">Call %1$s</string>
+    <string name="home_buddy_message">Message %1$s</string>
+    <string name="home_buddy_setup_title">Your buddy</string>
+    <string name="home_buddy_setup_hint">Requests and plans you watch live here</string>
+    <string name="home_quick_emergency">Emergency</string>
+    <string name="home_quick_nearby">Nearby</string>
+    <string name="home_quick_report">Report</string>
+    <string name="home_quick_venues">Venues</string>
+    <string name="home_quick_sos_history">SOS history</string>
+    <string name="home_quick_timeline">Timeline</string>
+    <string name="home_recent_activity">Recent activity</string>
+
+    <string name="buddy_watching_you">WATCHING YOU</string>
+    <string name="buddy_nobody_watching">Nobody is watching you right now</string>
+    <string name="buddy_nobody_watching_hint">Start a plan and send it to a buddy. They are alerted if you miss a check-in.</string>
+    <string name="buddy_requests_for_you">Requests for you</string>
+    <string name="buddy_you_are_watching">You are watching</string>
+    <string name="buddy_trusted_contacts_sos">Trusted contacts get your SOS too</string>
+    <string name="buddy_incoming_open_profile">Open profile</string>
+
+    <string name="you_section_safety">Safety</string>
+    <string name="you_section_privacy_data">Privacy &amp; data</string>
+    <string name="you_section_app">App</string>
+    <string name="you_profile_name_fallback">Your profile</string>
+    <string name="you_qr_card">My QR card</string>
+    <string name="you_discoverability">Nearby discoverability</string>
+    <string name="you_on">On</string>
+    <string name="you_off">Off</string>
+    <string name="you_phone_not_set">Not set</string>
+    <string name="you_sos_hold_value">Hold 3 sec</string>
+    <string name="you_sos_tap_value">One tap</string>
+    <string name="you_delete_account">Delete account</string>
+    <string name="you_sign_out_title">Sign out?</string>
+    <string name="you_sign_out_body">Buddy watching and check-in protection stop until you sign in again. Your plans and records stay on this phone.</string>
+</resources>

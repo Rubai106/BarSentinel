@@ -2,8 +2,6 @@
 <resources>
     <!-- Nearby advocates: opt-in discoverability, coarse area only.
          No fake listings; the empty state says so plainly. -->
-    <string name="more_nearby">কাছের আইনজীবী</string>
-    <string name="more_nearby_sub">আপনার কাছের আইনজীবী খুঁজুন</string>
     <string name="nearby_title">কাছের আইনজীবী</string>
     <string name="nearby_intro">যেসব আইনজীবী নিজে থেকে দেখা যেতে চেয়েছেন, কাছের জন আগে। এলাকা আনুমানিক — প্রায় ১ কিমি — কখনোই সঠিক অবস্থান নয়।</string>
     <string name="nearby_discoverable_title">নিজেকে দেখান</string>

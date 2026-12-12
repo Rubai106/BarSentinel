@@ -58,6 +58,20 @@ interface TimelineDao {
     /** All events for one envelope, in sequence order, as a one-shot list. */
     @Query("SELECT * FROM timeline_events WHERE envelopeId = :envelopeId ORDER BY sequence ASC")
     suspend fun getAllList(envelopeId: String): List<TimelineEventEntity>
+
+    /**
+     * Newest events across every envelope this account owns, for the Home
+     * recent-activity preview. The join fans out over envelope versions,
+     * so GROUP BY the event's own key collapses each event to one row.
+     */
+    @Query(
+        "SELECT t.* FROM timeline_events t " +
+            "INNER JOIN envelopes e ON t.envelopeId = e.id " +
+            "WHERE e.ownerId = :ownerId " +
+            "GROUP BY t.envelopeId, t.sequence " +
+            "ORDER BY t.timestampEpochMillis DESC LIMIT :limit"
+    )
+    fun getRecentForOwner(ownerId: String, limit: Int): Flow<List<TimelineEventEntity>>
 }
 
 @Dao
