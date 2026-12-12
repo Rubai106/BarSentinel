@@ -1,12 +1,15 @@
 rules_version = '2';
 
-// BarSentinel Firestore rules — buddy proposals, envelope mirrors and
-// the per-user phone record. Apply in the Firebase console:
+// BarSentinel Firestore rules — buddy proposals, envelope mirrors,
+// the per-user phone record and nearby-advocate listings. Apply in
+// the Firebase console:
 // Firestore Database -> Rules -> paste this file -> Publish.
 // REPUBLISH REQUIRED for the fixes below; the app also works under
 // the previous rules where possible (decline writes buddyUid, resend
 // uses a new doc id, accept does not write the mirror, watching
-// queries by buddyPhone).
+// queries by buddyPhone). Nearby advocates does NOT work until the
+// discoverable rules below are published; the app says so plainly
+// instead of showing fake results.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -98,6 +101,45 @@ service cloud.firestore {
       // Advocate may delete own mirror (sign-out/delete cleanup).
       allow delete: if signedIn()
         && resource.data.advocateUid == request.auth.uid;
+    }
+
+    // Nearby advocates: opt-in discoverability. A listing carries a
+    // coarse ~1 km grid cell ONLY — exact-coordinate fields are
+    // rejected by the key allowlist, so no client can publish a
+    // precise position even by accident. Readable by any signed-in
+    // advocate (that is the point of opting in); writable and
+    // deletable only by the owner. Turning discoverability off, or
+    // signing out, deletes the document.
+    match /discoverable/{uid} {
+      function validListing(data) {
+        return data.keys().hasOnly([
+            'name', 'practiceAreas', 'chamberArea',
+            'cellLat', 'cellLng', 'phone', 'updatedAt'
+          ])
+          && data.name is string
+          && data.name.size() > 0
+          && data.name.size() <= 80
+          && data.get('practiceAreas', '') is string
+          && data.get('practiceAreas', '').size() <= 200
+          && data.get('chamberArea', '') is string
+          && data.get('chamberArea', '').size() <= 120
+          && data.cellLat is int
+          && data.cellLat >= -9000
+          && data.cellLat <= 9000
+          && data.cellLng is int
+          && data.cellLng >= -18000
+          && data.cellLng <= 18000
+          && data.get('phone', '') is string
+          && data.get('phone', '').size() <= 20
+          && data.updatedAt is int
+          && data.updatedAt > 0;
+      }
+
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && validListing(request.resource.data);
+      allow delete: if signedIn() && request.auth.uid == uid;
     }
   }
 }

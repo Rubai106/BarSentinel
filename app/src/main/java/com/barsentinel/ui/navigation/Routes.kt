@@ -29,6 +29,7 @@ object Routes {
     const val QR_CARD = "profile/qr"
     const val QR_SCAN = "profile/qr/scan"
     const val DIRECTORY = "directory"
+    const val NEARBY = "nearby"
     const val VENUES = "venues"
     const val VENUE_DETAIL = "venue/{venueId}"
     const val VENUE_FORM = "venue/form/{venueId}"

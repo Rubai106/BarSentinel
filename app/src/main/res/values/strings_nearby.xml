@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nearby advocates: opt-in discoverability, coarse area only.
+         No fake listings; the empty state says so plainly. -->
+    <string name="more_nearby">Nearby advocates</string>
+    <string name="more_nearby_sub">Find advocates near you</string>
+    <string name="nearby_title">Nearby advocates</string>
+    <string name="nearby_intro">Advocates who chose to be discoverable, closest first. Areas are approximate — about 1 km — never an exact position.</string>
+    <string name="nearby_discoverable_title">Be discoverable</string>
+    <string name="nearby_discoverable_explain">Other advocates using BarSentinel can see your name, practice areas and approximate area. Your exact position is never published. Turn this off anytime and your listing is deleted.</string>
+    <string name="nearby_discoverable_on">You are discoverable. Your listing updates when you open this screen.</string>
+    <string name="nearby_show_phone">Show my phone number</string>
+    <string name="nearby_show_phone_explain">Nearby advocates can call or message you.</string>
+    <string name="nearby_needs_profile_name">Add your name in Profile first, so nearby advocates know who you are.</string>
+    <string name="nearby_open_profile">Open Profile</string>
+    <string name="nearby_find">Find advocates near me</string>
+    <string name="nearby_searching">Looking for advocates near you…</string>
+    <string name="nearby_empty_title">No advocates nearby yet</string>
+    <string name="nearby_empty_body">Nobody discoverable is within 20 km right now. As more advocates join and turn on discoverability, they will appear here.</string>
+    <string name="nearby_band_within_1">Within 1 km</string>
+    <string name="nearby_band_1_5">1–5 km away</string>
+    <string name="nearby_band_5_20">5–20 km away</string>
+    <string name="nearby_self_declared">Self-declared details, not verified by the Bar Council.</string>
+    <string name="nearby_call">Call</string>
+    <string name="nearby_message">Message</string>
+    <string name="nearby_no_number">This advocate has not shared a phone number.</string>
+    <string name="nearby_detail_practice">Practice areas</string>
+    <string name="nearby_detail_area">Chamber</string>
+    <string name="nearby_permission_rationale_title">Use your location?</string>
+    <string name="nearby_permission_rationale_body">Your position is used on this phone to sort nearby advocates and, only if you turn on discoverability, to publish your approximate area. Your exact position is never uploaded.</string>
+    <string name="nearby_permission_denied">Location permission is off, so nearby advocates cannot be found.</string>
+    <string name="nearby_no_fix">Your position could not be found. Try again outdoors or near a window.</string>
+    <string name="nearby_approximate">Approximate location only — distances are rough.</string>
+    <string name="nearby_error_not_configured">Firebase is not set up on this build, so nearby advocates cannot be loaded.</string>
+    <string name="nearby_error_rules">Nearby advocates is not switched on yet. The Firestore rules for it still need to be published.</string>
+    <string name="nearby_error_timeout">That took too long. Check your connection and try again.</string>
+    <string name="nearby_error_failed">That did not work. Try again.</string>
+    <string name="nearby_publish_failed">Your listing could not be published, so discoverability stays off.</string>
+    <string name="nearby_remove_failed">Your listing could not be deleted, so you are still discoverable. Try again.</string>
+    <string name="nearby_not_signed_in">Sign in to find nearby advocates.</string>
+    <string name="nearby_refresh">Search again</string>
+    <string name="nearby_no_dialler">No dialler app found on this phone.</string>
+</resources>

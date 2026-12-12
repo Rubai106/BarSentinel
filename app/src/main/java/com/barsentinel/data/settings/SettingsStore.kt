@@ -61,11 +61,40 @@ class SettingsStore(context: Context) {
         prefs.edit().clear().apply()
     }
 
+    /**
+     * Nearby-advocates discoverability, remembered per account: the
+     * switch is on only for the uid that turned it on, so a second
+     * account on this phone never inherits the first one's listing.
+     * Default off; nothing is published until the advocate opts in.
+     */
+    fun isDiscoverable(uid: String): Boolean =
+        prefs.getString(KEY_DISCOVERABLE_UID, null) == uid
+
+    fun setDiscoverable(uid: String?, showPhone: Boolean) {
+        val editor = prefs.edit()
+        if (uid == null) {
+            editor.remove(KEY_DISCOVERABLE_UID)
+        } else {
+            editor.putString(KEY_DISCOVERABLE_UID, uid)
+        }
+        editor.putBoolean(KEY_DISCOVERABLE_SHOW_PHONE, showPhone)
+        editor.apply()
+    }
+
+    /** Whether the published listing includes the advocate's number. */
+    var discoverableShowPhone: Boolean
+        get() = prefs.getBoolean(KEY_DISCOVERABLE_SHOW_PHONE, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_DISCOVERABLE_SHOW_PHONE, value).apply()
+        }
+
     companion object {
         private const val KEY_LANGUAGE = "language"
         private const val KEY_INTERVAL = "default_interval_minutes"
         private const val KEY_SOS_WINDOW = "sos_window_seconds"
         private const val KEY_SOS_CONFIRMATION = "sos_confirmation_mode"
         private const val KEY_OWN_PHONE = "own_phone"
+        private const val KEY_DISCOVERABLE_UID = "discoverable_uid"
+        private const val KEY_DISCOVERABLE_SHOW_PHONE = "discoverable_show_phone"
     }
 }

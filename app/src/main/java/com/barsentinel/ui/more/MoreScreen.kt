@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Person
@@ -77,7 +78,8 @@ fun MoreScreen(
     onOpenBuddy: () -> Unit,
     onOpenSosHistory: () -> Unit,
     onOpenDirectory: () -> Unit,
-    onOpenVenues: () -> Unit
+    onOpenVenues: () -> Unit,
+    onOpenNearby: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -231,6 +233,42 @@ fun MoreScreen(
                     chipColor = BentoSurface,
                     chipContentColor = BentoMustardInk,
                     modifier = Modifier.weight(1f).fillMaxHeight()
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Nearby advocates: full-width tile, the discovery door.
+            BentoCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onOpenNearby,
+                containerColor = BentoTealSoft,
+                contentColor = BentoInk
+            ) {
+                BentoIconChip(
+                    icon = Icons.Filled.People,
+                    containerColor = BentoSurface,
+                    contentColor = BentoTeal
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.more_nearby),
+                        color = BentoInk,
+                        fontSize = 16.sp,
+                        lineHeight = 21.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        stringResource(R.string.more_nearby_sub),
+                        color = TextMuted,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+                Icon(
+                    Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = BentoTeal
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))

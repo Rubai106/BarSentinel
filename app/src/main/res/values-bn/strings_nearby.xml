@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nearby advocates: opt-in discoverability, coarse area only.
+         No fake listings; the empty state says so plainly. -->
+    <string name="more_nearby">কাছের আইনজীবী</string>
+    <string name="more_nearby_sub">আপনার কাছের আইনজীবী খুঁজুন</string>
+    <string name="nearby_title">কাছের আইনজীবী</string>
+    <string name="nearby_intro">যেসব আইনজীবী নিজে থেকে দেখা যেতে চেয়েছেন, কাছের জন আগে। এলাকা আনুমানিক — প্রায় ১ কিমি — কখনোই সঠিক অবস্থান নয়।</string>
+    <string name="nearby_discoverable_title">নিজেকে দেখান</string>
+    <string name="nearby_discoverable_explain">BarSentinel ব্যবহারকারী অন্য আইনজীবীরা আপনার নাম, অনুশীলনের ক্ষেত্র ও আনুমানিক এলাকা দেখতে পাবেন। আপনার সঠিক অবস্থান কখনোই প্রকাশ করা হয় না। যেকোনো সময় বন্ধ করুন, আপনার তালিকা মুছে যাবে।</string>
+    <string name="nearby_discoverable_on">আপনি এখন দেখা যাচ্ছেন। এই স্ক্রিন খুললে আপনার তালিকা হালনাগাদ হয়।</string>
+    <string name="nearby_show_phone">আমার ফোন নম্বর দেখান</string>
+    <string name="nearby_show_phone_explain">কাছের আইনজীবীরা আপনাকে কল বা মেসেজ করতে পারবেন।</string>
+    <string name="nearby_needs_profile_name">আগে প্রোফাইলে আপনার নাম যোগ করুন, যাতে কাছের আইনজীবীরা জানেন আপনি কে।</string>
+    <string name="nearby_open_profile">প্রোফাইল খুলুন</string>
+    <string name="nearby_find">আমার কাছের আইনজীবী খুঁজুন</string>
+    <string name="nearby_searching">আপনার কাছের আইনজীবী খোঁজা হচ্ছে…</string>
+    <string name="nearby_empty_title">এখনো কাছাকাছি কোনো আইনজীবী নেই</string>
+    <string name="nearby_empty_body">এই মুহূর্তে ২০ কিমির মধ্যে কেউ দেখা যাচ্ছেন না। আরও আইনজীবী যোগ দিয়ে নিজেকে দেখানো চালু করলে তাঁরা এখানে দেখা যাবেন।</string>
+    <string name="nearby_band_within_1">১ কিমির মধ্যে</string>
+    <string name="nearby_band_1_5">১–৫ কিমি দূরে</string>
+    <string name="nearby_band_5_20">৫–২০ কিমি দূরে</string>
+    <string name="nearby_self_declared">নিজের দেওয়া তথ্য, বার কাউন্সিল দ্বারা যাচাই করা নয়।</string>
+    <string name="nearby_call">কল করুন</string>
+    <string name="nearby_message">মেসেজ</string>
+    <string name="nearby_no_number">এই আইনজীবী ফোন নম্বর শেয়ার করেননি।</string>
+    <string name="nearby_detail_practice">অনুশীলনের ক্ষেত্র</string>
+    <string name="nearby_detail_area">চেম্বার</string>
+    <string name="nearby_permission_rationale_title">আপনার অবস্থান ব্যবহার করবেন?</string>
+    <string name="nearby_permission_rationale_body">আপনার অবস্থান এই ফোনেই কাছের আইনজীবীদের সাজাতে ব্যবহার হয়, এবং শুধু আপনি নিজেকে দেখানো চালু করলেই আপনার আনুমানিক এলাকা প্রকাশ করা হয়। আপনার সঠিক অবস্থান কখনোই আপলোড করা হয় না।</string>
+    <string name="nearby_permission_denied">অবস্থানের অনুমতি বন্ধ, তাই কাছের আইনজীবী খোঁজা যাচ্ছে না।</string>
+    <string name="nearby_no_fix">আপনার অবস্থান পাওয়া যায়নি। বাইরে বা জানালার কাছে গিয়ে আবার চেষ্টা করুন।</string>
+    <string name="nearby_approximate">শুধু আনুমানিক অবস্থান — দূরত্ব মোটামুটি।</string>
+    <string name="nearby_error_not_configured">এই বিল্ডে Firebase সেট আপ করা নেই, তাই কাছের আইনজীবী লোড করা যাচ্ছে না।</string>
+    <string name="nearby_error_rules">কাছের আইনজীবী এখনো চালু হয়নি। এর জন্য Firestore-এর নিয়ম এখনো প্রকাশ করা বাকি।</string>
+    <string name="nearby_error_timeout">অনেক সময় লেগে গেছে। সংযোগ দেখে আবার চেষ্টা করুন।</string>
+    <string name="nearby_error_failed">কাজটি হয়নি। আবার চেষ্টা করুন।</string>
+    <string name="nearby_publish_failed">আপনার তালিকা প্রকাশ করা যায়নি, তাই নিজেকে দেখানো বন্ধই থাকল।</string>
+    <string name="nearby_remove_failed">আপনার তালিকা মোছা যায়নি, তাই আপনি এখনো দেখা যাচ্ছেন। আবার চেষ্টা করুন।</string>
+    <string name="nearby_not_signed_in">কাছের আইনজীবী খুঁজতে সাইন ইন করুন।</string>
+    <string name="nearby_refresh">আবার খুঁজুন</string>
+    <string name="nearby_no_dialler">এই ফোনে কোনো ডায়ালার অ্যাপ পাওয়া যায়নি।</string>
+</resources>

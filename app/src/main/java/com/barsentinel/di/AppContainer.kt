@@ -6,6 +6,7 @@ import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.auth.FirebaseAuthRepository
 import com.barsentinel.data.buddy.BuddyRepository
 import com.barsentinel.data.buddy.FirestoreBuddyRepository
+import com.barsentinel.data.nearby.FirestoreDiscoverableRepository
 import com.barsentinel.data.evidence.EvidenceStore
 import com.barsentinel.data.evidence.VaultKeyProvider
 import com.barsentinel.data.settings.SettingsStore
@@ -72,6 +73,12 @@ class AppContainer(context: Context) {
      * message instead of crashing.
      */
     val buddyRepository: BuddyRepository = FirestoreBuddyRepository(context)
+
+    /**
+     * Nearby-advocates discoverability over Firestore. Same guard as
+     * auth/buddy: construction touches nothing Firebase-related.
+     */
+    val discoverableRepository = FirestoreDiscoverableRepository(context)
 
     /** App settings (language, defaults, SOS window, own phone). */
     val settingsStore = SettingsStore(context)

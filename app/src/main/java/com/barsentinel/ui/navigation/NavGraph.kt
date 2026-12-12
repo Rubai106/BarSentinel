@@ -34,6 +34,7 @@ import com.barsentinel.ui.incidents.IncidentsScreen
 import com.barsentinel.ui.invalidation.InvalidationDiffScreen
 import com.barsentinel.ui.directory.DirectoryScreen
 import com.barsentinel.ui.more.MoreScreen
+import com.barsentinel.ui.nearby.NearbyScreen
 import com.barsentinel.ui.qr.QrCardScreen
 import com.barsentinel.ui.qr.QrScanScreen
 import com.barsentinel.ui.venue.VenueDetailScreen
@@ -164,7 +165,8 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                         onOpenBuddy = { navController.navigate(Routes.BUDDY_INCOMING) },
                         onOpenSosHistory = { navController.navigate(Routes.SOS_HISTORY) },
                         onOpenDirectory = { navController.navigate(Routes.DIRECTORY) },
-                        onOpenVenues = { navController.navigate(Routes.VENUES) }
+                        onOpenVenues = { navController.navigate(Routes.VENUES) },
+                        onOpenNearby = { navController.navigate(Routes.NEARBY) }
                     )
                 }
                 composable(Routes.PROFILE) {
@@ -184,6 +186,12 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                 }
                 composable(Routes.DIRECTORY) {
                     DirectoryScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Routes.NEARBY) {
+                    NearbyScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenProfile = { navController.navigate(Routes.PROFILE) }
+                    )
                 }
                 composable(Routes.VENUES) {
                     VenuesScreen(
