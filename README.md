@@ -135,3 +135,5 @@ What may and may never be said about this product is fixed in the spec §20
 claims matrix and the `Say / Never say` copy rules (§12). The short version:
 claim the combination and the proof, never a guarantee, never admissibility,
 never endorsement.
+
+<!-- CI re-run after GitHub cache-service outage, 12 Dec 2026 -->
