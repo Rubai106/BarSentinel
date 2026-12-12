@@ -4,6 +4,7 @@ import com.barsentinel.domain.buddy.PhoneNormalization
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * SOS state machine (spec §11, screen 5). Pure Kotlin — no Android
@@ -176,7 +177,9 @@ data class SosRecipient(
 data class SosLocation(
     val latitude: Double,
     val longitude: Double,
-    val accuracyMeters: Double? = null
+    val accuracyMeters: Double? = null,
+    /** True for a coarse-only / low-accuracy fix: the SMS must say so. */
+    val approximate: Boolean = false
 )
 
 /**
@@ -185,12 +188,15 @@ data class SosLocation(
  */
 data class SosMessageTemplate(
     val template: String,
-    val locationUnavailable: String
+    val locationUnavailable: String,
+    /** Prefix for a coarse fix, e.g. "approximate". */
+    val locationApproximate: String = "approximate"
 ) {
     companion object {
         val ENGLISH = SosMessageTemplate(
             template = "BarSentinel SOS: %1\$s needs help. %2\$s. %3\$s. Location: %4\$s. Automated alert; delivery not guaranteed.",
-            locationUnavailable = "unavailable"
+            locationUnavailable = "unavailable",
+            locationApproximate = "approximate"
         )
     }
 }
@@ -239,20 +245,25 @@ fun buildSosMessage(
     category: String,
     timeEpochMillis: Long,
     location: SosLocation?,
-    template: SosMessageTemplate = SosMessageTemplate.ENGLISH
+    template: SosMessageTemplate = SosMessageTemplate.ENGLISH,
+    locale: Locale = Locale.ENGLISH
 ): String {
-    val time = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
+    // In-app language locale, passed by the caller: a Bangla app on an
+    // English phone must not send an English-formatted timestamp.
+    val time = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", locale)
         .withZone(ZoneId.systemDefault())
         .format(Instant.ofEpochMilli(timeEpochMillis))
     val locationText = if (location != null) {
-        "https://maps.google.com/?q=${location.latitude},${location.longitude}"
+        val link = "https://maps.google.com/?q=${location.latitude},${location.longitude}"
+        if (location.approximate) "${template.locationApproximate} $link" else link
     } else {
         template.locationUnavailable
     }
     return try {
-        String.format(template.template, advocateName, category, time, locationText)
+        String.format(locale, template.template, advocateName, category, time, locationText)
     } catch (_: Exception) {
         String.format(
+            locale,
             SosMessageTemplate.ENGLISH.template,
             advocateName, category, time, locationText
         )

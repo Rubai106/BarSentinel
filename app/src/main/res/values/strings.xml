@@ -48,7 +48,6 @@
     <string name="auth_error_email">That email doesn’t look right. Check it and try again.</string>
     <string name="auth_error_password_mismatch">The passwords don’t match. Type them again.</string>
     <string name="auth_error_email_first">Enter your email first.</string>
-    <string name="auth_notice_reset_sent">Reset email sent to %1$s. Check your inbox for the link.</string>
     <string name="auth_error_password_empty">Enter your password.</string>
     <string name="auth_error_password_short">Your password must be at least 8 characters.</string>
 
@@ -205,6 +204,7 @@
     <string name="envelope_detail_go_live_title">Go live without acceptance?</string>
     <string name="envelope_detail_go_live_body">No buddy acceptance recorded for this version — going live without it.</string>
     <string name="envelope_detail_go_live_anyway">Go live anyway</string>
+    <string name="envelope_detail_go_live_blocked_title">Buddy acceptance required</string>
     <string name="envelope_detail_starts">Starts</string>
     <string name="envelope_detail_expected_end">Expected end</string>
     <string name="envelope_detail_checkin_every">Check-in every</string>
@@ -256,8 +256,6 @@
 
     <!-- Buddy watching -->
     <string name="buddy_watching_sign_in">Sign in again to see the envelopes you watch.</string>
-    <string name="buddy_watching_notify">Allow notifications so you get an alert if a check-in is missed.</string>
-    <string name="buddy_watching_allow_notify">Allow notifications</string>
     <string name="buddy_watching_none">You are not watching any envelopes yet.</string>
     <string name="buddy_watching_none_hint">Accept a buddy request and it will show up here.</string>
     <string name="buddy_watching_last_checkin">Last check-in</string>
@@ -281,7 +279,6 @@
     <string name="sos_auth_failed">Authentication didn’t work. SOS was not sent.</string>
     <string name="sos_cancelled">SOS cancelled. Nothing was sent.</string>
     <string name="sos_no_permission">SOS cannot text without permission. Call 999 if you need help now.</string>
-    <string name="sos_send_failed_reason">SOS could not send (%1$s). Call 999 if you need help now.</string>
     <string name="sos_no_contacts">No contacts to text — call 999 if you need help now.</string>
     <string name="sos_buddy">Buddy: %1$s</string>
     <string name="sos_start_envelope">Start an envelope</string>
@@ -482,20 +479,22 @@
     <string name="field_buddy">buddy</string>
 
     <!-- More -->
-    <string name="more_incidents">Incident reports</string>
-    <string name="more_incidents_sub">Kept on this phone, never sent</string>
+    <string name="vault_incidents">Incident reports</string>
+    <string name="vault_incidents_sub">Kept on this phone, never sent</string>
 
     <!-- Privacy centre -->
     <string name="privacy_intro">BarSentinel is built so you can check what it does. This screen states what the app does with your information today.</string>
     <string name="privacy_who">Who sees what</string>
-    <string name="privacy_who_1">Your drafts, timelines, vault and incident reports stay on this phone. When you send a plan to a buddy, a proposal copy goes to Firestore (Google’s cloud database) so they can answer it: your name, the engagement type and area, start and expected end times, check-in interval and grace, risk tier and status. Your buddy sees that proposal before they accept or decline it — that is how they decide. After acceptance, a status mirror in Firestore carries the envelope status, last and next check-in times, grace, and your phone number and a trusted contact’s phone number, so your buddy can reach you both. Your buddy never sees your drafts, your full timeline, your vault or your reports.</string>
+    <string name="privacy_who_1">Your drafts, timelines, vault and incident reports stay on this phone. When you send a plan to a buddy, a proposal copy goes to Firestore (Google’s cloud database) so they can answer it: your name, your buddy’s phone number, the engagement type and area, start and expected end times, check-in interval and grace, risk tier and status. Your buddy sees that proposal before they accept or decline it — that is how they decide. After acceptance, a status mirror in Firestore carries the envelope status, last and next check-in times, grace, SOS time and category if SOS fires, your location only while sharing or after SOS, and your phone number, so your buddy can reach you. A trusted contact’s number is not put on the mirror. Your buddy never sees your drafts, your full timeline, your vault or your reports.</string>
     <string name="privacy_who_2">Sign-in also leaves the phone. Your email and password are sent to Firebase (Google) to verify them and prevent abuse — along with the connection and device details Firebase collects automatically for sign-in: your IP address, user-agent and device information, and the Firebase app ID. Depending on the flow, a Play Integrity or reCAPTCHA token is also collected to check the sign-in is genuine. Firebase stores your password as a hash — the app never sees or stores it. If you save your own phone number for buddy requests, your name and that number are also stored in Firestore so a request can find this phone; clearing the number removes it from that lookup.</string>
-    <string name="privacy_who_3">While things are on schedule your buddy sees the status and check-in times — for example, “Checked in 12 minutes ago, on schedule”. Your location reaches your buddy only in two cases: you switched live location sharing on for that live envelope, or SOS fires. A missed check-in alerts your buddy, but shows them a location only if you were already sharing one. Separately, if you turn on discoverability in Nearby advocates, other signed-in advocates can see your name, practice areas, chamber area and approximate area (about 1 km, never your exact position), plus your phone number only if you choose to show it. It is off unless you turn it on, and turning it off — or signing out — deletes the listing.</string>
+    <string name="privacy_who_3">While things are on schedule your buddy sees the status and check-in times — for example, “Checked in 12 minutes ago, on schedule”. Your location reaches your buddy only in two cases: you switched live location sharing on for that live envelope, or SOS fires. A missed check-in alerts your buddy, but shows them a location only if you were already sharing one. Separately, if you turn on discoverability in Nearby advocates, other signed-in advocates can see your name, practice areas, chamber area and approximate area (about 1 km, never your exact position), plus your phone number only if you choose to show it. It is off unless you turn it on. Turning it off or signing out asks for the listing to be deleted — that is best effort: if the phone is offline the listing can remain until the deletion lands, and in any case it stops being shown about 24 hours after it was last updated.</string>
+    <string name="privacy_who_4">When SOS fires, a text message goes by SMS from this phone to your buddy and trusted contacts: your name, the SOS category, the time, and a location link — marked approximate when the fix is coarse — or a note that location was unavailable. Your mobile carrier carries that text and each recipient keeps their copy; the app cannot take it back. A text that cannot be confirmed sent stays queued on this phone until it sends or is marked failed.</string>
+    <string name="privacy_who_5">Sharing is yours to start. An exported data file contains your plans, timeline, incident reports, evidence details (file names and hashes, not the files), contacts and settings; an incident PDF contains that report and its attached evidence file names. Whoever you send either file to — through whatever app you choose — can read and keep it. Your QR identity card shows whoever scans it your name and phone number, and your chamber, practice areas and enrolment year if you filled them in; it is self-declared and checked against no register.</string>
     <string name="privacy_location">Location</string>
-    <string name="privacy_location_body">Your location is collected only in three cases: while a live envelope is running and you have switched live location sharing on, when SOS fires, or when you use Nearby advocates — to sort advocates near you on this phone, and, only while discoverability is on, to publish your approximate area (a grid cell of about 1 km; your exact position is never published). Only the latest fix is kept — no history is built. It is shown to your buddy only in those cases. When SOS fires, the SOS event in your timeline records whether a location went with it. Switching sharing off, or closing the envelope safely, deletes the shared location. A discoverability listing stops being shown a day after it was last updated, and is deleted when you turn discoverability off or sign out.</string>
+    <string name="privacy_location_body">Your location is collected only in three cases: while a live envelope is running and you have switched live location sharing on, when SOS fires, or when you use Nearby advocates — to sort advocates near you on this phone, and, only while discoverability is on, to publish your approximate area (a grid cell of about 1 km; your exact position is never published). Only the latest shared fix is kept in the mirror — no location history is built there — but it stays there until sharing is switched off, the envelope closes, or you sign out, and each of those deletions is best effort: offline, the last fix can remain visible to your buddy until the deletion reaches Firestore. An SOS location also goes in the SOS text itself, and that copy stays in your recipients’ messages. The SOS timeline event records whether a location went with it, not the coordinates. A discoverability listing stops being shown about 24 hours after it was last updated.</string>
     <string name="privacy_cannot">What BarSentinel cannot do</string>
-    <string name="privacy_cannot_1">It cannot guarantee an emergency-service response. SOS sends a text to your buddy and trusted contacts and opens the 999 dialler — the dialler does not call by itself, and the response is theirs, not the app’s. Text delivery is not guaranteed.</string>
-    <string name="privacy_cannot_2">With no data signal and no cellular service anywhere in the chain, delivery cannot be guaranteed. If there is no signal when SOS fires, the app keeps the text on this phone and tries again — up to 5 times, with the wait doubling each time up to an hour. If it still cannot send, the message is marked failed and the screen says so.</string>
+    <string name="privacy_cannot_1">It cannot guarantee an emergency-service response. SOS sends a text to your buddy and trusted contacts. It does not call 999 and does not open the dialler by itself — the Call 999 button opens the dialler only when you tap it, and you still press call yourself. The response is theirs, not the app’s. Text delivery is not guaranteed.</string>
+    <string name="privacy_cannot_2">With no cellular service, delivery cannot be guaranteed. If a text cannot be confirmed sent when SOS fires, the app keeps it on this phone and tries again — up to 5 tries in total, waiting about 1, 2, 4 and then 8 minutes between tries. If it still cannot send, the message is marked failed and the screen says so.</string>
     <string name="privacy_cannot_3">The timeline’s hash chain shows the stored events link together unchanged, and a separate record of the last event’s hash — kept apart from the database — catches events cut off the end. It does not show the events themselves were true, it does not establish court admissibility, and it cannot rule out someone rewriting the database and that separate record together.</string>
     <string name="privacy_cannot_4">No identity is verified. BarSentinel does not check Bar Council membership or any professional credential.</string>
     <string name="privacy_permissions">Permissions, when they are asked</string>
@@ -503,11 +502,9 @@
     <string name="privacy_data">Your data</string>
     <string name="privacy_data_1">No client names, case numbers or matter details are required by any screen, and the app discourages entering them.</string>
     <string name="privacy_data_2">Your plans, timeline, vault and reports live in the app’s on-device database, and the app does not back them up anywhere: Android backup is off. The copies that do leave the phone are the ones named above — sign-in, the buddy proposal and status mirror, your name and phone number if you save it for buddy requests, and your discoverability listing if you turn it on.</string>
-    <string name="privacy_data_3">You can export your data and delete it from Settings, with the consequences stated before you confirm.</string>
+    <string name="privacy_data_3">You can export your data, sign out and delete your data from the You tab, with the consequences stated before you confirm. Deleting asks Firestore to remove your cloud copies (proposal, mirror, phone lookup, discoverability listing) and clears this phone — that cloud removal is best effort: if the phone is offline or a deletion fails, a copy can remain until it lands, and a discoverability listing stops being shown about 24 hours after its last update either way. Signing out likewise asks for shared location, phone numbers and the listing to be cleared, best effort.</string>
     <string name="privacy_data_4">Sign-in is handled by Firebase (Google): your email and password are sent to Google to verify them. BarSentinel does not share them with anyone else.</string>
     <string name="privacy_footer">This screen describes the app as built today. When a behaviour lands, this screen changes in the same release.</string>
-
-    <!-- Scenario tester -->
 
     <!-- Timeline event types -->
     <string name="event_draft_created">Draft created</string>

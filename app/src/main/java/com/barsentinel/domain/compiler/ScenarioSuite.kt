@@ -1,9 +1,9 @@
 package com.barsentinel.domain.compiler
 
 /**
- * The 33-case scenario suite (spec §17, Gate G1), defined once and used in
- * two places: the unit tests and the in-app Scenario Tester screen. One
- * definition means the app can never drift from the tests.
+ * The 33-case scenario suite (spec §17, Gate G1), defined once and run
+ * by the unit tests in CI. There is no in-app scenario tester: the
+ * suite is a test gate, not a practice mode in the shipped app.
  *
  * Composition per the spec: 6 standard court/chamber, 6 home-visit
  * combinations, 4 after-dark, 4 connectivity, 5 counterparty, 3 travel,
@@ -35,10 +35,9 @@ data class InvalidationScenario(
 )
 
 /**
- * One expected-vs-actual mismatch, as a code plus arguments so the tester
- * screen can word it in the advocate's language. [detail] on the outcome
- * keeps the same information as English for test failure messages only —
- * it is never shown in the app.
+ * One expected-vs-actual mismatch, as a code plus arguments. [detail]
+ * on the outcome keeps the same information as English for test
+ * failure messages only — it is never shown in the app.
  */
 data class ScenarioProblem(
     val code: Code,
@@ -57,7 +56,7 @@ data class ScenarioOutcome(
     val passed: Boolean,
     /** Empty when passed; expected-vs-actual detail when failed. English, for tests. */
     val detail: String,
-    /** The same failures as codes, for the in-app tester to localise. */
+    /** The same failures as codes, for tests that assert on them. */
     val problems: List<ScenarioProblem> = emptyList()
 )
 
@@ -315,9 +314,10 @@ object ScenarioSuite {
             changed = base(afterDark = true),
             buddyChanged = false,
             expectedChangedFields = listOf("time"),
-            expectedInvalidated = emptyList(),
+            // R-09 ("buddy optional") falls away once R-02 requires a buddy.
+            expectedInvalidated = listOf("R-09"),
             expectedNewlyRequired = listOf("R-02"),
-            expectedUnchanged = listOf("R-09"),
+            expectedUnchanged = emptyList(),
             expectedMaterial = true,
             expectedTierChanged = true,
             expectedIntervalChanged = true

@@ -13,6 +13,7 @@ enum class ProfileValidationError {
     NAME_TOO_LONG,
     PHONE_TOO_SHORT,
     PHONE_TOO_LONG,
+    PHONE_INVALID,
     YEAR_NOT_FOUR_DIGITS,
     YEAR_OUT_OF_RANGE,
     CHAMBER_TOO_LONG,
@@ -42,12 +43,22 @@ object ProfileValidation {
 
     /**
      * Phone is optional, but when given it must look like a real phone
-     * number: digits with an optional leading +, 8–15 digits once
-     * spaces and dashes are stripped.
+     * number: digits with an optional leading +, spaces, dashes and
+     * parentheses as separators, 8–15 digits in all. Letters and any
+     * other symbols are refused here in the domain, not left to the
+     * screen to catch.
      */
     fun validatePhone(raw: String): ProfileValidationError? {
         val trimmed = raw.trim()
         if (trimmed.isBlank()) return null
+        if (!trimmed.all { it.isDigit() || it in "+-() " }) {
+            return ProfileValidationError.PHONE_INVALID
+        }
+        if (trimmed.count { it == '+' } > 1 ||
+            ('+' in trimmed && !trimmed.startsWith("+"))
+        ) {
+            return ProfileValidationError.PHONE_INVALID
+        }
         val digits = trimmed.filter { it.isDigit() }
         if (digits.length < 8) return ProfileValidationError.PHONE_TOO_SHORT
         if (digits.length > 15) return ProfileValidationError.PHONE_TOO_LONG
@@ -93,13 +104,5 @@ object ProfileValidation {
         validateFreeText(chamber, ProfileTextField.CHAMBER)?.let { return it }
         validateFreeText(practiceAreas, ProfileTextField.PRACTICE_AREAS)?.let { return it }
         return validateEnrolmentYear(enrolmentYear)
-    }
-
-    /** The stored form of the phone: digits with an optional leading +. */
-    fun normalizedPhone(raw: String): String {
-        val trimmed = raw.trim()
-        if (trimmed.isBlank()) return ""
-        val digits = trimmed.filter { it.isDigit() }
-        return if (trimmed.startsWith("+")) "+$digits" else digits
     }
 }

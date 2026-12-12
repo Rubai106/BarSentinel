@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +43,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -510,6 +510,18 @@ fun IncidentDetailScreen(
     var isPreparingPdf by remember { mutableStateOf(false) }
     var pdfFailed by remember { mutableStateOf(false) }
 
+    // Export cache does not persist indefinitely: PDFs older than a
+    // day are swept when this screen opens.
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            val exportDir = File(context.cacheDir, "exports")
+            val cutoff = System.currentTimeMillis() - 24 * 60 * 60_000L
+            exportDir.listFiles()?.forEach { file ->
+                if (file.lastModified() < cutoff) file.delete()
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -578,10 +590,9 @@ fun IncidentDetailScreen(
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
+            // Stored narrative is JSON (legacy: labelled text).
+            val fields = parseNarrativeFields(record.narrative)
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                // Stored narrative is JSON (legacy: labelled text);
-                // show the fields, multi-line values intact.
-                val fields = parseNarrativeFields(record.narrative)
                 val rows = listOf(
                     R.string.incident_form_when_label to fields[IncidentNarrativeKeys.TIME],
                     R.string.incident_form_where_label to fields[IncidentNarrativeKeys.LOCATION],
@@ -602,7 +613,10 @@ fun IncidentDetailScreen(
                     }
                 }
             }
-            if (!record.outcome.isNullOrBlank()) {
+            // Legacy records may carry follow-up only in the narrative.
+            val followUpText = record.outcome?.takeIf { it.isNotBlank() }
+                ?: fields[IncidentNarrativeKeys.FOLLOW_UP]?.takeIf { it.isNotBlank() }
+            if (followUpText != null) {
                 Spacer(modifier = Modifier.height(12.dp))
                 BentoColumnCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -617,7 +631,7 @@ fun IncidentDetailScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        record.outcome,
+                        followUpText,
                         color = BentoMustardInk,
                         fontSize = 14.sp,
                         lineHeight = 20.sp
@@ -691,20 +705,19 @@ fun IncidentDetailScreen(
                             )
                         }
                     }
-                    unknownIds.forEach { id ->
-                        BentoCard(
+                    unknownIds.forEach { _ ->
+                        // Attached item no longer on this envelope:
+                        // say so plainly, never show a raw id.
+                        BentoColumnCard(
                             modifier = Modifier.fillMaxWidth(),
-                            onClick = { onOpenEvidence(id) },
                             containerColor = BentoSlate,
                             contentColor = BentoOnTile
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(id, color = BentoOnTile, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Icon(
-                                Icons.Filled.ChevronRight,
-                                contentDescription = null,
-                                tint = BentoOnTileMuted
+                            Text(
+                                stringResource(R.string.incidents_attachment_unavailable),
+                                color = BentoOnTile,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
@@ -767,13 +780,20 @@ fun IncidentDetailScreen(
                                     envelopeLine = pdfEnvelopeLine,
                                     narrative = currentRecord.narrative,
                                     outcome = currentRecord.outcome,
-                                    evidenceFileReferences = attachedItems.map { it.fileReference } + unknownIds
+                                    evidenceFileReferences = attachedItems.map { it.fileReference } +
+                                        unknownIds.map {
+                                            context.getString(
+                                                R.string.incidents_attachment_unavailable
+                                            )
+                                        }
                                 ),
                                 labels
                             )
                             val file = withContext(Dispatchers.IO) {
                                 val exportDir = File(context.cacheDir, "exports")
                                     .apply { mkdirs() }
+                                // Only the newest export is kept.
+                                exportDir.listFiles()?.forEach { it.delete() }
                                 IncidentPdfRenderer.render(
                                     content,
                                     File(exportDir, IncidentPdfRenderer.fileNameFor(currentRecord.envelopeId))

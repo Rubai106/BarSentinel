@@ -22,11 +22,15 @@ import androidx.compose.material.icons.filled.Group
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,7 +53,6 @@ import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoTeal
-import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 
@@ -60,13 +63,24 @@ import com.barsentinel.ui.theme.TextPrimary
 @Composable
 fun BuddyScreen(
     onOpenProfile: () -> Unit,
-    onOpenYouTab: () -> Unit
+    onOpenYouContacts: () -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BarSentinelApp
     val homeViewModel: HomeViewModel = viewModel(
         factory = HomeViewModelFactory(app.container)
     )
     val homeState by homeViewModel.state.collectAsState()
+
+    // Re-read the buddy acceptance on entry: a decision may have
+    // landed while another tab was in front.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) homeViewModel.onResume()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Box(
         modifier = Modifier
@@ -110,7 +124,7 @@ fun BuddyScreen(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = BentoMustardSoft,
                 contentColor = BentoMustardInk,
-                onClick = onOpenYouTab
+                onClick = onOpenYouContacts
             ) {
                 BentoIconChip(
                     icon = Icons.Filled.Group,
@@ -147,14 +161,23 @@ private fun SectionLabel(text: String) {
     )
 }
 
-/** Who watches the current plan, from the same state Home shows. */
+/**
+ * Who watches the current plan, from the same state Home shows.
+ * "Watching" only when this exact version was really accepted; a
+ * named buddy who has not accepted (or declined) is said plainly.
+ */
 @Composable
 private fun WatchingYouHero(state: HomeUiState) {
     val buddyName = when (state) {
         is HomeUiState.Live -> state.buddyName
         is HomeUiState.Escalating -> state.buddyName
-        is HomeUiState.Proposed ->
-            if (state.acceptance == "ACCEPTED") state.buddyName else null
+        is HomeUiState.Proposed -> state.buddyName
+        else -> null
+    }
+    val acceptance = when (state) {
+        is HomeUiState.Live -> state.acceptance
+        is HomeUiState.Escalating -> state.acceptance
+        is HomeUiState.Proposed -> state.acceptance
         else -> null
     }
     if (buddyName.isNullOrBlank()) {
@@ -169,6 +192,29 @@ private fun WatchingYouHero(state: HomeUiState) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.buddy_nobody_watching_hint),
+                color = TextMuted,
+                fontSize = 13.sp,
+                lineHeight = 17.sp
+            )
+        }
+        return
+    }
+    if (acceptance != "ACCEPTED") {
+        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = buddyName,
+                color = TextPrimary,
+                fontSize = 16.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = if (acceptance == "DECLINED") {
+                    stringResource(R.string.home_buddy_declined)
+                } else {
+                    stringResource(R.string.home_buddy_not_accepted)
+                },
                 color = TextMuted,
                 fontSize = 13.sp,
                 lineHeight = 17.sp

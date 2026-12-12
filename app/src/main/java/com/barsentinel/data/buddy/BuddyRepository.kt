@@ -36,6 +36,14 @@ interface BuddyRepository {
     /** Sends a proposal. Each attempt must use a NEW proposal doc id. */
     suspend fun sendProposal(proposal: Proposal): BuddyResult
 
+    /**
+     * Deletes a proposal this advocate sent (buddy switch supersedes
+     * the old request, so the previous buddy can no longer see or
+     * answer it). Rules allow the advocate to delete their own
+     * proposal; a missing document is already superseded.
+     */
+    suspend fun deleteProposal(proposalId: String): BuddyResult
+
     fun observeIncoming(buddyPhoneNormalized: String): Flow<BuddyListState>
 
     fun observeProposal(proposalId: String): Flow<Proposal?>

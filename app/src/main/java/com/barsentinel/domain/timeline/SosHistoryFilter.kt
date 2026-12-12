@@ -24,8 +24,8 @@ import com.barsentinel.domain.chain.HashChain
  *   such writer exists, and the screen says so plainly.
  *
  * Every other event type (DRAFT_CREATED, PROPOSED, LIVE, CHECKED_IN,
- * EXTENDED, REVISED, and anything unknown) is ignored. Output is newest
- * first, by event time.
+ * EXTENDED, REVISED, BUDDY_CHANGED, EXPIRED, and anything unknown) is
+ * ignored. Output is newest first, by event time.
  */
 object SosHistoryFilter {
 

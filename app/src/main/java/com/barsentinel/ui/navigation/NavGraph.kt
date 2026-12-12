@@ -66,7 +66,9 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
     // saveState/restoreState combination restored the wrong tab on this
     // Navigation version, so no state is saved across tabs.)
     fun switchTab(route: String) {
-        if (route != currentRoute) {
+        // Compare base routes: a destination pattern may carry an
+        // optional arg ("you?expand={expand}") the tab route omits.
+        if (route.substringBefore('?') != currentRoute?.substringBefore('?')) {
             navController.navigate(route) {
                 popUpTo(Routes.HOME)
                 launchSingleTop = true
@@ -114,14 +116,14 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                         onStartEnvelope = { navController.navigate(Routes.COMPILE) },
                         onOpenEnvelope = { id -> navController.navigate(Routes.envelopeDetail(id)) },
                         onOpenBuddyTab = { switchTab(Routes.BUDDY) },
-                        onOpenYouTab = { switchTab(Routes.YOU) },
+                        onOpenYouTab = { switchTab(Routes.you()) },
                         onOpenDirectory = { navController.navigate(Routes.DIRECTORY) },
                         onOpenNearby = { navController.navigate(Routes.NEARBY) },
                         onOpenIncidents = { navController.navigate(Routes.INCIDENTS) },
                         onOpenVenues = { navController.navigate(Routes.VENUES) },
                         onOpenSosHistory = { navController.navigate(Routes.SOS_HISTORY) },
                         onOpenTimeline = { id -> navController.navigate(Routes.timeline(id)) },
-                        onOpenPlans = { switchTab(Routes.ENVELOPES) }
+                        onOpenSos = { id -> navController.navigate(Routes.sos(id)) }
                     )
                 }
                 composable(Routes.ENVELOPES) {
@@ -133,7 +135,8 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                 composable(Routes.BUDDY) {
                     BuddyScreen(
                         onOpenProfile = { navController.navigate(Routes.PROFILE) },
-                        onOpenYouTab = { switchTab(Routes.YOU) }
+                        // Signpost lands on You with trusted contacts open.
+                        onOpenYouContacts = { switchTab(Routes.you("contacts")) }
                     )
                 }
                 composable(Routes.VAULT) {
@@ -142,13 +145,24 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                         onOpenIncidents = { navController.navigate(Routes.INCIDENTS) }
                     )
                 }
-                composable(Routes.YOU) {
+                composable(
+                    Routes.YOU,
+                    arguments = listOf(
+                        navArgument("expand") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        }
+                    )
+                ) { backStackEntry ->
                     YouScreen(
                         onOpenProfile = { navController.navigate(Routes.PROFILE) },
                         onOpenQrCard = { navController.navigate(Routes.QR_CARD) },
                         onOpenPrivacy = { navController.navigate(Routes.PRIVACY_CENTRE) },
                         onOpenNearby = { navController.navigate(Routes.NEARBY) },
-                        onSignOut = onSignOut
+                        onSignOut = onSignOut,
+                        expandContacts =
+                            backStackEntry.arguments?.getString("expand") == "contacts"
                     )
                 }
                 composable(Routes.EVIDENCE_DETAIL) { backStackEntry ->

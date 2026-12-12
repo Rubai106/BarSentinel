@@ -163,6 +163,8 @@ class QrScanViewModel(
     }
 
     fun addAsTrustedContact(name: String, phone: String) {
+        // One save at a time: a double tap must not insert twice.
+        if (_state.value.isSaving) return
         val validationError = SettingsValidation.validateContact(name, phone)
         if (validationError != null) {
             _state.update {

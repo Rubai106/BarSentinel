@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,7 +50,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -69,6 +69,7 @@ import com.barsentinel.domain.compiler.Counterparty
 import com.barsentinel.domain.compiler.EngagementType
 import com.barsentinel.domain.compiler.Travel
 import com.barsentinel.domain.compiler.VenueFamiliarity
+import com.barsentinel.domain.envelope.PlanSchedule
 import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoPill
@@ -105,7 +106,7 @@ fun CompileFlowScreen(onExit: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
     val viewModel: CompileViewModel = viewModel(
-        factory = CompileViewModelFactory(CompileDraftStore(context), app.container, RevisionStore(context))
+        factory = CompileViewModelFactory(CompileDraftStore(context), app.container, RevisionStore(context), context.applicationContext)
     )
     val state by viewModel.state.collectAsState()
     var templateNotice by remember { mutableStateOf<UiMessage?>(null) }
@@ -119,6 +120,9 @@ fun CompileFlowScreen(onExit: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(BentoBackground)
+            // Keep the step content and Continue button above the
+            // keyboard (the counterparty step has a text field).
+            .imePadding()
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -275,6 +279,7 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                     onDismiss = viewModel::dismissPrecaution,
                     onRestore = viewModel::restorePrecaution,
                     onSave = viewModel::savePlan,
+                    onSelectSecondContact = viewModel::selectSecondContact,
                     onEditAnswers = { viewModel.goTo(CompileStep.TRAVEL) },
                     onExit = onExit
                 )
@@ -310,13 +315,10 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                         onSelect = { selected -> viewModel.updateAnswers { it.copy(venue = selected) } }
                     )
                     CompileStep.TIME -> TimeStep(
-                        afterDark = state.answers.afterDark,
-                        duration = state.answers.durationMinutes,
                         areaLabel = state.answers.areaLabel,
                         startEpochMillis = state.answers.startEpochMillis,
                         endEpochMillis = state.answers.endEpochMillis,
-                        onAfterDark = { value -> viewModel.updateAnswers { it.copy(afterDark = value) } },
-                        onDuration = { value -> viewModel.updateAnswers { it.copy(durationMinutes = value) } },
+                        scheduleError = state.scheduleError,
                         onArea = { value -> viewModel.updateAnswers { it.copy(areaLabel = value) } },
                         onStart = { value -> viewModel.updateAnswers { it.copy(startEpochMillis = value) } },
                         onEnd = { value -> viewModel.updateAnswers { it.copy(endEpochMillis = value) } }
@@ -583,13 +585,10 @@ private fun VenueStep(selected: VenueFamiliarity?, onSelect: (VenueFamiliarity) 
 
 @Composable
 private fun TimeStep(
-    afterDark: Boolean?,
-    duration: Int?,
     areaLabel: String,
     startEpochMillis: Long?,
     endEpochMillis: Long?,
-    onAfterDark: (Boolean) -> Unit,
-    onDuration: (Int) -> Unit,
+    scheduleError: PlanSchedule.Error?,
     onArea: (String) -> Unit,
     onStart: (Long) -> Unit,
     onEnd: (Long) -> Unit
@@ -598,60 +597,6 @@ private fun TimeStep(
         stringResource(R.string.compile_time_title),
         stringResource(R.string.compile_time_help)
     )
-    Text(stringResource(R.string.compile_finish_time), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-    Spacer(modifier = Modifier.height(8.dp))
-    OptionList(
-        options = listOf(false to stringResource(R.string.compile_before_dark), true to stringResource(R.string.compile_after_dark)),
-        selected = afterDark,
-        onSelect = onAfterDark
-    )
-    Spacer(modifier = Modifier.height(20.dp))
-    Text(stringResource(R.string.compile_duration), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-    Spacer(modifier = Modifier.height(8.dp))
-    val durations = listOf(30, 60, 90, 120, 180, 240)
-    Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.selectableGroup()
-    ) {
-        // Two across, not three: the 90-minute label ("1 hour 30 minutes" /
-        // "১ ঘণ্টা ৩০ মিনিট") wraps to two lines in a three-across chip at
-        // 360dp, leaving one chip taller than its row-mates.
-        durations.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { minutes ->
-                    val label = if (minutes >= 60) {
-                        val hours = minutes / 60
-                        val remainder = minutes % 60
-                        if (remainder == 0) stringResource(R.string.common_hours, hours)
-                        else stringResource(R.string.common_hours_minutes, hours, remainder)
-                    } else {
-                        stringResource(R.string.common_minutes, minutes)
-                    }
-                    BentoCard(
-                        onClick = { onDuration(minutes) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics {
-                                role = Role.RadioButton
-                                this.selected = duration == minutes
-                            },
-                        containerColor = if (duration == minutes) BentoTeal else BentoSurface,
-                        contentColor = if (duration == minutes) BentoOnTile else BentoInk
-                    ) {
-                        Text(
-                            label,
-                            color = if (duration == minutes) BentoOnTile else TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    }
-                }
-            }
-        }
-    }
-    Spacer(modifier = Modifier.height(20.dp))
     Text(stringResource(R.string.flows_schedule_area_label), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     Spacer(modifier = Modifier.height(8.dp))
     OutlinedTextField(
@@ -661,6 +606,13 @@ private fun TimeStep(
         singleLine = true,
         shape = BarSentinelShapes.medium,
         modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+    // The buddy sees this exact text on the proposal: broad area only.
+    Text(
+        stringResource(R.string.schedule_area_shared_warning),
+        color = TextMuted,
+        fontSize = 13.sp
     )
     Spacer(modifier = Modifier.height(16.dp))
     SchedulePickerRow(
@@ -676,16 +628,56 @@ private fun TimeStep(
         epochMillis = endEpochMillis,
         onPicked = onEnd
     )
-    val scheduleError = when {
-        startEpochMillis != null && endEpochMillis != null && endEpochMillis <= startEpochMillis ->
-            stringResource(R.string.flows_schedule_end_before_start)
-        areaLabel.isBlank() || startEpochMillis == null || endEpochMillis == null ->
-            stringResource(R.string.flows_schedule_required)
-        else -> null
+    Spacer(modifier = Modifier.height(12.dp))
+    // Duration and after-dark are derived from the times, never asked
+    // separately where the answers could contradict the schedule.
+    if (startEpochMillis != null && endEpochMillis != null &&
+        endEpochMillis > startEpochMillis
+    ) {
+        Text(
+            stringResource(
+                R.string.schedule_derived,
+                PlanSchedule.durationMinutes(startEpochMillis, endEpochMillis),
+                stringResource(
+                    if (PlanSchedule.finishesAfterDark(endEpochMillis)) {
+                        R.string.schedule_after_dark
+                    } else {
+                        R.string.schedule_before_dark
+                    }
+                )
+            ),
+            color = TextSecondary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    } else {
+        Text(
+            stringResource(R.string.schedule_pick_times_first),
+            color = TextMuted,
+            fontSize = 13.sp
+        )
     }
-    if (scheduleError != null) {
+    val errorText = when (scheduleError) {
+        PlanSchedule.Error.AREA_BLANK, PlanSchedule.Error.MISSING_TIME ->
+            stringResource(R.string.flows_schedule_required)
+        PlanSchedule.Error.AREA_TOO_LONG -> stringResource(
+            R.string.schedule_area_too_long, PlanSchedule.MAX_AREA_LENGTH
+        )
+        PlanSchedule.Error.END_NOT_AFTER_START ->
+            stringResource(R.string.flows_schedule_end_before_start)
+        PlanSchedule.Error.END_IN_PAST ->
+            stringResource(R.string.schedule_end_in_past)
+        PlanSchedule.Error.SPAN_TOO_SHORT -> stringResource(
+            R.string.schedule_span_too_short, PlanSchedule.MIN_SPAN_MINUTES
+        )
+        PlanSchedule.Error.SPAN_TOO_LONG -> stringResource(
+            R.string.schedule_span_too_long, PlanSchedule.MAX_SPAN_MINUTES / 60
+        )
+        null -> null
+    }
+    if (errorText != null) {
         Spacer(modifier = Modifier.height(10.dp))
-        Text(scheduleError, color = TextMuted, fontSize = 13.sp)
+        Text(errorText, color = TextMuted, fontSize = 13.sp)
     }
 }
 

@@ -14,6 +14,20 @@ class SettingsStore(context: Context) {
 
     private val prefs = context.getSharedPreferences("barsentinel_settings", Context.MODE_PRIVATE)
 
+    init {
+        // The own-phone and show-phone values used to be global, so a
+        // second account on this phone inherited the first account's
+        // number. They are per-account now (see ownPhone(uid) and
+        // discoverableShowPhone(uid)); the legacy global values are
+        // never adopted by any account and are dropped here.
+        if (prefs.contains(KEY_OWN_PHONE) || prefs.contains(KEY_DISCOVERABLE_SHOW_PHONE)) {
+            prefs.edit()
+                .remove(KEY_OWN_PHONE)
+                .remove(KEY_DISCOVERABLE_SHOW_PHONE)
+                .apply()
+        }
+    }
+
     /** "en" or "bn". Default English. */
     var language: String
         get() = prefs.getString(KEY_LANGUAGE, "en") ?: "en"
@@ -42,12 +56,18 @@ class SettingsStore(context: Context) {
             prefs.edit().putString(KEY_SOS_CONFIRMATION, SosConfirmationMode.normalize(value)).apply()
         }
 
-    /** The user's own phone number, as typed (the buddy match key is the normalised form). */
-    var ownPhone: String
-        get() = prefs.getString(KEY_OWN_PHONE, "") ?: ""
-        set(value) {
-            prefs.edit().putString(KEY_OWN_PHONE, value).apply()
-        }
+    /**
+     * [uid]'s own phone number, as typed (the buddy match key is the
+     * normalised form). Scoped to the account: another account signing
+     * in on this phone never sees or publishes this number.
+     */
+    fun ownPhone(uid: String): String =
+        if (uid.isBlank()) "" else prefs.getString("$KEY_OWN_PHONE:$uid", "") ?: ""
+
+    fun setOwnPhone(uid: String, value: String) {
+        if (uid.isBlank()) return
+        prefs.edit().putString("$KEY_OWN_PHONE:$uid", value).apply()
+    }
 
     /** Latest buddy proposal doc id per envelope version (new id per attempt). */
     fun proposalId(envelopeId: String, version: Int): String? =
@@ -73,20 +93,30 @@ class SettingsStore(context: Context) {
     fun setDiscoverable(uid: String?, showPhone: Boolean) {
         val editor = prefs.edit()
         if (uid == null) {
+            // Turning off (or account cleanup): only the discoverable
+            // marker goes. The per-account show-phone choice is kept
+            // under its own uid, so it is never inherited by — or
+            // cleared for — a different account.
             editor.remove(KEY_DISCOVERABLE_UID)
         } else {
             editor.putString(KEY_DISCOVERABLE_UID, uid)
+            editor.putBoolean("$KEY_DISCOVERABLE_SHOW_PHONE:$uid", showPhone)
         }
-        editor.putBoolean(KEY_DISCOVERABLE_SHOW_PHONE, showPhone)
         editor.apply()
     }
 
-    /** Whether the published listing includes the advocate's number. */
-    var discoverableShowPhone: Boolean
-        get() = prefs.getBoolean(KEY_DISCOVERABLE_SHOW_PHONE, false)
-        set(value) {
-            prefs.edit().putBoolean(KEY_DISCOVERABLE_SHOW_PHONE, value).apply()
-        }
+    /**
+     * Whether [uid]'s published listing includes their number.
+     * Per account, default off: a second account never inherits the
+     * first account's choice to show a number.
+     */
+    fun discoverableShowPhone(uid: String): Boolean =
+        uid.isNotBlank() && prefs.getBoolean("$KEY_DISCOVERABLE_SHOW_PHONE:$uid", false)
+
+    fun setDiscoverableShowPhone(uid: String, showPhone: Boolean) {
+        if (uid.isBlank()) return
+        prefs.edit().putBoolean("$KEY_DISCOVERABLE_SHOW_PHONE:$uid", showPhone).apply()
+    }
 
     companion object {
         private const val KEY_LANGUAGE = "language"

@@ -72,7 +72,4 @@
     <string name="access_captured_sos_audio">Captured %1$s — SOS audio</string>
     <string name="access_captured_sos_video">Captured %1$s — SOS video</string>
 
-    <!-- Scenario tester case labels, mapped by case ID. -->
-
-    <!-- Scenario tester failure details, mapped from problem codes. -->
 </resources>

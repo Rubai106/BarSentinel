@@ -70,14 +70,16 @@ import com.barsentinel.ui.theme.TextSecondary
 @Composable
 fun DirectoryScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    var dialFailed by remember { mutableStateOf(false) }
+    // The failure is shown under the tile that was tapped, where the
+    // user is looking — not in a banner at the top of the list.
+    var dialFailedForId by remember { mutableStateOf<String?>(null) }
 
     fun openDialler(entry: DirectoryEntry) {
         // ACTION_DIAL opens the dialler; it never calls by itself.
         val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${entry.number}"))
         runCatching { context.startActivity(dialIntent) }
-            .onSuccess { dialFailed = false }
-            .onFailure { dialFailed = true }
+            .onSuccess { dialFailedForId = null }
+            .onFailure { dialFailedForId = entry.id }
     }
 
     Column(
@@ -121,21 +123,6 @@ fun DirectoryScreen(onBack: () -> Unit) {
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
             )
-            if (dialFailed) {
-                Spacer(modifier = Modifier.height(12.dp))
-                BentoColumnCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = BentoMustardSoft,
-                ) {
-                    Text(
-                        stringResource(R.string.directory_no_dialler),
-                        color = BentoInk,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
             EmergencyDirectory.grouped().forEach { (group, groupEntries) ->
                 Spacer(modifier = Modifier.height(22.dp))
                 Text(
@@ -152,6 +139,21 @@ fun DirectoryScreen(onBack: () -> Unit) {
                         entry = entry,
                         onClick = { openDialler(entry) },
                     )
+                    if (dialFailedForId == entry.id) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        BentoColumnCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = BentoMustardSoft,
+                        ) {
+                            Text(
+                                stringResource(R.string.directory_no_dialler),
+                                color = BentoInk,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
                 }
             }
         }

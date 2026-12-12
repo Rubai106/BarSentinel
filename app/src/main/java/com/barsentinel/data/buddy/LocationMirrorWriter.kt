@@ -145,7 +145,10 @@ class LocationMirrorWriter(context: Context) {
                                     LiveLocationFix(
                                         latitude = it.latitude,
                                         longitude = it.longitude,
-                                        timestampEpochMillis = System.currentTimeMillis(),
+                                        // The fix's own time, not receipt time:
+                                        // a stale fix must look stale.
+                                        timestampEpochMillis = it.time.takeIf { t -> t > 0 }
+                                            ?: System.currentTimeMillis(),
                                         accuracyMeters = if (it.hasAccuracy()) {
                                             it.accuracy.toDouble()
                                         } else null

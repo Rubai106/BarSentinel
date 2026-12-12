@@ -7,6 +7,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.UserProfileChangeRequest
@@ -56,10 +58,12 @@ class FirebaseAuthRepository(context: Context) : AuthRepository {
      * reports the restored session — [currentUser] can return null
      * while Firebase is still initialising, so the listener (not a
      * one-shot read) is what tells the app a returning user is signed
-     * in. The first emission is Loading; the listener fires on
-     * registration with the current state, and the explicit read in
-     * init makes the first value deterministic even if that callback
-     * is delivered a beat later.
+     * in. The first emission is Loading and stays Loading until the
+     * listener's first callback: reading currentUser synchronously at
+     * construction can return null while a saved session is still
+     * being restored, and emitting SignedOut from that read would
+     * flash the login screen at a returning user. Only an
+     * unconfigured build (no session can exist) resolves at once.
      */
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
     override val authState: StateFlow<AuthState> = _authState.asStateFlow()
@@ -73,8 +77,6 @@ class FirebaseAuthRepository(context: Context) : AuthRepository {
         if (isConfigured) {
             runCatching {
                 auth().addAuthStateListener(authStateListener)
-                _authState.value = auth().currentUser?.let { AuthState.SignedIn(toSignedInUser(it)) }
-                    ?: AuthState.SignedOut
             }.onFailure {
                 _authState.value = AuthState.SignedOut
             }
@@ -135,16 +137,72 @@ class FirebaseAuthRepository(context: Context) : AuthRepository {
             auth().sendPasswordResetEmail(email).awaitTask()
             PasswordResetResult.Sent
         }.getOrElse { error ->
-            PasswordResetResult.Failed(
-                mapError(error, invalidCredentials = AuthErrorCode.INVALID_EMAIL)
+            val code = mapError(error, invalidCredentials = AuthErrorCode.INVALID_EMAIL)
+            // No account enumeration: "no account for this email" is
+            // reported exactly like a sent reset, and the screen's
+            // wording ("if an account uses…") covers both honestly.
+            if (code == AuthErrorCode.NO_ACCOUNT) {
+                PasswordResetResult.Sent
+            } else {
+                PasswordResetResult.Failed(code)
+            }
+        }
+    }
+
+    override suspend fun deleteCurrentUser(): Boolean =
+        deleteCurrentUserResult() is DeleteAccountResult.Deleted
+
+    override suspend fun deleteCurrentUserResult(): DeleteAccountResult {
+        if (!isConfigured) {
+            return DeleteAccountResult.Failed(AuthErrorCode.NOT_CONFIGURED)
+        }
+        val user = runCatching { auth().currentUser }.getOrNull()
+            ?: return DeleteAccountResult.Failed(AuthErrorCode.NO_ACCOUNT)
+        return runCatching {
+            user.delete().awaitTask()
+            DeleteAccountResult.Deleted
+        }.getOrElse { error ->
+            if (error is FirebaseAuthRecentLoginRequiredException) {
+                DeleteAccountResult.NeedsReauth
+            } else {
+                DeleteAccountResult.Failed(
+                    mapError(error, invalidCredentials = AuthErrorCode.WRONG_CREDENTIALS)
+                )
+            }
+        }
+    }
+
+    override fun needsReauthForDelete(): Boolean {
+        if (!isConfigured) return false
+        val user = runCatching { auth().currentUser }.getOrNull() ?: return false
+        val lastSignIn = user.metadata?.lastSignInTimestamp ?: 0L
+        // Firebase demands a recent login (about five minutes) for
+        // account deletion. Unknown/old sign-in: ask for the password
+        // up front instead of failing after cleanup has run.
+        return lastSignIn <= 0L ||
+            System.currentTimeMillis() - lastSignIn > REAUTH_AFTER_MILLIS
+    }
+
+    override suspend fun reauthenticate(password: String): AuthResult {
+        if (!isConfigured) return AuthResult.Failed(AuthErrorCode.NOT_CONFIGURED)
+        val user = runCatching { auth().currentUser }.getOrNull()
+            ?: return AuthResult.Failed(AuthErrorCode.NO_ACCOUNT)
+        val email = user.email?.takeIf { it.isNotBlank() }
+            ?: return AuthResult.Failed(AuthErrorCode.NO_ACCOUNT)
+        return runCatching {
+            user.reauthenticate(
+                EmailAuthProvider.getCredential(email, password)
+            ).awaitTask()
+            AuthResult.SignedIn(toSignedInUser(user))
+        }.getOrElse { error ->
+            AuthResult.Failed(
+                mapError(error, invalidCredentials = AuthErrorCode.WRONG_CREDENTIALS)
             )
         }
     }
 
-    override suspend fun deleteCurrentUser(): Boolean {
-        if (!isConfigured) return false
-        val user = runCatching { auth().currentUser }.getOrNull() ?: return false
-        return runCatching { user.delete().awaitTask() }.isSuccess
+    private companion object {
+        const val REAUTH_AFTER_MILLIS = 4 * 60_000L
     }
 
     override fun signOut() {

@@ -1,5 +1,6 @@
 package com.barsentinel.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -29,5 +30,6 @@ data class VenueNoteEntity(
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
     /** Owning account uid (v5). "" only on unattributable legacy rows. */
+    @ColumnInfo(defaultValue = "''")
     val ownerId: String = ""
 )

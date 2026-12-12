@@ -22,12 +22,6 @@ interface EnvelopeDao {
     @Query("SELECT * FROM envelopes WHERE id = :id ORDER BY version DESC")
     fun getAllVersions(id: String): Flow<List<EnvelopeEntity>>
 
-    @Query(
-        "SELECT * FROM envelopes e WHERE version = " +
-            "(SELECT MAX(version) FROM envelopes WHERE id = e.id) ORDER BY createdAtEpochMillis DESC"
-    )
-    fun getLatestVersions(): Flow<List<EnvelopeEntity>>
-
     /** Latest versions owned by [ownerId] only — a second account sees none of the first's plans. */
     @Query(
         "SELECT * FROM envelopes e WHERE e.ownerId = :ownerId AND version = " +
@@ -79,14 +73,9 @@ interface ContactDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(contact: ContactEntity)
 
-    @Query("SELECT * FROM contacts ORDER BY name ASC")
-    fun getAll(): Flow<List<ContactEntity>>
-
-    @Query("SELECT * FROM contacts WHERE id = :id")
-    suspend fun getById(id: String): ContactEntity?
-
-    @Query("DELETE FROM contacts WHERE id = :id")
-    suspend fun delete(id: String)
+    /** Owner-checked single read: another account's contact reads as absent. */
+    @Query("SELECT * FROM contacts WHERE id = :id AND ownerId = :ownerId")
+    suspend fun getByIdOwned(id: String, ownerId: String): ContactEntity?
 
     @Query("SELECT * FROM contacts WHERE ownerId = :ownerId ORDER BY name ASC")
     fun getAllForOwner(ownerId: String): Flow<List<ContactEntity>>
@@ -113,11 +102,27 @@ interface EvidenceDao {
     @Query("SELECT * FROM evidence_items WHERE envelopeId = :envelopeId ORDER BY capturedAtEpochMillis ASC")
     fun getByEnvelope(envelopeId: String): Flow<List<EvidenceItemEntity>>
 
-    @Query("SELECT * FROM evidence_items ORDER BY capturedAtEpochMillis DESC")
-    fun getAll(): Flow<List<EvidenceItemEntity>>
+    /** Owner-checked single read: another account's item reads as absent. */
+    @Query("SELECT * FROM evidence_items WHERE id = :id AND ownerId = :ownerId")
+    suspend fun getByIdOwned(id: String, ownerId: String): EvidenceItemEntity?
+
+    /** Owner-checked access-log append. Returns rows updated. */
+    @Query(
+        "UPDATE evidence_items SET accessLogReference = :accessLog " +
+            "WHERE id = :id AND ownerId = :ownerId"
+    )
+    suspend fun updateAccessLogOwned(id: String, ownerId: String, accessLog: String): Int
 
     @Query("SELECT * FROM evidence_items WHERE id = :id")
     suspend fun getById(id: String): EvidenceItemEntity?
+
+    /**
+     * Every owner's file references, for the vault orphan sweep only:
+     * it must know all rows' files so it never deletes another
+     * account's evidence. References only — no item content.
+     */
+    @Query("SELECT fileReference FROM evidence_items")
+    suspend fun getAllFileReferences(): List<String>
 
     /** Appends to the item's local access log (e.g. a "Viewed …" line). */
     @Query("UPDATE evidence_items SET accessLogReference = :accessLog WHERE id = :id")
@@ -139,9 +144,15 @@ interface OutboxDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(message: OutboxMessageEntity)
 
-    /** QUEUED plus SENDING rows whose claim lease expired (process died mid-send). */
+    /**
+     * QUEUED plus SENDING rows whose claim lease expired (process
+     * died mid-send). SOS texts only (kind = SmsOutbox.KIND_SOS_SMS):
+     * the retry worker drains nothing else, so no other kind may
+     * enter its pending set or its retry schedule.
+     */
     @Query(
-        "SELECT * FROM outbox_messages WHERE state IN ('QUEUED','SENDING') " +
+        "SELECT * FROM outbox_messages WHERE kind = 'SOS_SMS' " +
+            "AND state IN ('QUEUED','SENDING') " +
             "ORDER BY nextRetryAtEpochMillis ASC"
     )
     suspend fun getPending(): List<OutboxMessageEntity>
@@ -154,7 +165,11 @@ interface OutboxDao {
     )
     suspend fun claim(id: String, now: Long, leaseUntil: Long): Int
 
-    @Query("SELECT MIN(nextRetryAtEpochMillis) FROM outbox_messages WHERE state IN ('QUEUED','SENDING')")
+    /** Earliest SOS-text retry, same kind filter as [getPending]. */
+    @Query(
+        "SELECT MIN(nextRetryAtEpochMillis) FROM outbox_messages " +
+            "WHERE kind = 'SOS_SMS' AND state IN ('QUEUED','SENDING')"
+    )
     suspend fun earliestPendingRetryAt(): Long?
 
     /** Prune terminal rows from older SOS batches (latest batch kept for display). */
@@ -192,7 +207,4 @@ interface OutboxDao {
             "ORDER BY nextRetryAtEpochMillis ASC"
     )
     suspend fun getQueuedByEnvelope(envelopeId: String): List<OutboxMessageEntity>
-
-    @Query("DELETE FROM outbox_messages WHERE id = :id")
-    suspend fun delete(id: String)
 }

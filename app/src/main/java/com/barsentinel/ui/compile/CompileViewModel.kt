@@ -1,5 +1,6 @@
 package com.barsentinel.ui.compile
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -10,10 +11,13 @@ import com.barsentinel.data.draft.DraftAnswers
 import com.barsentinel.data.draft.RevisionStore
 import com.barsentinel.data.local.BarSentinelDatabase
 import com.barsentinel.data.local.ChainHeadAnchor
+import com.barsentinel.data.local.ContactDao
+import com.barsentinel.data.local.ContactEntity
 import com.barsentinel.data.local.CompilerDao
 import com.barsentinel.data.local.CompilerInputEntity
 import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EnvelopeEntity
+import com.barsentinel.data.local.LocationSharingStore
 import com.barsentinel.data.local.PrecautionEntity
 import com.barsentinel.data.local.TimelineWriter
 import com.barsentinel.data.buddy.BuddyRepository
@@ -22,8 +26,20 @@ import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.compiler.PrecautionLevel
 import com.barsentinel.domain.compiler.CompileResult
 import com.barsentinel.domain.compiler.CompilerInput
+import com.barsentinel.data.location.LocationSharingServiceController
+import com.barsentinel.domain.compiler.Company
+import com.barsentinel.domain.compiler.Connectivity
+import com.barsentinel.domain.compiler.Counterparty
 import com.barsentinel.domain.compiler.EngagementCompiler
+import com.barsentinel.domain.compiler.EngagementType
+import com.barsentinel.domain.compiler.Invalidation
+import com.barsentinel.domain.compiler.Precaution
+import com.barsentinel.domain.compiler.RiskTier
+import com.barsentinel.domain.compiler.Travel
+import com.barsentinel.domain.compiler.VenueFamiliarity
 import com.barsentinel.domain.envelope.EnvelopeVersionData
+import com.barsentinel.domain.envelope.EnvelopeLifecycle
+import com.barsentinel.domain.envelope.PlanSchedule
 import com.barsentinel.domain.envelope.nextVersion
 import com.barsentinel.domain.timeline.TimelineChain
 import com.barsentinel.di.AppContainer
@@ -67,8 +83,26 @@ data class CompileUiState(
     /** True when this run is revising an existing envelope. */
     val isRevision: Boolean = false,
     /** Set when the revision target can no longer be revised (closed/escalating). */
-    val revisionBlocked: Boolean = false
-)
+    val revisionBlocked: Boolean = false,
+    /** This account's trusted contacts, for the R-05 second-contact picker. */
+    val contacts: List<ContactEntity> = emptyList(),
+    /** Designated second contact (R-05), chosen on the review page. */
+    val secondContactId: String? = null,
+    /** Schedule validation failure for the current answers, if any. */
+    val scheduleError: PlanSchedule.Error? = null
+) {
+    /** R-05 fired and no second contact is designated yet: save is blocked. */
+    val secondContactRequired: Boolean
+        get() = result?.precautions?.any { it.ruleId == "R-05" } == true &&
+            secondContactId == null
+}
+
+/** Why a revision save was refused, as a typed code — never string-matched. */
+private enum class RevisionRefusal {
+    BLOCKED_STATUS, NOT_OWNER, NOT_FOUND, SECOND_CONTACT_IS_BUDDY
+}
+
+private class RevisionRefusedException(val refusal: RevisionRefusal) : Exception()
 
 class CompileViewModel(
     private val draftStore: CompileDraftStore,
@@ -81,7 +115,9 @@ class CompileViewModel(
     private val revisionStore: RevisionStore? = null,
     /** The advocate's own check-in default from Settings; the compiler starts from it. */
     private val settingsStore: SettingsStore? = null,
-    private val buddyRepository: BuddyRepository? = null
+    private val buddyRepository: BuddyRepository? = null,
+    private val contactDao: ContactDao? = null,
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CompileUiState())
@@ -96,40 +132,130 @@ class CompileViewModel(
      */
     private val revisingEnvelopeId: String? = revisionStore?.get()
 
+    /**
+     * Interval a revision compiles from: the accepted plan's interval,
+     * not today's Settings default. A settings change alone must not
+     * manufacture a material interval diff (phantom demotion); the
+     * new default applies to new plans. Null for a fresh compile.
+     */
+    private var revisionBaseIntervalMinutes: Int? = null
+
     init {
         val draft = draftStore.load()
         val hasAnything = draft != DraftAnswers()
         _state.update {
+            val answers = deriveScheduleAnswers(
+                if (hasAnything) draft else it.answers
+            )
             it.copy(
-                answers = if (hasAnything) draft else it.answers,
+                answers = answers,
                 restoredDraft = hasAnything,
                 dismissals = draftStore.loadDismissals(),
-                isRevision = revisingEnvelopeId != null
+                isRevision = revisingEnvelopeId != null,
+                scheduleError = scheduleErrorFor(answers)
             )
+        }
+        // Trusted contacts for the R-05 second-contact picker,
+        // owner-scoped like every other contact read.
+        val contacts = contactDao
+        if (contacts != null) {
+            viewModelScope.launch {
+                val uid = authRepository.currentUser()?.uid ?: return@launch
+                contacts.getAllForOwner(uid).collect { owned ->
+                    _state.update { it.copy(contacts = owned) }
+                }
+            }
         }
         val revisingId = revisingEnvelopeId
         if (revisingId != null) {
-            // Prefill area/schedule from the envelope being revised and
-            // block the run early when it is closed or escalating.
+            // Prefill area/schedule/second contact from the envelope
+            // being revised and block the run early when it is closed
+            // or escalating. Owner-checked: another account's plan
+            // prefills nothing and blocks the revision.
             viewModelScope.launch {
+                val uid = authRepository.currentUser()?.uid
                 val latest = runCatching {
-                    envelopeDao.getAllVersions(revisingId).first().maxByOrNull { it.version }
-                }.getOrNull() ?: return@launch
+                    envelopeDao.getAllVersions(revisingId).first()
+                        .maxByOrNull { it.version }
+                }.getOrNull()
+                if (latest == null || uid == null || latest.ownerId != uid) {
+                    _state.update { it.copy(revisionBlocked = true) }
+                    return@launch
+                }
+                revisionBaseIntervalMinutes = latest.intervalMinutes
+                // Stored dismissals carry into the revision unless the
+                // draft already carries its own.
+                val storedDismissals = runCatching {
+                    compilerDao.getPrecautionsList(latest.id, latest.version)
+                }.getOrDefault(emptyList())
+                    .filter { it.state == "DISMISSED" && it.stateReason != null }
+                    .associate { it.ruleId to it.stateReason!! }
                 _state.update { current ->
-                    val answers = current.answers
+                    val answers = deriveScheduleAnswers(
+                        current.answers.copy(
+                            areaLabel = current.answers.areaLabel.ifBlank {
+                                latest.areaLabel
+                                    .takeUnless { it == LEGACY_AREA_PLACEHOLDER }
+                                    .orEmpty()
+                            },
+                            startEpochMillis = current.answers.startEpochMillis
+                                ?: latest.startEpochMillis,
+                            endEpochMillis = current.answers.endEpochMillis
+                                ?: latest.expectedEndEpochMillis
+                        )
+                    )
                     current.copy(
                         revisionBlocked = latest.status !in REVISABLE_STATUSES,
-                        answers = answers.copy(
-                            areaLabel = answers.areaLabel.ifBlank {
-                                latest.areaLabel.takeUnless { it == LEGACY_AREA_PLACEHOLDER }.orEmpty()
-                            },
-                            startEpochMillis = answers.startEpochMillis ?: latest.startEpochMillis,
-                            endEpochMillis = answers.endEpochMillis ?: latest.expectedEndEpochMillis
-                        )
+                        answers = answers,
+                        scheduleError = scheduleErrorFor(answers),
+                        secondContactId = current.secondContactId
+                            ?: latest.secondContactId,
+                        dismissals = if (current.dismissals.isEmpty()) {
+                            storedDismissals
+                        } else {
+                            current.dismissals
+                        }
                     )
                 }
             }
         }
+    }
+
+    /**
+     * Duration and after-dark are derived from the picked schedule,
+     * never asked separately where they could contradict it. Without
+     * a full schedule the answers keep whatever they had (templates).
+     */
+    private fun deriveScheduleAnswers(answers: DraftAnswers): DraftAnswers {
+        val start = answers.startEpochMillis ?: return answers
+        val end = answers.endEpochMillis ?: return answers
+        if (end <= start) return answers
+        return answers.copy(
+            durationMinutes = PlanSchedule.durationMinutes(start, end),
+            afterDark = PlanSchedule.finishesAfterDark(end)
+        )
+    }
+
+    private fun scheduleErrorFor(answers: DraftAnswers): PlanSchedule.Error? {
+        // Only complain once the advocate has started the schedule;
+        // an untouched step shows its hint, not an error.
+        if (answers.areaLabel.isBlank() &&
+            answers.startEpochMillis == null &&
+            answers.endEpochMillis == null
+        ) {
+            return null
+        }
+        return PlanSchedule.validate(
+            answers.areaLabel,
+            answers.startEpochMillis,
+            answers.endEpochMillis,
+            System.currentTimeMillis()
+        )
+    }
+
+    /** Designates the R-05 second contact (review page picker). */
+    fun selectSecondContact(contactId: String?) {
+        _state.update { it.copy(secondContactId = contactId) }
     }
 
     override fun onCleared() {
@@ -145,7 +271,10 @@ class CompileViewModel(
     fun canContinue(state: CompileUiState): Boolean = when (state.step) {
         CompileStep.TYPE -> state.answers.type != null
         CompileStep.VENUE -> state.answers.venue != null
-        CompileStep.TIME -> state.answers.afterDark != null && state.answers.durationMinutes != null && state.answers.hasSchedule
+        CompileStep.TIME -> state.scheduleError == null &&
+            state.answers.hasSchedule &&
+            state.answers.afterDark != null &&
+            state.answers.durationMinutes != null
         CompileStep.PEOPLE -> state.answers.company != null && state.answers.counterpartySet
         CompileStep.TRAVEL -> state.answers.travel != null && state.answers.connectivity != null
         CompileStep.REVIEW -> true
@@ -167,9 +296,17 @@ class CompileViewModel(
             startEpochMillis = kept.startEpochMillis,
             endEpochMillis = kept.endEpochMillis
         )
-        draftStore.save(answers)
+        val derived = deriveScheduleAnswers(answers)
+        draftStore.save(derived)
         draftStore.saveDismissals(emptyMap())
-        _state.update { it.copy(answers = answers, step = CompileStep.VENUE, dismissals = emptyMap(), result = null, restoredDraft = false) }
+        _state.update {
+            it.copy(
+                answers = derived, step = CompileStep.VENUE,
+                dismissals = emptyMap(), result = null,
+                restoredDraft = false,
+                scheduleError = scheduleErrorFor(derived)
+            )
+        }
     }
 
     fun clearAnswers() {
@@ -177,17 +314,31 @@ class CompileViewModel(
         // Clearing answers also abandons any revision target, so a
         // later fresh save is never written as a revision.
         revisionStore?.clear()
-        _state.update { it.copy(answers = DraftAnswers(), step = CompileStep.TYPE, dismissals = emptyMap(), result = null, restoredDraft = false, isRevision = false, revisionBlocked = false) }
+        revisionBaseIntervalMinutes = null
+        _state.update {
+            it.copy(
+                answers = DraftAnswers(), step = CompileStep.TYPE,
+                dismissals = emptyMap(), result = null,
+                restoredDraft = false, isRevision = false,
+                revisionBlocked = false, secondContactId = null,
+                scheduleError = null
+            )
+        }
     }
 
     fun updateAnswers(transform: (DraftAnswers) -> DraftAnswers) {
         _state.update { current ->
-            val next = transform(current.answers)
+            // Schedule edits re-derive duration/after-dark at once, so
+            // the stored answers can never contradict the times.
+            val next = deriveScheduleAnswers(transform(current.answers))
             draftStore.save(next)
             // Dismissals survive unrelated answer edits; only an
             // explicit restore, template, clear or save removes them.
             // compile() prunes dismissals whose rule no longer applies.
-            current.copy(answers = next, result = null)
+            current.copy(
+                answers = next, result = null,
+                scheduleError = scheduleErrorFor(next)
+            )
         }
     }
 
@@ -241,7 +392,10 @@ class CompileViewModel(
     /** Recompiles from the current answers. Only valid once all answers exist. */
     fun compile() {
         val input = _state.value.answers.toCompilerInput() ?: return
-        val baseInterval = settingsStore?.defaultIntervalMinutes
+        // A revision compiles from the accepted plan's interval (see
+        // revisionBaseIntervalMinutes); a fresh plan from Settings.
+        val baseInterval = revisionBaseIntervalMinutes
+            ?: settingsStore?.defaultIntervalMinutes
             ?: EngagementCompiler.DEFAULT_INTERVAL_MINUTES
         val compiled = EngagementCompiler.compile(input, baseInterval)
         _state.update {
@@ -298,8 +452,23 @@ class CompileViewModel(
     fun savePlan() {
         val current = _state.value
         val input = current.answers.toCompilerInput() ?: return
-        if (!current.answers.hasSchedule || current.revisionBlocked) return
+        if (current.revisionBlocked) return
+        // Schedule re-validated at save time: end after start, end not
+        // already past, span and area caps — a restored draft or a
+        // long-open wizard cannot store an invalid schedule.
+        val scheduleError = PlanSchedule.validate(
+            current.answers.areaLabel,
+            current.answers.startEpochMillis,
+            current.answers.endEpochMillis,
+            System.currentTimeMillis()
+        )
+        if (scheduleError != null) {
+            _state.update { it.copy(scheduleError = scheduleError) }
+            return
+        }
         val result = current.result ?: return
+        // R-05 is Required: no designated second contact, no save.
+        if (current.secondContactRequired) return
         if (current.isSaving || current.savedEnvelopeId != null) return
         val revisingId = revisingEnvelopeId
         if (revisingId != null) {
@@ -330,7 +499,13 @@ class CompileViewModel(
                             tier = result.tier.name,
                             rulesetVersion = result.rulesetVersion,
                             buddyId = null,
-                            secondContactId = null,
+                            secondContactId = if (
+                                result.precautions.any { it.ruleId == "R-05" }
+                            ) {
+                                current.secondContactId
+                            } else {
+                                null
+                            },
                             createdAtEpochMillis = now
                         )
                     )
@@ -414,28 +589,125 @@ class CompileViewModel(
                 val now = System.currentTimeMillis()
                 val uid = authRepository.currentUser()?.uid
                     ?: throw IllegalStateException("Nobody is signed in")
+                var wasLive = false
+                var wasProposed = false
+                var material = false
+                var revisedVersion = 0
+                var revisedEnd = 0L
+                var revisedGrace = 0
                 // Re-read the latest version inside the transaction and
                 // guard on it: owner must be the signed-in advocate and
-                // only DRAFT/PROPOSED/LIVE may be revised.
-                var wasLive = false
-                var revisedVersion = 0
+                // only DRAFT/PROPOSED/LIVE may be revised. Refusals are
+                // typed codes, never matched on exception text.
                 val revisedEvent = database.withTransaction {
                     val latest = envelopeDao.getLatestVersion(envelopeId)
-                        ?: throw IllegalStateException("No versions for $envelopeId")
-                    check(latest.ownerId == uid) { "Envelope belongs to another account" }
-                    check(latest.status in REVISABLE_STATUSES) {
-                        "Envelope in ${latest.status} cannot be revised"
+                        ?: throw RevisionRefusedException(RevisionRefusal.NOT_FOUND)
+                    if (latest.ownerId != uid) {
+                        throw RevisionRefusedException(RevisionRefusal.NOT_OWNER)
                     }
-                    wasLive = latest.status == "LIVE"
-                    val revised = nextVersion(latest.toVersionData(), input, result, now)
-                    revisedVersion = revised.version
-                    envelopeDao.insert(
-                        revised.toEnvelopeEntity().copy(
-                            areaLabel = current.answers.areaLabel.trim(),
-                            startEpochMillis = current.answers.startEpochMillis!!,
-                            expectedEndEpochMillis = current.answers.endEpochMillis!!
+                    if (latest.status !in REVISABLE_STATUSES) {
+                        throw RevisionRefusedException(
+                            RevisionRefusal.BLOCKED_STATUS
                         )
+                    }
+                    wasLive = latest.status == EnvelopeLifecycle.LIVE
+                    wasProposed = latest.status == EnvelopeLifecycle.PROPOSED
+                    revisedGrace = latest.graceMinutes
+
+                    val newArea = current.answers.areaLabel.trim()
+                    val newStart = current.answers.startEpochMillis!!
+                    val newEnd = current.answers.endEpochMillis!!
+                    revisedEnd = newEnd
+                    val secondContactId = current.secondContactId
+                        ?: latest.secondContactId
+                    if (result.precautions.any { it.ruleId == "R-05" } &&
+                        secondContactId != null &&
+                        secondContactId == latest.buddyId
+                    ) {
+                        throw RevisionRefusedException(
+                            RevisionRefusal.SECOND_CONTACT_IS_BUDDY
+                        )
+                    }
+
+                    // Materiality against the stored baseline, compiled
+                    // from the accepted interval so a Settings change
+                    // alone cannot manufacture an interval diff. Area
+                    // and schedule edits are material: they are part of
+                    // the terms the buddy accepted, and the old
+                    // proposal document cannot be edited to match.
+                    val storedInput = compilerDao.getInput(
+                        envelopeId, latest.version
+                    )?.toCompilerInput()
+                    val storedPrecautions = compilerDao.getPrecautionsList(
+                        envelopeId, latest.version
                     )
+                    val baseline = CompileResult(
+                        precautions = storedPrecautions
+                            .filter { it.state == "ACTIVE" }
+                            .map { stored ->
+                                Precaution(
+                                    ruleId = stored.ruleId,
+                                    level = runCatching {
+                                        PrecautionLevel.valueOf(stored.level)
+                                    }.getOrDefault(PrecautionLevel.RECOMMENDED),
+                                    action = stored.action,
+                                    triggerText = stored.triggerText
+                                )
+                            },
+                        tier = runCatching { RiskTier.valueOf(latest.tier) }
+                            .getOrDefault(RiskTier.STANDARD),
+                        rulesetVersion = latest.rulesetVersion,
+                        intervalMinutes = latest.intervalMinutes,
+                        conflictNotes = emptyList()
+                    )
+                    val diff = storedInput?.let { original ->
+                        Invalidation.diff(
+                            original = original,
+                            changed = input,
+                            originalResult = baseline,
+                            buddyChanged = false,
+                            baseIntervalMinutes = latest.intervalMinutes,
+                            areaChanged = newArea != latest.areaLabel,
+                            scheduleChanged = newStart != latest.startEpochMillis ||
+                                newEnd != latest.expectedEndEpochMillis
+                        )
+                    }
+                    material = diff?.isMaterial
+                        ?: (newArea != latest.areaLabel ||
+                            newStart != latest.startEpochMillis ||
+                            newEnd != latest.expectedEndEpochMillis)
+                    if (secondContactId != latest.secondContactId) {
+                        material = true
+                    }
+
+                    // DRAFT stays DRAFT; a non-material LIVE revision
+                    // stays LIVE; only a material revision demotes to
+                    // PROPOSED for re-acceptance.
+                    val newStatus = when {
+                        latest.status == EnvelopeLifecycle.DRAFT ->
+                            EnvelopeLifecycle.DRAFT
+                        wasLive && !material -> EnvelopeLifecycle.LIVE
+                        else -> EnvelopeLifecycle.PROPOSED
+                    }
+                    val revised = nextVersion(
+                        previous = latest.toVersionData(),
+                        input = input,
+                        result = result,
+                        now = now,
+                        status = newStatus,
+                        areaLabel = newArea,
+                        startEpochMillis = newStart,
+                        expectedEndEpochMillis = newEnd,
+                        secondContactId = if (
+                            result.precautions.any { it.ruleId == "R-05" }
+                        ) {
+                            secondContactId
+                        } else {
+                            latest.secondContactId
+                        }
+                    )
+                    revisedVersion = revised.version
+                    envelopeDao.insert(revised.toEnvelopeEntity())
                     compilerDao.insertInput(
                         CompilerInputEntity(
                             envelopeId = envelopeId,
@@ -450,9 +722,27 @@ class CompileViewModel(
                             connectivity = input.connectivity.name
                         )
                     )
+                    // R-11 (company changed to alone) is an invalidation
+                    // rule, not a compile rule: store it on the revised
+                    // version or it vanishes from the plan's record.
+                    // Stored dismissals carry over; this run's win.
+                    val storedDismissals = storedPrecautions
+                        .filter { it.state == "DISMISSED" && it.stateReason != null }
+                        .associate { it.ruleId to it.stateReason!! }
+                    val dismissals = storedDismissals + current.dismissals
+                    val extraPrecautions = diff?.newlyRequired.orEmpty()
+                        .filter { extra ->
+                            result.precautions.none { it.ruleId == extra.ruleId }
+                        }
                     compilerDao.insertPrecautions(
-                        result.precautions.map { precaution ->
-                            val reason = current.dismissals[precaution.ruleId]
+                        (result.precautions + extraPrecautions).map { precaution ->
+                            val reason = if (
+                                precaution.level == PrecautionLevel.REQUIRED
+                            ) {
+                                null
+                            } else {
+                                dismissals[precaution.ruleId]
+                            }
                             PrecautionEntity(
                                 envelopeId = envelopeId,
                                 envelopeVersion = revisedVersion,
@@ -460,7 +750,11 @@ class CompileViewModel(
                                 level = precaution.level.name,
                                 action = precaution.action,
                                 triggerText = precaution.triggerText,
-                                state = if (reason == null) "ACTIVE" else "DISMISSED",
+                                state = if (reason == null) {
+                                    "ACTIVE"
+                                } else {
+                                    "DISMISSED"
+                                },
                                 stateReason = reason
                             )
                         }
@@ -470,7 +764,13 @@ class CompileViewModel(
                         eventType = TimelineChain.REVISED,
                         canonicalPayload = TimelineChain.statusPayload(
                             "REVISED",
-                            "Version $revisedVersion — revised plan, re-acceptance pending"
+                            if (material) {
+                                "Version $revisedVersion — revised plan, " +
+                                    "re-acceptance pending"
+                            } else {
+                                "Version $revisedVersion — revised plan, " +
+                                    "accepted terms unchanged"
+                            }
                         ),
                         timestampEpochMillis = now
                     )
@@ -479,24 +779,74 @@ class CompileViewModel(
                 // committed: SharedPreferences is not part of the Room
                 // transaction, so recording it inside could leave it
                 // pointing at an event that was rolled back.
-                if (wasLive) {
-                    // The buddy is watching a LIVE mirror: tell it the
-                    // plan changed and is back to PROPOSED pending
-                    // re-acceptance, best-effort like other mirrors.
+                if (wasLive && material) {
+                    // Demoted to PROPOSED: the mirror must clear its
+                    // location fields explicitly or the rules reject a
+                    // PROPOSED mirror carrying coordinates, and sharing
+                    // stops locally (store + service) at once. A failed
+                    // clear leaves a pending-clear marker for the sweep.
+                    val mirrorResult = runCatching {
+                        buddyRepository?.updateMirror(
+                            EnvelopeMirror(
+                                envelopeId = envelopeId,
+                                advocateUid = uid,
+                                buddyUid = null,
+                                status = EnvelopeLifecycle.PROPOSED,
+                                graceMinutes = revisedGrace,
+                                expectedEndEpochMillis = revisedEnd,
+                                updatedAtEpochMillis = System.currentTimeMillis()
+                            ),
+                            includeLocation = false,
+                            clearLocation = true,
+                            clearSos = true
+                        )
+                    }.getOrNull()
+                    val store = appContext?.let { LocationSharingStore(it) }
+                    if (mirrorResult is com.barsentinel.data.buddy.BuddyResult.Ok) {
+                        store?.remove(envelopeId)
+                    } else {
+                        store?.markPendingClear(envelopeId, uid)
+                    }
+                    appContext?.let { context ->
+                        LocationSharingServiceController.stopIfNoOtherSharing(
+                            context, envelopeId
+                        )
+                    }
+                } else if (wasLive || (wasProposed && material)) {
+                    // Non-material LIVE: buddy keeps watching, expected
+                    // end moves, location fields omitted so sharing is
+                    // untouched. Material PROPOSED: status stays
+                    // PROPOSED, old buddy binding dropped (clearing it
+                    // in Firestore needs the repository to delete the
+                    // field — null is currently omitted from payloads).
                     runCatching {
                         buddyRepository?.updateMirror(
                             EnvelopeMirror(
                                 envelopeId = envelopeId,
                                 advocateUid = uid,
-                                status = "PROPOSED",
+                                buddyUid = null,
+                                status = if (wasLive) {
+                                    EnvelopeLifecycle.LIVE
+                                } else {
+                                    EnvelopeLifecycle.PROPOSED
+                                },
+                                graceMinutes = revisedGrace,
+                                expectedEndEpochMillis = revisedEnd,
                                 updatedAtEpochMillis = System.currentTimeMillis()
-                            )
+                            ),
+                            includeLocation = false,
+                            clearLocation = wasProposed && material,
+                            clearSos = wasProposed && material
                         )
                     }
                 }
                 Triple(revisedEvent, envelopeId, revisedVersion)
             }.onSuccess { (revisedEvent, savedId, savedVersion) ->
-                chainHeadAnchor?.put(revisedEvent.envelopeId, revisedEvent.sequence, revisedEvent.eventHash)
+                chainHeadAnchor?.put(
+                    revisedEvent.envelopeId,
+                    revisedEvent.sequence,
+                    revisedEvent.eventHash
+                )
                 revisionStore?.clear()
                 draftStore.clear()
                 _state.update {
@@ -507,13 +857,40 @@ class CompileViewModel(
                     )
                 }
             }.onFailure { failure ->
-                val blocked = failure.message?.contains("cannot be revised") == true
+                val refusal = (failure as? RevisionRefusedException)?.refusal
                 _state.update {
-                    it.copy(isSaving = false, saveFailed = !blocked, revisionBlocked = blocked || it.revisionBlocked)
+                    it.copy(
+                        isSaving = false,
+                        saveFailed = refusal != RevisionRefusal.BLOCKED_STATUS &&
+                            refusal != RevisionRefusal.NOT_OWNER,
+                        revisionBlocked = refusal == RevisionRefusal.BLOCKED_STATUS ||
+                            refusal == RevisionRefusal.NOT_OWNER ||
+                            it.revisionBlocked,
+                        // The picker must choose someone else.
+                        secondContactId = if (
+                            refusal == RevisionRefusal.SECOND_CONTACT_IS_BUDDY
+                        ) {
+                            null
+                        } else {
+                            it.secondContactId
+                        }
+                    )
                 }
             }
         }
     }
+
+    private fun CompilerInputEntity.toCompilerInput(): CompilerInput =
+        CompilerInput(
+            engagementType = enumValueOf<EngagementType>(engagementType),
+            venueFamiliarity = enumValueOf<VenueFamiliarity>(venueFamiliarity),
+            finishesAfterDark = finishesAfterDark,
+            durationMinutes = durationMinutes,
+            company = enumValueOf<Company>(company),
+            counterparty = counterparty?.let { enumValueOf<Counterparty>(it) },
+            travel = enumValueOf<Travel>(travel),
+            connectivity = enumValueOf<Connectivity>(connectivity)
+        )
 }
 
 private fun EnvelopeEntity.toVersionData(): EnvelopeVersionData = EnvelopeVersionData(
@@ -560,7 +937,8 @@ private const val LEGACY_AREA_PLACEHOLDER = "Area not set yet"
 class CompileViewModelFactory(
     private val draftStore: CompileDraftStore,
     private val container: AppContainer,
-    private val revisionStore: RevisionStore? = null
+    private val revisionStore: RevisionStore? = null,
+    private val appContext: Context? = null
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -577,7 +955,9 @@ class CompileViewModelFactory(
             container.chainHeadAnchor,
             revisionStore,
             container.settingsStore,
-            container.buddyRepository
+            container.buddyRepository,
+            container.contactDao,
+            appContext
         ) as T
     }
 }

@@ -3,19 +3,23 @@ package com.barsentinel.data.location
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.Manifest
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.MainActivity
 import com.barsentinel.R
 import com.barsentinel.data.buddy.LocationMirrorWriter
+import com.barsentinel.data.buddy.LocationSharingScheduler
 import com.barsentinel.data.local.LocationSharingStore
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
 import com.barsentinel.domain.location.LiveLocationFix
@@ -42,6 +46,15 @@ import kotlinx.coroutines.launch
  * Started from the foreground toggle (Android 14+ FGS rules); a
  * background start that is denied is recorded in
  * [LocationSharingStore] for the UI to show honestly.
+ *
+ * Lifecycle: an envelope that is missing, closed (or otherwise not
+ * LIVE) has its mirror cleared and its switch removed, and the
+ * service stops when no LIVE sharing envelope remains. ESCALATING
+ * removes the switch and stops the service WITHOUT clearing the
+ * mirror — that location is the SOS location. A clear that fails
+ * keeps the switch key so the backstop sweep retries it; the service
+ * still stops, because its notification must not claim sharing that
+ * is no longer happening.
  */
 class LocationSharingService : Service() {
 
@@ -53,19 +66,43 @@ class LocationSharingService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Notification strings in the stored in-app language (API 26–32 too). */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(wrapStoredLocale(newBase))
+    }
+
     override fun onCreate() {
         super.onCreate()
         store = LocationSharingStore(applicationContext)
         writer = LocationMirrorWriter(applicationContext)
         createChannel()
         val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID, notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (error: SecurityException) {
+            // Location permission revoked between toggle and start
+            // (Android 14+ refuses a location FGS without it). Stop
+            // cleanly and surface the failure instead of crashing.
+            store.recordServiceStartFailure(
+                getString(R.string.location_sharing_service_failed)
             )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+            stopSelf()
+            return
+        } catch (error: IllegalStateException) {
+            // ForegroundServiceStartNotAllowedException (API 31+):
+            // background start denied. Same honest stop + surface.
+            store.recordServiceStartFailure(
+                getString(R.string.location_sharing_service_failed)
+            )
+            stopSelf()
+            return
         }
         startUpdates()
         // Immediate fix so toggling on is visible to the buddy at once.
@@ -74,6 +111,17 @@ class LocationSharingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        // Permission may have been revoked while the service ran:
+        // never keep a "sharing" notification up when nothing can
+        // publish. The switch stays on; the UI surfaces the denial
+        // and re-granting + resume restarts the service.
+        if (!LocationSharingServiceController.hasLocationPermission(this)) {
+            store.recordServiceStartFailure(
+                getString(R.string.location_sharing_service_failed)
+            )
             stopSelf()
             return START_NOT_STICKY
         }
@@ -93,15 +141,28 @@ class LocationSharingService : Service() {
         val locationCallback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 val location = result.lastLocation ?: return
+                // The fix time is when the position was taken, not
+                // when this callback received it — the buddy's
+                // "updated N minutes ago" must age from the fix.
                 val fix = LiveLocationFix(
                     latitude = location.latitude,
                     longitude = location.longitude,
-                    timestampEpochMillis = System.currentTimeMillis(),
+                    timestampEpochMillis = if (location.time > 0L) {
+                        location.time
+                    } else {
+                        System.currentTimeMillis()
+                    },
                     accuracyMeters = if (location.hasAccuracy()) {
                         location.accuracy.toDouble()
                     } else null
                 )
-                scope.launch { publishForSharingEnvelopes(fix) }
+                // Capture the publish generation NOW, at fix receipt:
+                // a clear that lands while this coroutine waits must
+                // invalidate the publish, not be captured after it.
+                val generations = store.sharingEnvelopeIds().associateWith { id ->
+                    LocationMirrorWriter.guard.capture(id)
+                }
+                scope.launch { publishForSharingEnvelopes(fix, generations) }
             }
         }
         callback = locationCallback
@@ -116,39 +177,114 @@ class LocationSharingService : Service() {
         }
     }
 
-    private suspend fun publishForSharingEnvelopes(fix: LiveLocationFix?) {
+    private suspend fun publishForSharingEnvelopes(
+        fix: LiveLocationFix?,
+        generations: Map<String, Long> = emptyMap()
+    ) {
         val ids = store.sharingEnvelopeIds()
         if (ids.isEmpty()) {
             stopSelf()
             return
         }
         val container = (application as? BarSentinelApp)?.container
+        if (container == null) {
+            // Without Room there is no proof any envelope is LIVE:
+            // publish nothing, stop, keep the switches for the next
+            // app start to retry honestly.
+            store.recordServiceStartFailure(
+                getString(R.string.location_sharing_service_failed)
+            )
+            stopSelf()
+            return
+        }
         var anyLiveSharing = false
+        var clearRetryNeeded = false
         for (envelopeId in ids) {
-            val envelope = container?.let {
-                runCatching {
-                    it.envelopeDao.getAllVersions(envelopeId).first().firstOrNull()
-                }.getOrNull()
+            // Switched off (or pending-clear) while this pass waited:
+            // never publish for it again.
+            if (!store.isSharingOn(envelopeId)) continue
+            val versions = runCatching {
+                container.envelopeDao.getAllVersions(envelopeId).first()
+            }.getOrNull()
+            if (versions == null) {
+                // Room read failed: not proof the envelope is gone.
+                // Keep the switch, publish nothing this pass; the
+                // next fix / sweep retries.
+                anyLiveSharing = true
+                continue
             }
-            // Without Room proof the envelope is LIVE, do not publish.
-            if (envelope == null || envelope.status != EnvelopeLifecycle.LIVE) {
-                if (envelope != null &&
-                    envelope.status != EnvelopeLifecycle.ESCALATING
-                ) {
+            val envelope = versions.firstOrNull()
+            if (envelope == null) {
+                // Missing envelope: clear the mirror, drop the switch
+                // only once the clear lands so a failure is retried
+                // by the sweep instead of leaking coordinates.
+                if (runCatching { writer.clear(envelopeId) }.getOrDefault(false)) {
                     store.remove(envelopeId)
-                    runCatching { writer.clear(envelopeId) }
+                } else {
+                    clearRetryNeeded = true
                 }
                 continue
             }
-            anyLiveSharing = true
-            val uid = store.advocateUid(envelopeId) ?: envelope.ownerId
-            if (fix != null) {
-                writer.publishFix(envelopeId, fix, uid, envelope.status, envelope.graceMinutes)
-            } else {
-                writer.publish(envelopeId, uid, envelope.status, envelope.graceMinutes)
+            val storedUid = store.advocateUid(envelopeId)
+            if (storedUid != null && storedUid != envelope.ownerId) {
+                // Another account's envelope: drop our switch, never
+                // touch their mirror.
+                store.remove(envelopeId)
+                continue
+            }
+            when (envelope.status) {
+                EnvelopeLifecycle.LIVE -> {
+                    anyLiveSharing = true
+                    val uid = storedUid ?: envelope.ownerId
+                    val generation = generations[envelopeId]
+                        ?: LocationMirrorWriter.guard.capture(envelopeId)
+                    val published = if (fix != null) {
+                        writer.publishFix(
+                            envelopeId, fix, uid, envelope.status,
+                            envelope.graceMinutes, generation
+                        )
+                    } else {
+                        writer.publish(
+                            envelopeId, uid, envelope.status,
+                            envelope.graceMinutes
+                        )
+                    }
+                    if (!published &&
+                        !LocationSharingServiceController.hasLocationPermission(this)
+                    ) {
+                        // Permission revoked mid-sharing: surface it
+                        // and stop rather than claim sharing.
+                        store.recordServiceStartFailure(
+                            getString(R.string.location_sharing_service_failed)
+                        )
+                        stopSelf()
+                        return
+                    }
+                }
+                EnvelopeLifecycle.ESCALATING -> {
+                    // SOS owns the mirror location now. Stop live
+                    // sharing without clearing it.
+                    store.remove(envelopeId)
+                }
+                else -> {
+                    // Closed / proposed / draft / expired: clear the
+                    // mirror; keep the switch key on failure so the
+                    // sweep retries the clear.
+                    if (runCatching { writer.clear(envelopeId) }
+                            .getOrDefault(false)
+                    ) {
+                        store.remove(envelopeId)
+                    } else {
+                        clearRetryNeeded = true
+                    }
+                }
             }
         }
-        if (!anyLiveSharing && store.sharingEnvelopeIds().isEmpty()) stopSelf()
+        if (clearRetryNeeded) {
+            // Backstop sweep retries the clear(s) that failed here.
+            runCatching { LocationSharingScheduler.schedule(applicationContext) }
+        }
+        if (!anyLiveSharing) stopSelf()
     }
 
     private fun createChannel() {
@@ -199,10 +335,30 @@ class LocationSharingService : Service() {
 /** Start/stop helpers with honest failure recording. */
 object LocationSharingServiceController {
 
-    /** True when the service start was accepted. Call from foreground. */
+    /** Fine or coarse: approximate sharing is accepted. */
+    fun hasLocationPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * True when the service start was accepted. Call from foreground.
+     * Permission is rechecked here so no resume/restart path can
+     * start a location FGS the system will refuse.
+     */
     fun start(context: Context): Boolean {
         val store = LocationSharingStore(context.applicationContext)
         if (store.sharingEnvelopeIds().isEmpty()) return false
+        if (!hasLocationPermission(context)) {
+            store.recordServiceStartFailure(
+                wrapStoredLocale(context.applicationContext)
+                    .getString(R.string.location_sharing_service_failed)
+            )
+            return false
+        }
         val intent = Intent(context, LocationSharingService::class.java)
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -215,7 +371,8 @@ object LocationSharingServiceController {
         } catch (error: Exception) {
             // Android 12+/14+ background FGS denial lands here.
             store.recordServiceStartFailure(
-                context.getString(R.string.location_sharing_service_failed)
+                wrapStoredLocale(context.applicationContext)
+                    .getString(R.string.location_sharing_service_failed)
             )
             false
         }
@@ -234,5 +391,17 @@ object LocationSharingServiceController {
         ) {
             stop(context)
         }
+    }
+
+    /**
+     * Stop when no envelope OTHER than [envelopeId] is sharing. Used
+     * when this envelope's switch key is deliberately kept for a
+     * clear-retry: the key must not keep the service (and its
+     * "sharing" notification) alive on its own.
+     */
+    fun stopIfNoOtherSharing(context: Context, envelopeId: String) {
+        val others = LocationSharingStore(context.applicationContext)
+            .sharingEnvelopeIds() - envelopeId
+        if (others.isEmpty()) stop(context)
     }
 }

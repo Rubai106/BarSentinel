@@ -52,15 +52,29 @@ class ChainHeadAnchor(context: Context) {
         )
     }
 
+    /**
+     * Records a head durably (commit, not apply: an anchor lost to a
+     * kill right after the Room commit would weaken truncation
+     * detection) and monotonically — the anchor never moves backwards,
+     * and an equal sequence with a different hash never overwrites.
+     */
+    @Synchronized
     fun put(envelopeId: String, sequence: Long, hash: String) {
+        val existing = get(envelopeId)
+        if (existing != null &&
+            (sequence < existing.sequence ||
+                (sequence == existing.sequence && hash != existing.hash))
+        ) {
+            return
+        }
         prefs.edit()
             .putLong("$envelopeId:sequence", sequence)
             .putString("$envelopeId:hash", hash)
-            .apply()
+            .commit()
     }
 
     /** Deletes every stored head — used by Settings "Delete my data" so no anchor survives a wipe. */
     fun clearAll() {
-        prefs.edit().clear().apply()
+        prefs.edit().clear().commit()
     }
 }

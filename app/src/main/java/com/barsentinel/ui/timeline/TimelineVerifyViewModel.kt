@@ -3,7 +3,9 @@ package com.barsentinel.ui.timeline
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.local.ChainHeadAnchor
+import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.TimelineDao
 import com.barsentinel.data.local.toChainEvent
 import com.barsentinel.domain.chain.HashChain
@@ -12,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -32,13 +35,17 @@ data class TimelineVerifyUiState(
     val envelopeId: String,
     val verdict: HashChain.Verification = HashChain.Verification.Empty,
     val events: List<HashChain.ChainEvent> = emptyList(),
-    val isLoading: Boolean = true
+    val isLoading: Boolean = true,
+    /** True when the envelope is not this account's: nothing is shown or anchored. */
+    val notFound: Boolean = false
 )
 
 class TimelineVerifyViewModel(
-    envelopeId: String,
-    timelineDao: TimelineDao,
-    private val anchor: ChainHeadAnchor? = null
+    private val envelopeId: String,
+    private val timelineDao: TimelineDao,
+    private val anchor: ChainHeadAnchor? = null,
+    private val envelopeDao: EnvelopeDao? = null,
+    private val authRepository: AuthRepository? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(TimelineVerifyUiState(envelopeId = envelopeId))
@@ -46,6 +53,19 @@ class TimelineVerifyViewModel(
 
     init {
         viewModelScope.launch {
+            // Owner check first: another account's envelope reads as
+            // not found, its events are never loaded, and its anchor
+            // is never adopted/advanced by this account.
+            if (envelopeDao != null && authRepository != null) {
+                val uid = authRepository.currentUser()?.uid
+                val envelope = envelopeDao.getLatestVersion(envelopeId)
+                if (uid == null || envelope == null || envelope.ownerId != uid) {
+                    _state.update {
+                        it.copy(isLoading = false, notFound = true, events = emptyList())
+                    }
+                    return@launch
+                }
+            }
             timelineDao.getByEnvelope(envelopeId).collect { entities ->
                 val chain = entities.map { it.toChainEvent() }
                 _state.update {
@@ -112,22 +132,31 @@ class TimelineVerifyViewModel(
         }
     }
 
-    /** Re-runs the verifier over the events already loaded. */
+    /** Re-reads the events fresh from Room, then re-runs the verifier. */
     fun reverify() {
-        _state.update { it.copy(verdict = verdictFor(it.events)) }
+        if (_state.value.notFound) return
+        viewModelScope.launch {
+            val entities = timelineDao.getByEnvelope(envelopeId).first()
+            val chain = entities.map { it.toChainEvent() }
+            _state.update {
+                it.copy(verdict = verdictFor(chain), events = chain, isLoading = false)
+            }
+        }
     }
 }
 
 class TimelineVerifyViewModelFactory(
     private val timelineDao: TimelineDao,
     private val envelopeId: String,
-    private val anchor: ChainHeadAnchor? = null
+    private val anchor: ChainHeadAnchor? = null,
+    private val envelopeDao: EnvelopeDao? = null,
+    private val authRepository: AuthRepository? = null
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         require(modelClass.isAssignableFrom(TimelineVerifyViewModel::class.java)) {
             "Unknown ViewModel class: ${modelClass.name}"
         }
-        return TimelineVerifyViewModel(envelopeId, timelineDao, anchor) as T
+        return TimelineVerifyViewModel(envelopeId, timelineDao, anchor, envelopeDao, authRepository) as T
     }
 }

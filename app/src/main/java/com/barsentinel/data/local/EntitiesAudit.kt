@@ -1,5 +1,6 @@
 package com.barsentinel.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 
@@ -39,6 +40,7 @@ data class EvidenceItemEntity(
     val capturedAtEpochMillis: Long,
     val accessLogReference: String?,
     /** Owning account uid (v5); backfilled from the envelope where one exists. */
+    @ColumnInfo(defaultValue = "''")
     val ownerId: String = ""
 )
 
@@ -52,5 +54,6 @@ data class IncidentRecordEntity(
     /** Comma-separated evidence item ids. */
     val evidenceIdsCsv: String,
     /** Owning account uid (v5); backfilled from the envelope. */
+    @ColumnInfo(defaultValue = "''")
     val ownerId: String = ""
 )

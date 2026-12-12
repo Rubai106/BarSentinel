@@ -31,13 +31,41 @@ class LocationSharingWorker(
     private val mirrorWriter = LocationMirrorWriter(appContext)
 
     override suspend fun doWork(): Result {
-        for (envelopeId in sharingStore.sharingEnvelopeIds()) {
+        var retry = false
+        // Sharing ids plus pending-clear ids: a switch-off whose mirror
+        // clear never landed must keep being retried by this sweep, or
+        // the coordinates stay on the mirror indefinitely.
+        val ids = sharingStore.sharingEnvelopeIds() +
+            sharingStore.pendingClearEnvelopeIds()
+        for (envelopeId in ids) {
             val envelope = runCatching {
                 container.envelopeDao.getAllVersions(envelopeId).first().firstOrNull()
             }.getOrNull()
             val mirror = runCatching {
                 container.buddyRepository.observeMirror(envelopeId).first()
             }.getOrNull()
+            // A stale sosAt on a non-escalating mirror must not block a
+            // clear; only a live escalation owns the mirror location.
+            val escalating = envelope?.status == "ESCALATING" ||
+                mirror?.status == "ESCALATING"
+            if (sharingStore.isPendingClear(envelopeId) &&
+                !sharingStore.isSharingOn(envelopeId)
+            ) {
+                // Pending clear only: never publish. SOS/escalation owns
+                // the mirror location now, so the marker is dropped
+                // WITHOUT clearing; otherwise clear, and drop the marker
+                // only once the clear lands.
+                if (escalating) {
+                    sharingStore.clearPendingClear(envelopeId)
+                } else if (runCatching { mirrorWriter.clear(envelopeId) }
+                        .getOrDefault(false)
+                ) {
+                    sharingStore.clearPendingClear(envelopeId)
+                } else {
+                    retry = true
+                }
+                continue
+            }
             when (
                 LocationSharing.sweepAction(
                     sharingOn = sharingStore.isSharingOn(envelopeId),
@@ -56,18 +84,36 @@ class LocationSharingWorker(
                     }
                 }
                 LocationSharing.SweepAction.CLEAR_AND_REMOVE -> {
-                    sharingStore.remove(envelopeId)
-                    runCatching { mirrorWriter.clear(envelopeId) }
+                    // Clear first; the switch key goes only on success.
+                    // On failure keep a pending-clear marker (switch off,
+                    // so nothing republishes) and ask WorkManager to retry.
+                    if (runCatching { mirrorWriter.clear(envelopeId) }
+                            .getOrDefault(false)
+                    ) {
+                        sharingStore.remove(envelopeId)
+                    } else {
+                        sharingStore.markPendingClear(
+                            envelopeId,
+                            sharingStore.advocateUid(envelopeId) ?: envelope?.ownerId
+                        )
+                        retry = true
+                    }
                 }
-                LocationSharing.SweepAction.PRESERVE_SOS,
+                LocationSharing.SweepAction.PRESERVE_SOS -> {
+                    // Escalating/SOS: stop live sharing without clearing
+                    // the mirror location SOS put there.
+                    if (escalating) sharingStore.remove(envelopeId)
+                }
                 LocationSharing.SweepAction.SKIP_NOT_SHARING -> Unit
             }
         }
-        if (sharingStore.sharingEnvelopeIds().isEmpty()) {
+        if (sharingStore.sharingEnvelopeIds().isEmpty() &&
+            sharingStore.pendingClearEnvelopeIds().isEmpty()
+        ) {
             LocationSharingScheduler.cancel(applicationContext)
             LocationSharingServiceController.stop(applicationContext)
         }
-        return Result.success()
+        return if (retry) Result.retry() else Result.success()
     }
 
     companion object {
@@ -76,10 +122,14 @@ class LocationSharingWorker(
 }
 
 object LocationSharingScheduler {
-    /** Schedule backstop only when something is actually sharing. */
+    /**
+     * Schedule the backstop when something is sharing OR a mirror clear
+     * is still pending; cancel only when both are empty.
+     */
     fun schedule(context: Context) {
-        if (LocationSharingStore(context.applicationContext)
-                .sharingEnvelopeIds().isEmpty()
+        val store = LocationSharingStore(context.applicationContext)
+        if (store.sharingEnvelopeIds().isEmpty() &&
+            store.pendingClearEnvelopeIds().isEmpty()
         ) {
             cancel(context)
             return

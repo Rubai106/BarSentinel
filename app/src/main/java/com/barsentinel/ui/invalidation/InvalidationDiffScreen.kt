@@ -1,4 +1,5 @@
 package com.barsentinel.ui.invalidation
+import com.barsentinel.ui.formatAppDateTime
 import com.barsentinel.ui.tierLabel
 import com.barsentinel.ui.precautionLevelLabel
 import com.barsentinel.ui.changedFieldLabel
@@ -29,9 +30,14 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +71,7 @@ import com.barsentinel.domain.compiler.PrecautionLevel
 import com.barsentinel.domain.compiler.RiskTier
 import com.barsentinel.domain.compiler.Travel
 import com.barsentinel.domain.compiler.VenueFamiliarity
+import com.barsentinel.domain.envelope.PlanSchedule
 import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoButton
@@ -118,7 +125,16 @@ data class InvalidationDiffUiState(
     val editedResult: CompileResult? = null,
     val diff: Invalidation.Diff? = null,
     val isLoading: Boolean = true,
-    val loadFailed: Boolean = false
+    val loadFailed: Boolean = false,
+    /** Area/schedule are accepted terms too: editing them is material. */
+    val originalArea: String = "",
+    val editedArea: String = "",
+    val originalStartEpochMillis: Long = 0L,
+    val editedStartEpochMillis: Long = 0L,
+    val originalEndEpochMillis: Long = 0L,
+    val editedEndEpochMillis: Long = 0L,
+    /** Stored dismissals (rule id -> reason), carried into the revision. */
+    val dismissedReasons: Map<String, String> = emptyMap()
 )
 
 class InvalidationDiffViewModel(
@@ -131,6 +147,10 @@ class InvalidationDiffViewModel(
 
     /** Rule ids the advocate dismissed on the stored version. */
     private var dismissedRuleIds: Set<String> = emptySet()
+
+    /** Accepted interval: revisions compile from it, not today's setting. */
+    private var acceptedIntervalMinutes: Int =
+        EngagementCompiler.DEFAULT_INTERVAL_MINUTES
 
     private val _state = MutableStateFlow(InvalidationDiffUiState(envelopeId = envelopeId))
     val state: StateFlow<InvalidationDiffUiState> = _state.asStateFlow()
@@ -159,6 +179,7 @@ class InvalidationDiffViewModel(
                     .filter { it.state != "ACTIVE" }
                     .map { it.ruleId }
                     .toSet()
+                acceptedIntervalMinutes = latest.intervalMinutes
                 val baseline = CompileResult(
                     precautions = storedPrecautions
                         .filter { it.state == "ACTIVE" }
@@ -185,9 +206,23 @@ class InvalidationDiffViewModel(
                     intervalMinutes = latest.intervalMinutes,
                     conflictNotes = emptyList()
                 )
-                Triple(original, latest, baseline)
-            }.onSuccess { (original, latest, baseline) ->
-                val editedResult = EngagementCompiler.compile(original, baseIntervalMinutes)
+                val dismissedReasons = storedPrecautions
+                    .filter { it.state == "DISMISSED" && it.stateReason != null }
+                    .associate { it.ruleId to it.stateReason!! }
+                listOf(original, latest, baseline, dismissedReasons)
+            }.onSuccess { parts ->
+                @Suppress("UNCHECKED_CAST")
+                val original = parts[0] as CompilerInput
+                val latest = parts[1] as com.barsentinel.data.local.EnvelopeEntity
+                val baseline = parts[2] as CompileResult
+                @Suppress("UNCHECKED_CAST")
+                val dismissedReasons = parts[3] as Map<String, String>
+                // Compiled from the accepted interval: a since-changed
+                // Settings default must not show a phantom interval
+                // diff (and material demotion) with no answer changed.
+                val editedResult = EngagementCompiler.compile(
+                    original, acceptedIntervalMinutes
+                )
                 _state.update {
                     it.copy(
                         version = latest.version,
@@ -196,8 +231,18 @@ class InvalidationDiffViewModel(
                         edited = original,
                         originalResult = baseline,
                         editedResult = editedResult,
-                        diff = diffAgainstBaseline(original, original, baseline),
-                        isLoading = false
+                        diff = diffAgainstBaseline(
+                            original, original, baseline,
+                            areaChanged = false, scheduleChanged = false
+                        ),
+                        isLoading = false,
+                        originalArea = latest.areaLabel,
+                        editedArea = latest.areaLabel,
+                        originalStartEpochMillis = latest.startEpochMillis,
+                        editedStartEpochMillis = latest.startEpochMillis,
+                        originalEndEpochMillis = latest.expectedEndEpochMillis,
+                        editedEndEpochMillis = latest.expectedEndEpochMillis,
+                        dismissedReasons = dismissedReasons
                     )
                 }
             }.onFailure {
@@ -214,8 +259,74 @@ class InvalidationDiffViewModel(
             val edited = transform(current.edited ?: original)
             current.copy(
                 edited = edited,
-                editedResult = EngagementCompiler.compile(edited, baseIntervalMinutes),
-                diff = diffAgainstBaseline(original, edited, originalResult)
+                editedResult = EngagementCompiler.compile(
+                    edited, acceptedIntervalMinutes
+                ),
+                diff = diffAgainstBaseline(
+                    original, edited, originalResult,
+                    areaChanged = current.editedArea.trim() !=
+                        current.originalArea.trim(),
+                    scheduleChanged = current.editedStartEpochMillis !=
+                        current.originalStartEpochMillis ||
+                        current.editedEndEpochMillis !=
+                        current.originalEndEpochMillis
+                )
+            )
+        }
+    }
+
+    /** Area edit: part of the accepted terms, so material (see diff). */
+    fun updateArea(area: String) {
+        _state.update { current ->
+            val original = current.original ?: return@update current
+            val originalResult = current.originalResult ?: return@update current
+            val edited = current.edited ?: original
+            current.copy(
+                editedArea = area,
+                diff = diffAgainstBaseline(
+                    original, edited, originalResult,
+                    areaChanged = area.trim() != current.originalArea.trim(),
+                    scheduleChanged = current.editedStartEpochMillis !=
+                        current.originalStartEpochMillis ||
+                        current.editedEndEpochMillis !=
+                        current.originalEndEpochMillis
+                )
+            )
+        }
+    }
+
+    /**
+     * Schedule edit in 30-minute steps. Duration/after-dark re-derive
+     * from the new times so the edited answers cannot contradict them.
+     */
+    fun shiftSchedule(startDeltaMinutes: Long, endDeltaMinutes: Long) {
+        _state.update { current ->
+            val original = current.original ?: return@update current
+            val originalResult = current.originalResult ?: return@update current
+            val newStart = current.editedStartEpochMillis +
+                startDeltaMinutes * 60_000L
+            val newEnd = current.editedEndEpochMillis +
+                endDeltaMinutes * 60_000L
+            if (newEnd <= newStart) return@update current
+            val edited = (current.edited ?: original).copy(
+                durationMinutes = PlanSchedule.durationMinutes(newStart, newEnd),
+                finishesAfterDark = PlanSchedule.finishesAfterDark(newEnd)
+            )
+            current.copy(
+                edited = edited,
+                editedStartEpochMillis = newStart,
+                editedEndEpochMillis = newEnd,
+                editedResult = EngagementCompiler.compile(
+                    edited, acceptedIntervalMinutes
+                ),
+                diff = diffAgainstBaseline(
+                    original, edited, originalResult,
+                    areaChanged = current.editedArea.trim() !=
+                        current.originalArea.trim(),
+                    scheduleChanged = newStart !=
+                        current.originalStartEpochMillis ||
+                        newEnd != current.originalEndEpochMillis
+                )
             )
         }
     }
@@ -227,20 +338,27 @@ class InvalidationDiffViewModel(
      * already decided for this plan — so dismissed rule ids are
      * filtered out and materiality is recomputed without them. The
      * buddy is never edited in this flow (it carries over to the new
-     * version), so buddyChanged is always false here.
+     * version), so buddyChanged is always false here. The compile
+     * base is the accepted interval, so a Settings change alone
+     * produces no phantom interval diff.
      */
     private fun diffAgainstBaseline(
         original: CompilerInput,
         edited: CompilerInput,
-        baseline: CompileResult
+        baseline: CompileResult,
+        areaChanged: Boolean,
+        scheduleChanged: Boolean
     ): Invalidation.Diff {
         val raw = Invalidation.diff(
             original, edited, baseline,
             buddyChanged = false,
-            baseIntervalMinutes = baseIntervalMinutes
+            baseIntervalMinutes = acceptedIntervalMinutes,
+            areaChanged = areaChanged,
+            scheduleChanged = scheduleChanged
         )
         val newlyRequired = raw.newlyRequired.filter { it.ruleId !in dismissedRuleIds }
-        val material = raw.tierChanged || raw.intervalChanged ||
+        val material = areaChanged || scheduleChanged ||
+            raw.tierChanged || raw.intervalChanged ||
             raw.invalidated.any { it.level == PrecautionLevel.REQUIRED } ||
             newlyRequired.any { it.level == PrecautionLevel.REQUIRED }
         return raw.copy(
@@ -530,6 +648,60 @@ fun InvalidationDiffScreen(
                         onSelect = { selected -> viewModel.updateEdited { input -> input.copy(connectivity = selected) } }
                     )
 
+                    // Area and schedule are accepted terms: editing
+                    // them here goes through the same diff/materiality
+                    // as answer edits, not around it.
+                    Text(
+                        stringResource(R.string.invalidation_area),
+                        color = TextMuted, fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = state.editedArea,
+                        onValueChange = { viewModel.updateArea(it) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        stringResource(R.string.schedule_area_shared_warning),
+                        color = TextMuted, fontSize = 13.sp
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        stringResource(R.string.flows_schedule_start) + ": " +
+                            formatAppDateTime(state.editedStartEpochMillis),
+                        color = TextPrimary, fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TextButton(onClick = { viewModel.shiftSchedule(-30, 0) }) {
+                            Text(stringResource(R.string.invalidation_start_earlier))
+                        }
+                        TextButton(onClick = { viewModel.shiftSchedule(30, 0) }) {
+                            Text(stringResource(R.string.invalidation_start_later))
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.flows_schedule_end) + ": " +
+                            formatAppDateTime(state.editedEndEpochMillis),
+                        color = TextPrimary, fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TextButton(onClick = { viewModel.shiftSchedule(0, -30) }) {
+                            Text(stringResource(R.string.invalidation_end_earlier))
+                        }
+                        TextButton(onClick = { viewModel.shiftSchedule(0, 30) }) {
+                            Text(stringResource(R.string.invalidation_end_later))
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.invalidation_schedule_hint),
+                        color = TextMuted, fontSize = 13.sp
+                    )
+
                     Spacer(modifier = Modifier.height(24.dp))
                     Text(stringResource(R.string.invalidation_impact), color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                     Spacer(modifier = Modifier.height(10.dp))
@@ -644,7 +816,22 @@ fun InvalidationDiffScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
+                        } else {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                stringResource(R.string.invalidation_not_material),
+                                color = TextSecondary,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp
+                            )
                         }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.invalidation_interval_kept),
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
+                        )
                     }
                     Spacer(modifier = Modifier.height(24.dp))
                 }
@@ -656,16 +843,75 @@ fun InvalidationDiffScreen(
                         .align(Alignment.CenterHorizontally)
                         .padding(horizontal = 22.dp, vertical = 16.dp)
                 ) {
+                    var showDraftReplace by remember { mutableStateOf(false) }
+                    fun startRevise() {
+                        val editedInput = state.edited ?: return
+                        // Edited area/schedule and the stored dismissals
+                        // travel with the revision; nothing is dropped
+                        // or silently reset on the way to the wizard.
+                        CompileDraftStore(context).saveAndFlush(
+                            DraftAnswers.from(editedInput).copy(
+                                areaLabel = state.editedArea,
+                                startEpochMillis = state.editedStartEpochMillis,
+                                endEpochMillis = state.editedEndEpochMillis
+                            ),
+                            state.dismissedReasons
+                        )
+                        RevisionStore(context).put(envelopeId)
+                        onOpenCompile()
+                    }
+                    if (showDraftReplace) {
+                        AlertDialog(
+                            onDismissRequest = { showDraftReplace = false },
+                            title = {
+                                Text(
+                                    stringResource(
+                                        R.string.invalidation_draft_replace_title
+                                    )
+                                )
+                            },
+                            text = {
+                                Text(
+                                    stringResource(
+                                        R.string.invalidation_draft_replace_body
+                                    )
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    showDraftReplace = false
+                                    startRevise()
+                                }) {
+                                    Text(
+                                        stringResource(
+                                            R.string.invalidation_draft_replace_confirm
+                                        )
+                                    )
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    onClick = { showDraftReplace = false }
+                                ) {
+                                    Text(stringResource(R.string.common_cancel))
+                                }
+                            }
+                        )
+                    }
                     BentoButton(
                         text = stringResource(R.string.invalidation_revise),
                         enabled = diff?.changedFields?.isNotEmpty() == true,
                         containerColor = BentoMustard,
                         contentColor = BentoMustardInk,
                         onClick = {
-                            val editedInput = state.edited ?: return@BentoButton
-                            CompileDraftStore(context).save(DraftAnswers.from(editedInput))
-                            RevisionStore(context).put(envelopeId)
-                            onOpenCompile()
+                            // Never clobber a fresh unsaved draft
+                            // silently: warn first, let them keep it.
+                            val existingDraft = CompileDraftStore(context).load()
+                            if (existingDraft != DraftAnswers()) {
+                                showDraftReplace = true
+                            } else {
+                                startRevise()
+                            }
                         }
                     )
                     Spacer(modifier = Modifier.height(8.dp))

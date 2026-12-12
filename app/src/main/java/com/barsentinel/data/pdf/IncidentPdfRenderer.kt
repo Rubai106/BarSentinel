@@ -1,6 +1,5 @@
 package com.barsentinel.data.pdf
 
-import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -53,8 +52,7 @@ object IncidentPdfRenderer {
                 pager.drawWrapped(content.envelopeLine, bodyPaint, extraGapAfter = 4f)
             }
             content.sections.forEach { section ->
-                pager.gap(SECTION_GAP)
-                pager.drawWrapped(section.heading, headingPaint, extraGapAfter = 4f)
+                pager.drawSectionHeading(section.heading, headingPaint, bodyPaint)
                 section.lines.forEach { line ->
                     if (line.label.isBlank()) {
                         pager.drawWrapped(line.value, bodyPaint, extraGapAfter = 0f)
@@ -115,6 +113,21 @@ object IncidentPdfRenderer {
             y += points
         }
 
+        /**
+         * Section heading with orphan control: the heading never sits
+         * alone at a page bottom — room for the gap, the heading and
+         * at least one body line is reserved together.
+         */
+        fun drawSectionHeading(text: String, headingPaint: Paint, bodyPaint: Paint) {
+            val headingLines = wrap(text, headingPaint, PAGE_WIDTH - MARGIN * 2)
+            ensureSpace(
+                SECTION_GAP + headingLines.size * lineHeight(headingPaint) +
+                    4f + lineHeight(bodyPaint)
+            )
+            y += SECTION_GAP
+            drawWrapped(text, headingPaint, extraGapAfter = 4f)
+        }
+
         fun drawWrapped(text: String, paint: Paint, extraGapAfter: Float) {
             // Paginate line by line: reserving space for the whole
             // block pushed long content past the page bottom and
@@ -155,6 +168,11 @@ object IncidentPdfRenderer {
     private fun wrap(text: String, paint: Paint, maxWidth: Float): List<String> {
         val lines = mutableListOf<String>()
         text.split("\n").forEach { paragraph ->
+            if (paragraph.isEmpty()) {
+                // Blank lines are content: preserve them.
+                lines += ""
+                return@forEach
+            }
             var current = ""
             paragraph.split(" ").forEach { word ->
                 val candidate = if (current.isEmpty()) word else "$current $word"

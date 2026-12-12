@@ -18,7 +18,7 @@
     <string name="qr_camera_try_again">Try again</string>
     <string name="qr_open_app_settings">Open app settings</string>
     <string name="qr_camera_failed">The camera could not be started. Try again.</string>
-    <string name="qr_not_a_card">That is not a BarSentinel card.</string>
+    <string name="qr_not_a_card">That QR code is not a contact card with a name and phone number.</string>
     <string name="qr_scan_again">Scan again</string>
     <string name="qr_name_label">Name</string>
     <string name="qr_phone_label">Phone number</string>
@@ -30,4 +30,5 @@
     <string name="qr_already_contact">That number is already in your trusted contacts.</string>
     <string name="qr_add_failed">That contact could not be saved. Try again.</string>
 
+    <string name="qr_phone_invalid">The phone number saved in your profile does not look like a real number, so no QR card was made. Fix it in Profile, then come back.</string>
 </resources>

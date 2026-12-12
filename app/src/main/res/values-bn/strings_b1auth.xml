@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_notice_reset_maybe_sent">%1$s ঠিকানায় কোনো অ্যাকাউন্ট থাকলে রিসেট ইমেইল পাঠানো হচ্ছে। লিংকের জন্য আপনার ইনবক্স দেখুন।</string>
+    <string name="buddy_error_not_configured">এই বিল্ডে বাডি অনুরোধ সেট আপ করা নেই, তাই এটি পাঠানো যাবে না।</string>
+    <string name="buddy_error_timeout">এই ফোনে সংরক্ষিত — সংযোগ ফিরলে সিঙ্ক হবে।</string>
+    <string name="buddy_error_offline">আপনি অফলাইনে আছেন। সংযোগ ফিরলে এটি সিঙ্ক হবে।</string>
+    <string name="buddy_error_request_gone">এই অনুরোধটি আর নেই।</string>
+    <string name="buddy_error_already_answered">এই অনুরোধের উত্তর ইতিমধ্যে দেওয়া হয়েছে।</string>
+    <string name="buddy_error_generic">কাজটি হয়নি। আবার চেষ্টা করুন।</string>
+    <string name="you_sign_out_cleanup_failed">কিছু শেয়ার করা তথ্য পরিষ্কার করা যায়নি। পরিষ্কার না হওয়া পর্যন্ত আপনার বাডি আপনার শেষ শেয়ার করা অবস্থান ও ফোন নম্বর দেখতে পারে, এবং আবিষ্কারযোগ্যতার তালিকা প্রায় ২৪ ঘণ্টা দৃশ্যমান থাকতে পারে। তবু সাইন আউট করবেন?</string>
+    <string name="you_sign_out_anyway">তবু সাইন আউট করুন</string>
+    <string name="you_delete_password_title">আপনার পাসওয়ার্ড দিন</string>
+    <string name="you_delete_password_body">অ্যাকাউন্ট মোছার জন্য সাম্প্রতিক সাইন-ইন দরকার। চালিয়ে যেতে পাসওয়ার্ড দিন — এখনো কিছুই মোছা হয়নি।</string>
+    <string name="you_delete_cloud_failed">আপনার ক্লাউড কপি সরানো যায়নি, তাই আপনার অ্যাকাউন্ট ও এই ফোনের ডেটা এখনো আছে। সংযোগ দেখে আবার চেষ্টা করুন, অথবা নিচে শুধু এই ফোনের ডেটা মুছুন।</string>
+    <string name="you_delete_reauth_needed">আপনার ক্লাউড কপি সরানো হয়েছে, কিন্তু অ্যাকাউন্ট মোছা শেষ করতে এখনো আপনার পাসওয়ার্ড দরকার। এই ফোনে আপনার ডেটা এখনো আছে।</string>
+</resources>

@@ -55,6 +55,27 @@ class ProfileValidationTest {
     }
 
     @Test
+    fun phoneWithLettersOrStraySymbolsIsInvalid() {
+        assertEquals(
+            ProfileValidationError.PHONE_INVALID,
+            ProfileValidation.validatePhone("01712abc678")
+        )
+        assertEquals(
+            ProfileValidationError.PHONE_INVALID,
+            ProfileValidation.validatePhone("01712#45678")
+        )
+        // A plus anywhere but the front, or twice, is not a phone number.
+        assertEquals(
+            ProfileValidationError.PHONE_INVALID,
+            ProfileValidation.validatePhone("880+1712345678")
+        )
+        assertEquals(
+            ProfileValidationError.PHONE_INVALID,
+            ProfileValidation.validatePhone("++8801712345678")
+        )
+    }
+
+    @Test
     fun eightDigitPhoneIsTheMinimum() {
         assertNull(ProfileValidation.validatePhone("12345678"))
     }
@@ -151,12 +172,5 @@ class ProfileValidationTest {
             )
         )
         assertNull(ProfileValidation.validateProfile("Ayesha Rahman", "", "", "", ""))
-    }
-
-    @Test
-    fun phoneIsNormalised() {
-        assertEquals("+8801712345678", ProfileValidation.normalizedPhone("+880 1712-345678"))
-        assertEquals("01712345678", ProfileValidation.normalizedPhone("0171 234 5678"))
-        assertEquals("", ProfileValidation.normalizedPhone("   "))
     }
 }

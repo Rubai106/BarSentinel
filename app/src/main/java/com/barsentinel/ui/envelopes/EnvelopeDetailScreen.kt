@@ -37,7 +37,9 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import com.barsentinel.data.local.LocationSharingStore
 import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTealSoft
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +83,7 @@ import com.barsentinel.BarSentinelApp
 import com.barsentinel.data.local.ContactEntity
 import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.TimelineEventEntity
+import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.buddy.PhoneNormalization
 import com.barsentinel.domain.buddy.ProposalStatus
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
@@ -121,7 +124,9 @@ fun EnvelopeDetailScreen(
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
     val viewModel: EnvelopeDetailViewModel = viewModel(
-        factory = EnvelopeDetailViewModelFactory(app.container, envelopeId)
+        factory = EnvelopeDetailViewModelFactory(
+            app.container, envelopeId, context.applicationContext
+        )
     )
     val state by viewModel.state.collectAsState()
     var showGoLiveWarning by remember { mutableStateOf(false) }
@@ -152,7 +157,67 @@ fun EnvelopeDetailScreen(
             context, Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
         approximateOnly = !fine && coarse
-        if (fine || coarse) locationPermissionDenied = false
+        // Revocation while sharing must surface, not just a denied
+        // rationale: sharing on + no permission = denied, shown with
+        // the app-settings route. Never-asked + not sharing stays
+        // quiet.
+        locationPermissionDenied = if (fine || coarse) {
+            false
+        } else {
+            sharingStore.isSharingOn(envelopeId) || locationPermissionDenied
+        }
+    }
+
+    /**
+     * Timeout is not failure: a mirror write that timed out may
+     * still have landed (Firestore queues it). Before reverting the
+     * switch, re-read the mirror and believe what it shows. A null
+     * read (no doc / listener timeout) proves nothing either way.
+     */
+    suspend fun readMirrorForReconcile(): EnvelopeMirror? = runCatching {
+        withTimeoutOrNull(6_000L) {
+            app.container.buddyRepository.observeMirror(envelopeId).first()
+        }
+    }.getOrNull()
+
+    suspend fun mirrorShowsSharing(): Boolean {
+        val mirror = readMirrorForReconcile() ?: return false
+        return mirror.sharingOn == true &&
+            mirror.lastKnownLat != null && mirror.lastKnownLng != null
+    }
+
+    suspend fun mirrorShowsCleared(): Boolean {
+        val mirror = readMirrorForReconcile() ?: return false
+        return mirror.lastKnownLat == null && mirror.lastKnownLng == null &&
+            mirror.sharingOn != true
+    }
+
+    /**
+     * Resume/reopen path: recheck permission before starting the
+     * service. Revoked while sharing stops the service and surfaces
+     * the denial; re-granted restarts publishing. The service loop
+     * itself verifies the envelope is still LIVE.
+     */
+    fun resumeSharing() {
+        refreshPermissionState()
+        sharingOn = sharingStore.isSharingOn(envelopeId)
+        if (!sharingOn) {
+            sharingError = sharingStore.serviceStartFailure() ?: sharingError
+            return
+        }
+        if (!hasLocationPermission(context)) {
+            locationPermissionDenied = true
+            LocationSharingServiceController.stop(context)
+            sharingError = sharingStore.serviceStartFailure() ?: sharingError
+            return
+        }
+        locationPermissionDenied = false
+        sharingError = if (LocationSharingServiceController.start(context)) {
+            null
+        } else {
+            serviceFailedText
+        }
+        LocationSharingScheduler.schedule(context)
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -161,6 +226,12 @@ fun EnvelopeDetailScreen(
 
     fun enableSharing() {
         if (sharingPending) return
+        if (!hasLocationPermission(context)) {
+            // Revoked between rationale and enable: surface, don't start.
+            refreshPermissionState()
+            locationPermissionDenied = true
+            return
+        }
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 context, Manifest.permission.POST_NOTIFICATIONS
@@ -173,22 +244,43 @@ fun EnvelopeDetailScreen(
         scope.launch {
             val uid = envelope?.ownerId
             sharingStore.setSharing(envelopeId, true, uid)
-            val published = mirrorWriter.publish(
+            var published = mirrorWriter.publish(
                 envelopeId, uid, envelope?.status ?: "LIVE", envelope?.graceMinutes
             )
             val serviceStarted = LocationSharingServiceController.start(context)
             LocationSharingScheduler.schedule(context)
-            sharingPending = false
+            if (!published) {
+                // Timeout is not failure: the publish may have landed.
+                published = mirrorShowsSharing()
+            }
             if (published && serviceStarted) {
                 sharingOn = true
+                sharingPending = false
             } else {
-                // Honest revert: switch must not lie.
-                sharingStore.remove(envelopeId)
-                LocationSharingServiceController.stopIfNothingSharing(context)
+                // Honest revert: switch must not lie. Always clear,
+                // even when publish reported failure — a queued
+                // publish can land after the reconcile read, and the
+                // queued clear lands after it. If the clear itself
+                // cannot land, keep a pending-clear marker so the
+                // sweep retries it instead of leaking coordinates;
+                // the sharing key goes, so nothing republishes.
+                val cleared = mirrorWriter.clear(envelopeId) ||
+                    mirrorShowsCleared()
+                if (cleared) {
+                    sharingStore.remove(envelopeId)
+                } else {
+                    sharingStore.markPendingClear(envelopeId, uid)
+                }
+                LocationSharingServiceController
+                    .stopIfNoOtherSharing(context, envelopeId)
                 LocationSharingScheduler.schedule(context)
                 sharingOn = false
-                sharingError = if (!serviceStarted) serviceFailedText else sharingFailedText
-                if (published) mirrorWriter.clear(envelopeId)
+                sharingPending = false
+                sharingError = if (!serviceStarted) {
+                    serviceFailedText
+                } else {
+                    sharingFailedText
+                }
             }
         }
     }
@@ -201,14 +293,29 @@ fun EnvelopeDetailScreen(
             sharingStore.remove(envelopeId)
             LocationSharingServiceController.stopIfNothingSharing(context)
             LocationSharingScheduler.schedule(context)
-            val cleared = mirrorWriter.clear(envelopeId)
+            // Timeout is not failure: believe the mirror if the
+            // clear actually landed.
+            val cleared = mirrorWriter.clear(envelopeId) ||
+                mirrorShowsCleared()
             sharingPending = false
             if (cleared) {
                 sharingOn = false
             } else {
+                // Coordinates are still on the mirror, so sharing is
+                // still on: switch back ON and restart the service
+                // and sweep so ON means publishing, not just a label.
                 sharingOn = true
                 sharingStore.setSharing(envelopeId, true, envelope?.ownerId)
+                refreshPermissionState()
                 sharingError = sharingFailedText
+                if (hasLocationPermission(context)) {
+                    if (!LocationSharingServiceController.start(context)) {
+                        sharingError = serviceFailedText
+                    }
+                } else {
+                    locationPermissionDenied = true
+                }
+                LocationSharingScheduler.schedule(context)
             }
         }
     }
@@ -242,9 +349,7 @@ fun EnvelopeDetailScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                refreshPermissionState()
-                sharingOn = sharingStore.isSharingOn(envelopeId)
-                sharingError = sharingStore.serviceStartFailure() ?: sharingError
+                resumeSharing()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -252,15 +357,9 @@ fun EnvelopeDetailScreen(
     }
 
     LaunchedEffect(envelopeId, envelope?.status) {
-        sharingOn = sharingStore.isSharingOn(envelopeId)
-        refreshPermissionState()
-        // Go-live (or reopen) with sharing on: start FGS from foreground.
-        if (sharingOn && envelope?.status == EnvelopeLifecycle.LIVE) {
-            if (!LocationSharingServiceController.start(context)) {
-                sharingError = serviceFailedText
-            }
-            LocationSharingScheduler.schedule(context)
-        }
+        // Go-live (or reopen) with sharing on: restart the FGS from
+        // the foreground, permission rechecked first.
+        resumeSharing()
     }
 
     if (showLocationRationale) {
@@ -349,7 +448,9 @@ fun EnvelopeDetailScreen(
                             viewModel.checkIn()
                             // Status writes omit location, so no race:
                             // refresh the fix at once.
-                            if (sharingOn) {
+                            if (sharingOn && !sharingPending &&
+                                sharingStore.isSharingOn(envelopeId)
+                            ) {
                                 scope.launch {
                                     mirrorWriter.publish(
                                         envelopeId, envelope.ownerId,
@@ -361,13 +462,30 @@ fun EnvelopeDetailScreen(
                         onExtend = { viewModel.extend() },
                         onClose = {
                             viewModel.close()
-                            if (sharingOn) {
-                                sharingStore.remove(envelopeId)
+                            if (sharingOn ||
+                                sharingStore.isSharingOn(envelopeId)
+                            ) {
                                 sharingOn = false
-                                LocationSharingServiceController
-                                    .stopIfNothingSharing(context)
-                                LocationSharingScheduler.schedule(context)
-                                scope.launch { mirrorWriter.clear(envelopeId) }
+                                scope.launch {
+                                    // Keep the switch key until the
+                                    // clear lands: the envelope is
+                                    // closed, so the sweep retries a
+                                    // failed clear instead of leaking
+                                    // coordinates. Timeout is not
+                                    // failure — reconcile first.
+                                    val cleared =
+                                        mirrorWriter.clear(envelopeId) ||
+                                            mirrorShowsCleared()
+                                    if (cleared) {
+                                        sharingStore.remove(envelopeId)
+                                    }
+                                    LocationSharingServiceController
+                                        .stopIfNoOtherSharing(
+                                            context, envelopeId
+                                        )
+                                    LocationSharingScheduler
+                                        .schedule(context)
+                                }
                             }
                         },
                         sharingOn = sharingOn,
@@ -397,17 +515,45 @@ fun EnvelopeDetailScreen(
     }
 
     if (showGoLiveWarning) {
+        // A Required buddy precaution blocks go-live without the
+        // current buddy's acceptance (the ViewModel enforces it too):
+        // the dialog says so and offers no "anyway" button. Without
+        // one, going live without acceptance stays the advocate's
+        // choice, warned about honestly.
+        val blockedByRequiredBuddy = state.requiresBuddyAcceptance &&
+            !state.hasAcceptance
         AlertDialog(
             onDismissRequest = { showGoLiveWarning = false },
-            title = { Text(stringResource(R.string.envelope_detail_go_live_title)) },
+            title = {
+                Text(
+                    stringResource(
+                        if (blockedByRequiredBuddy) {
+                            R.string.envelope_detail_go_live_blocked_title
+                        } else {
+                            R.string.envelope_detail_go_live_title
+                        }
+                    )
+                )
+            },
             text = {
-                Text(stringResource(R.string.envelope_detail_go_live_body))
+                Text(
+                    if (blockedByRequiredBuddy) {
+                        stringResource(
+                            R.string.plan_error_required_buddy,
+                            state.requiredBuddyRuleIds.joinToString(", ")
+                        )
+                    } else {
+                        stringResource(R.string.envelope_detail_go_live_body)
+                    }
+                )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    showGoLiveWarning = false
-                    viewModel.markLive()
-                }) { Text(stringResource(R.string.envelope_detail_go_live_anyway)) }
+                if (!blockedByRequiredBuddy) {
+                    TextButton(onClick = {
+                        showGoLiveWarning = false
+                        viewModel.markLive()
+                    }) { Text(stringResource(R.string.envelope_detail_go_live_anyway)) }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { showGoLiveWarning = false }) { Text(stringResource(R.string.common_cancel)) }
@@ -663,7 +809,11 @@ private fun DetailContent(
 
     when (envelope.status) {
         EnvelopeLifecycle.DRAFT -> {
-            BentoButton(text = stringResource(R.string.envelope_detail_propose), onClick = onPropose, enabled = !isBusy)
+            BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                BentoButton(text = stringResource(R.string.envelope_detail_propose), onClick = onPropose, enabled = !isBusy)
+                Spacer(modifier = Modifier.height(10.dp))
+                GhostButton(text = stringResource(R.string.envelope_detail_close), onClick = onClose, enabled = !isBusy)
+            }
         }
         EnvelopeLifecycle.PROPOSED -> {
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
@@ -862,6 +1012,25 @@ private fun DetailContent(
                         fontWeight = FontWeight.Bold
                     )
                 }
+            }
+        }
+        EnvelopeLifecycle.ESCALATING -> {
+            // Re-SOS stays reachable after SOS has fired, and the plan
+            // can still be closed (CLOSED_SOS) from here.
+            BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                BentoButton(
+                    text = stringResource(R.string.envelope_detail_sos),
+                    onClick = onOpenSos,
+                    enabled = !isBusy,
+                    containerColor = BentoSos,
+                    contentColor = BentoOnTile
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                GhostButton(
+                    text = stringResource(R.string.envelope_detail_close),
+                    onClick = onClose,
+                    enabled = !isBusy
+                )
             }
         }
     }

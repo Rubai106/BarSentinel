@@ -13,6 +13,9 @@ import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.sos.QueuedSms
 import com.barsentinel.domain.sos.SmsOutbox
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 /**
  * SMS outbox drain. No internet constraint — SMS needs cellular only.
@@ -33,24 +36,41 @@ class SmsRetryWorker(
                 .filter { it.kind == SmsOutbox.KIND_SOS_SMS }
                 .map { it.toQueuedSms() }
             val due = SmsOutbox.dueForRetry(pending, now)
-            for (queued in due) {
-                val claimNow = System.currentTimeMillis()
-                val claimed = container.outboxDao.claim(
-                    queued.id, claimNow, claimNow + SmsOutbox.CLAIM_LEASE_MILLIS
-                )
-                if (claimed == 0) continue // another drain owns it
-                val sent = SmsDispatcher.sendAndAwaitResult(
-                    applicationContext, queued.recipientPhone, queued.body
-                )
-                val updated = SmsOutbox.recordAttempt(
-                    queued, sent = sent, nowEpochMillis = System.currentTimeMillis()
-                )
-                container.outboxDao.updateRetry(
-                    id = updated.id,
-                    state = updated.state,
-                    attempts = updated.attempts,
-                    nextRetryAtEpochMillis = updated.nextRetryAtEpochMillis
-                )
+            // Concurrent per row: one recipient's 45s sentIntent wait
+            // must not block the retries to everyone else.
+            coroutineScope {
+                due.map { queued ->
+                    async {
+                        val claimNow = System.currentTimeMillis()
+                        val claimed = container.outboxDao.claim(
+                            queued.id, claimNow, claimNow + SmsOutbox.CLAIM_LEASE_MILLIS
+                        )
+                        if (claimed == 0) return@async // another drain owns it
+                        val dispatch = SmsDispatcher.sendAndAwaitResult(
+                            applicationContext, queued.recipientPhone, queued.body
+                        )
+                        val updated = when (dispatch) {
+                            SmsDispatchResult.SENT -> SmsOutbox.recordAttempt(
+                                queued, sent = true, nowEpochMillis = System.currentTimeMillis()
+                            )
+                            SmsDispatchResult.TIMED_OUT -> SmsOutbox.recordTimeout(
+                                queued,
+                                nowEpochMillis = System.currentTimeMillis(),
+                                leaseExpiresAtEpochMillis =
+                                    claimNow + SmsOutbox.CLAIM_LEASE_MILLIS
+                            )
+                            SmsDispatchResult.FAILED -> SmsOutbox.recordAttempt(
+                                queued, sent = false, nowEpochMillis = System.currentTimeMillis()
+                            )
+                        }
+                        container.outboxDao.updateRetry(
+                            id = updated.id,
+                            state = updated.state,
+                            attempts = updated.attempts,
+                            nextRetryAtEpochMillis = updated.nextRetryAtEpochMillis
+                        )
+                    }
+                }.awaitAll()
             }
             Result.success()
         } catch (error: Exception) {

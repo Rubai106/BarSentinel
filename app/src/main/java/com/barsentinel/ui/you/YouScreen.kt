@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -37,14 +36,12 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
@@ -59,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -67,10 +65,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,11 +83,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.data.auth.AuthRepository
+import com.barsentinel.data.auth.AuthResult
+import com.barsentinel.data.auth.DeleteAccountResult
+import com.barsentinel.data.location.LocationSharingServiceController
 import com.barsentinel.data.buddy.AccountCleanup
 import com.barsentinel.data.buddy.BuddyRepository
 import com.barsentinel.data.buddy.BuddyResult
-import com.barsentinel.data.draft.CompileDraftStore
-import com.barsentinel.data.draft.RevisionStore
 import com.barsentinel.data.local.BarSentinelDatabase
 import com.barsentinel.data.local.ChainHeadAnchor
 import com.barsentinel.data.local.AcceptanceDao
@@ -123,7 +125,6 @@ import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.ProfileAvatar
-import com.barsentinel.ui.theme.Danger
 import com.barsentinel.ui.theme.DangerText
 import com.barsentinel.ui.theme.BentoBorder
 import com.barsentinel.ui.theme.BentoBrickSoft
@@ -182,6 +183,14 @@ data class YouUiState(
     val deleteAccountFailed: Boolean = false,
     /** Local data (and, when it worked, the account) is deleted: time to sign out. */
     val deleteDone: Boolean = false,
+    /** Sign-out cleanup is running; the dialog stays up with progress. */
+    val isSigningOut: Boolean = false,
+    /** Sign-out cleanup failed; warn before proceeding anyway. */
+    val signOutCleanupFailed: Boolean = false,
+    /** Delete needs the password again (recent-login requirement). */
+    val deleteNeedsPassword: Boolean = false,
+    /** Bumped on each successful contact add/update; the form clears only then. */
+    val contactSavedCount: Int = 0,
     /** Profile header facts, from the saved profile row. */
     val profileName: String = "",
     val practiceAreas: String = "",
@@ -219,7 +228,9 @@ class YouViewModel(
             defaultIntervalMinutes = settingsStore.defaultIntervalMinutes,
             sosWindowSeconds = settingsStore.sosWindowSeconds,
             sosConfirmationMode = settingsStore.sosConfirmationMode,
-            ownPhone = settingsStore.ownPhone
+            // Blank until the profile row is read: showing the stored
+            // mirror first could resurrect a number that was cleared.
+            ownPhone = ""
         )
     )
     val state: StateFlow<YouUiState> = _state.asStateFlow()
@@ -236,27 +247,47 @@ class YouViewModel(
                 }
             }
         }
+        refreshProfile()
+    }
+
+    /**
+     * Re-reads the profile header, own phone and discoverability.
+     * Called on entry/resume: Profile and Nearby edits land while this
+     * tab's ViewModel is kept, so a one-time init read goes stale.
+     *
+     * Own phone single source of truth: the profile row. When a row
+     * exists its phone is the truth — blank means cleared, and the
+     * SettingsStore mirror is cleared with it instead of resurrecting
+     * the old number. The mirror is only a fallback when there is no
+     * profile row at all. The editor lives on the Profile screen; You
+     * only shows the value.
+     */
+    fun refreshProfile() {
         viewModelScope.launch {
-            // Own phone single source of truth: the profile row. The
-            // editor lives on the Profile screen; You only shows the
-            // value. SettingsStore mirrors it for older readers.
             val uid = currentUid ?: return@launch
             val profile = runCatching { userDao.getById(uid) }.getOrNull()
-            val profilePhone = profile?.phone
-            if (!profilePhone.isNullOrBlank() && profilePhone != settingsStore.ownPhone) {
-                settingsStore.ownPhone = profilePhone
+            val ownPhone = if (profile != null) {
+                if (settingsStore.ownPhone(uid) != profile.phone) {
+                    settingsStore.setOwnPhone(uid, profile.phone)
+                }
+                profile.phone
+            } else {
+                settingsStore.ownPhone(uid)
             }
             _state.update {
                 it.copy(
-                    ownPhone = profilePhone?.takeIf { phone -> phone.isNotBlank() }
-                        ?: settingsStore.ownPhone,
+                    ownPhone = ownPhone,
                     profileName = profile?.displayName
                         ?.takeIf { name -> name.isNotBlank() }
                         ?: authRepository.currentUser()?.displayName.orEmpty(),
                     practiceAreas = profile?.practiceAreas.orEmpty(),
                     chamber = profile?.chamber.orEmpty(),
                     photoPath = profile?.photoPath.orEmpty(),
-                    discoverable = settingsStore.isDiscoverable(uid)
+                    discoverable = settingsStore.isDiscoverable(uid),
+                    language = settingsStore.language,
+                    defaultIntervalMinutes = settingsStore.defaultIntervalMinutes,
+                    sosWindowSeconds = settingsStore.sosWindowSeconds,
+                    sosConfirmationMode = settingsStore.sosConfirmationMode
                 )
             }
         }
@@ -358,7 +389,12 @@ class YouViewModel(
                 )
             }.onSuccess {
                 _state.update {
-                    it.copy(isBusy = false, message = UiMessage.Res(R.string.settings_contact_added), error = null)
+                    it.copy(
+                        isBusy = false,
+                        contactSavedCount = it.contactSavedCount + 1,
+                        message = UiMessage.Res(R.string.settings_contact_added),
+                        error = null
+                    )
                 }
             }.onFailure { failure ->
                 _state.update {
@@ -405,7 +441,12 @@ class YouViewModel(
                 check(rows == 1) { "contact not found" }
             }.onSuccess {
                 _state.update {
-                    it.copy(isBusy = false, message = UiMessage.Res(R.string.settings_contact_updated), error = null)
+                    it.copy(
+                        isBusy = false,
+                        contactSavedCount = it.contactSavedCount + 1,
+                        message = UiMessage.Res(R.string.settings_contact_updated),
+                        error = null
+                    )
                 }
             }.onFailure { failure ->
                 _state.update {
@@ -427,8 +468,10 @@ class YouViewModel(
         _state.update { it.copy(isBusy = true, message = null, error = null) }
         viewModelScope.launch {
             runCatching {
-                val uid = currentUid
-                if (uid != null) contactDao.deleteOwned(id, uid) else contactDao.delete(id)
+                // No uid, no delete: an unscoped delete could remove
+                // another account's contact.
+                val uid = currentUid ?: throw IllegalStateException("Nobody is signed in")
+                check(contactDao.deleteOwned(id, uid) == 1) { "contact not found" }
             }
                 .onSuccess {
                     _state.update {
@@ -574,7 +617,7 @@ class YouViewModel(
                             language = settingsStore.language,
                             defaultIntervalMinutes = settingsStore.defaultIntervalMinutes,
                             sosWindowSeconds = settingsStore.sosWindowSeconds,
-                            ownPhone = settingsStore.ownPhone,
+                            ownPhone = settingsStore.ownPhone(uid),
                             sosConfirmationMode = settingsStore.sosConfirmationMode
                         ),
                         contacts = contacts,
@@ -638,120 +681,280 @@ class YouViewModel(
     /**
      * Sign out, clearing the buddy mirrors/phone and stopping location
      * sharing BEFORE the session ends (afterwards Firestore writes are
-     * denied). [onDone] runs the navigation-level sign-out.
+     * denied). If cleanup fails the advocate is told first — shared
+     * location/phone may persist and a listing can stay visible about
+     * 24 hours — and only proceeds on [force]. [onDone] runs the
+     * navigation-level sign-out (AuthViewModel's repeat cleanup call
+     * is deduped in AccountCleanup).
      */
-    fun signOut(onDone: () -> Unit) {
-        if (_state.value.isBusy) return
-        _state.update { it.copy(isBusy = true, message = null, error = null) }
+    fun signOut(onDone: () -> Unit, force: Boolean = false) {
+        if (_state.value.isBusy && !force) return
+        _state.update {
+            it.copy(isBusy = true, isSigningOut = true, message = null, error = null)
+        }
         viewModelScope.launch {
-            runCatching {
+            val result = runCatching {
                 val uid = currentUid
                 val envelopeIds = if (uid == null) emptyList() else
                     envelopeDao.getAllVersionsForOwner(uid).map { it.id }.distinct()
                 val context = appContext
                 if (context != null) {
-                    AccountCleanup.beforeSignOutOrDelete(context, buddyRepository, uid, envelopeIds)
+                    AccountCleanup.beforeSignOutOrDelete(
+                        context, buddyRepository, uid, envelopeIds
+                    )
+                } else {
+                    BuddyResult.Ok
                 }
+            }.getOrElse { BuddyResult.Failed("cleanup_failed") }
+            if (result is BuddyResult.Failed && !force) {
+                _state.update {
+                    it.copy(
+                        isBusy = false, isSigningOut = false,
+                        signOutCleanupFailed = true
+                    )
+                }
+                return@launch
             }
-            _state.update { it.copy(isBusy = false) }
+            _state.update {
+                it.copy(isBusy = false, isSigningOut = false, signOutCleanupFailed = false)
+            }
             onDone()
         }
     }
 
+    fun dismissSignOutWarning() {
+        _state.update { it.copy(signOutCleanupFailed = false) }
+    }
+
+    fun dismissDeletePassword() {
+        _state.update { it.copy(deleteNeedsPassword = false, isBusy = false) }
+    }
+
     /**
-     * Deletes everything. Buddy mirrors/phone and location sharing are
-     * cleared first, while the account still exists to authorise the
-     * Firestore writes; then the account is deleted. If the account
-     * delete fails, local data is left untouched and the screen offers
-     * deleting the local data on its own instead.
+     * Deletes everything, in an order that never destroys sharing
+     * state for a deletion that then fails:
+     * 1. Re-authenticate first when Firebase will demand a recent
+     *    login (prompt via [YouUiState.deleteNeedsPassword]).
+     * 2. Purge the cloud copies (proposals, mirrors, phone record,
+     *    listing) while the account still authorises the writes. On
+     *    failure nothing else is touched: deleting the account then
+     *    would strand the residue forever.
+     * 3. Delete the account; only on success wipe this account's
+     *    local data (never another account's).
      */
-    fun confirmDelete() {
+    fun confirmDelete(password: String? = null) {
+        if (_state.value.isBusy) return
         _state.update {
-            it.copy(isBusy = true, message = null, error = null, deleteAccountFailed = false)
+            it.copy(
+                isBusy = true, message = null, error = null,
+                deleteAccountFailed = false, deleteNeedsPassword = false
+            )
         }
         viewModelScope.launch {
-            runCatching {
-                val uid = currentUid
-                val envelopeIds = if (uid == null) emptyList() else
-                    envelopeDao.getAllVersionsForOwner(uid).map { it.id }.distinct()
-                val context = appContext
-                if (context != null) {
-                    AccountCleanup.beforeSignOutOrDelete(context, buddyRepository, uid, envelopeIds)
-                }
-            }
-            val accountDeleted = runCatching { authRepository.deleteCurrentUser() }
-                .getOrDefault(false)
-            if (!accountDeleted) {
+            val uid = currentUid
+            if (uid == null) {
                 _state.update {
                     it.copy(
-                        isBusy = false,
-                        deleteAccountFailed = true,
+                        isBusy = false, deleteAccountFailed = true,
                         error = UiMessage.Res(R.string.settings_delete_failed)
                     )
                 }
                 return@launch
             }
-            clearLocalData()
+            if (password != null) {
+                val reauth = runCatching { authRepository.reauthenticate(password) }
+                    .getOrElse { AuthResult.Failed(com.barsentinel.data.auth.AuthErrorCode.UNKNOWN) }
+                if (reauth is AuthResult.Failed) {
+                    _state.update {
+                        it.copy(
+                            isBusy = false, deleteNeedsPassword = true,
+                            error = UiMessage.Res(R.string.auth_error_wrong_credentials)
+                        )
+                    }
+                    return@launch
+                }
+            } else if (authRepository.needsReauthForDelete()) {
+                _state.update { it.copy(isBusy = false, deleteNeedsPassword = true) }
+                return@launch
+            }
+            val envelopeIds = envelopeDao.getAllVersionsForOwner(uid)
+                .map { it.id }.distinct()
+            val context = appContext
+            val purge = if (context == null) {
+                BuddyResult.Failed("no_context")
+            } else {
+                runCatching {
+                    AccountCleanup.purgeCloudData(context, buddyRepository, uid, envelopeIds)
+                }.getOrElse { BuddyResult.Failed("purge") }
+            }
+            if (purge is BuddyResult.Failed) {
+                // Account and local data intact; sharing switches were
+                // not touched, so restart the service purge stopped.
+                if (context != null) LocationSharingServiceController.start(context)
+                _state.update {
+                    it.copy(
+                        isBusy = false, deleteAccountFailed = true,
+                        error = UiMessage.Res(R.string.you_delete_cloud_failed)
+                    )
+                }
+                return@launch
+            }
+            when (runCatching { authRepository.deleteCurrentUserResult() }
+                .getOrElse {
+                    DeleteAccountResult.Failed(
+                        com.barsentinel.data.auth.AuthErrorCode.UNKNOWN
+                    )
+                }) {
+                DeleteAccountResult.Deleted -> clearLocalData(uid, envelopeIds)
+                DeleteAccountResult.NeedsReauth -> {
+                    if (context != null) LocationSharingServiceController.start(context)
+                    _state.update {
+                        it.copy(
+                            isBusy = false, deleteNeedsPassword = true,
+                            error = UiMessage.Res(R.string.you_delete_reauth_needed)
+                        )
+                    }
+                }
+                is DeleteAccountResult.Failed -> {
+                    if (context != null) LocationSharingServiceController.start(context)
+                    _state.update {
+                        it.copy(
+                            isBusy = false, deleteAccountFailed = true,
+                            error = UiMessage.Res(R.string.settings_delete_failed)
+                        )
+                    }
+                }
+            }
         }
     }
 
-    /** Deletes only the data on this phone, after the account delete failed. */
+    /** Deletes only this account's data on this phone, after the account delete failed. */
     fun deleteLocalDataOnly() {
+        if (_state.value.isBusy) return
         _state.update { it.copy(isBusy = true, message = null, error = null) }
         viewModelScope.launch {
-            // Still clear mirrors/sharing first while signed in.
-            runCatching {
-                val uid = currentUid
-                val envelopeIds = if (uid == null) emptyList() else
-                    envelopeDao.getAllVersionsForOwner(uid).map { it.id }.distinct()
-                val context = appContext
-                if (context != null) {
-                    AccountCleanup.beforeSignOutOrDelete(context, buddyRepository, uid, envelopeIds)
+            val uid = currentUid
+            val envelopeIds = if (uid == null) emptyList() else
+                envelopeDao.getAllVersionsForOwner(uid).map { it.id }.distinct()
+            // Best-effort cloud purge while still signed in; local
+            // deletion proceeds either way, as the advocate chose it.
+            val context = appContext
+            if (context != null && uid != null) {
+                runCatching {
+                    AccountCleanup.purgeCloudData(context, buddyRepository, uid, envelopeIds)
                 }
             }
-            clearLocalData()
+            clearLocalData(uid, envelopeIds)
         }
     }
 
     /**
-     * Wipes everything local, off the main thread: all Room tables,
-     * evidence + profile files, cached exports/PDFs, settings, chain
-     * anchors, location-sharing switches and wizard drafts/revision.
+     * Wipes ONLY [uid]'s local data, off the main thread: owner-scoped
+     * Room deletes (envelope-joined for tables without ownerId), this
+     * account's vault/profile files, cached exports/PDFs/opened
+     * evidence, its settings/draft/anchor/sharing entries. Another
+     * account's rows, files and preferences on this phone stay.
      */
-    private suspend fun clearLocalData() {
+    private suspend fun clearLocalData(uid: String?, envelopeIds: List<String>) {
+        if (uid == null) {
+            _state.update {
+                it.copy(
+                    isBusy = false, message = null,
+                    error = UiMessage.Res(R.string.settings_delete_local_failed)
+                )
+            }
+            return
+        }
         runCatching {
             withContext(Dispatchers.IO) {
-                database.clearAllTables()
-                settingsStore.clearAll()
-                chainHeadAnchor?.clearAll()
                 val context = appContext
+                // Files first, while the rows naming them still exist.
+                val evidenceFiles = evidenceDao.getAllForOwnerList(uid)
+                    .map { it.fileReference }
+                val photoPath = userDao.getById(uid)?.photoPath.orEmpty()
+                val db = database.openHelper.writableDatabase
+                db.beginTransaction()
+                try {
+                    val byEnvelope = "envelopeId IN " +
+                        "(SELECT id FROM envelopes WHERE ownerId = ?)"
+                    listOf(
+                        "timeline_events", "compiler_inputs", "precautions",
+                        "acceptances", "check_ins", "outbox_messages"
+                    ).forEach { table ->
+                        db.execSQL("DELETE FROM $table WHERE $byEnvelope", arrayOf(uid))
+                    }
+                    db.execSQL(
+                        "DELETE FROM evidence_items WHERE ownerId = ? OR $byEnvelope",
+                        arrayOf(uid, uid)
+                    )
+                    db.execSQL(
+                        "DELETE FROM incident_records WHERE ownerId = ? OR $byEnvelope",
+                        arrayOf(uid, uid)
+                    )
+                    db.execSQL("DELETE FROM venue_notes WHERE ownerId = ?", arrayOf(uid))
+                    db.execSQL("DELETE FROM contacts WHERE ownerId = ?", arrayOf(uid))
+                    db.execSQL("DELETE FROM envelopes WHERE ownerId = ?", arrayOf(uid))
+                    db.execSQL("DELETE FROM users WHERE id = ?", arrayOf(uid))
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
                 if (context != null) {
-                    AccountCleanup.clearLocalSharing(context)
-                    File(context.filesDir, "evidence").deleteRecursively()
-                    File(context.filesDir, "profile").deleteRecursively()
-                    // Cached exports/PDFs/opened evidence, plus any
-                    // legacy copies written to the cache root.
-                    listOf("exports", "evidence-open", "sos-recordings").forEach { name ->
-                        File(context.cacheDir, name).deleteRecursively()
+                    val filesRoot = context.filesDir.canonicalPath
+                    (evidenceFiles + photoPath).filter { it.isNotBlank() }
+                        .forEach { path ->
+                            val file = File(path)
+                            // Only ever delete inside the app files dir.
+                            if (file.canonicalPath.startsWith(filesRoot)) {
+                                file.delete()
+                            }
+                        }
+                    AccountCleanup.clearLocalSharingFor(context, uid, envelopeIds)
+                    AccountCleanup.clearCaches(context)
+                    File(context.cacheDir, "sos-recordings").deleteRecursively()
+                    AccountCleanup.clearDraftsIfOwnedBy(context, uid)
+                    // This account's settings entries only; language and
+                    // other accounts' own-phone entries stay.
+                    val settingsPrefs = context.getSharedPreferences(
+                        "barsentinel_settings", Context.MODE_PRIVATE
+                    )
+                    val editor = settingsPrefs.edit()
+                        .remove("own_phone:$uid")
+                        .remove("discoverable_show_phone:$uid")
+                    if (settingsPrefs.getString("discoverable_uid", null) == uid) {
+                        editor.remove("discoverable_uid")
                     }
-                    context.cacheDir.listFiles()?.forEach { file ->
-                        if (file.name.startsWith("barsentinel-export") ||
-                            file.name.startsWith("incident-report-") ||
-                            file.name.startsWith("evidence-open-") ||
-                            file.extension == "pdf" || file.extension == "json"
-                        ) file.deleteRecursively()
+                    settingsPrefs.all.keys
+                        .filter { key ->
+                            envelopeIds.any { key.startsWith("proposal:$it:") }
+                        }
+                        .forEach { editor.remove(it) }
+                    editor.apply()
+                    settingsStore.defaultIntervalMinutes = 30
+                    settingsStore.sosWindowSeconds = 5
+                    settingsStore.sosConfirmationMode =
+                        com.barsentinel.domain.settings.SosConfirmationMode.HOLD
+                    // Chain anchors for this account's envelopes only.
+                    val anchorPrefs = context.getSharedPreferences(
+                        "barsentinel_chain_heads", Context.MODE_PRIVATE
+                    )
+                    val anchorEditor = anchorPrefs.edit()
+                    envelopeIds.forEach { id ->
+                        anchorEditor.remove("$id:sequence").remove("$id:hash")
                     }
+                    anchorEditor.apply()
                     context.getSharedPreferences(
-                        CompileDraftStore.PREFS_NAME, Context.MODE_PRIVATE
-                    ).edit().clear().commit()
-                    context.getSharedPreferences(
-                        RevisionStore.PREFS_NAME, Context.MODE_PRIVATE
-                    ).edit().clear().commit()
+                        "barsentinel_missed_checkin", Context.MODE_PRIVATE
+                    ).edit().clear().apply()
                 }
             }
         }.onSuccess {
             _state.update {
-                it.copy(isBusy = false, deleteDone = true, deleteAccountFailed = false)
+                it.copy(
+                    isBusy = false, deleteDone = true,
+                    deleteAccountFailed = false, deleteNeedsPassword = false,
+                    exportFile = null, exportSizeBytes = 0L
+                )
             }
         }.onFailure {
             _state.update {
@@ -803,7 +1006,9 @@ fun YouScreen(
     onOpenQrCard: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenNearby: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    /** Open with the trusted-contacts row expanded (Buddy signpost). */
+    expandContacts: Boolean = false
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
@@ -812,7 +1017,9 @@ fun YouScreen(
     )
     val state by viewModel.state.collectAsState()
 
-    var expandedRow by remember { mutableStateOf<String?>(null) }
+    var expandedRow by remember {
+        mutableStateOf<String?>(if (expandContacts) ROW_CONTACTS else null)
+    }
     var contactName by remember { mutableStateOf("") }
     var contactPhone by remember { mutableStateOf("") }
     var contactLabel by remember { mutableStateOf("") }
@@ -820,6 +1027,7 @@ fun YouScreen(
     var contactPendingDelete by remember { mutableStateOf<ContactEntity?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
+    var deletePassword by remember { mutableStateOf("") }
 
     val editing = editingContact
     LaunchedEffect(editing) {
@@ -830,8 +1038,30 @@ fun YouScreen(
             contactLabel = contact.relationshipLabel
         }
     }
+    LaunchedEffect(expandContacts) {
+        if (expandContacts) expandedRow = ROW_CONTACTS
+    }
     LaunchedEffect(state.deleteDone) {
         if (state.deleteDone) onSignOut()
+    }
+    // The contact form clears only after the async save succeeds; a
+    // failure (duplicate, write error) keeps what was typed.
+    LaunchedEffect(state.contactSavedCount) {
+        if (state.contactSavedCount > 0) {
+            editingContact = null
+            contactName = ""
+            contactPhone = ""
+            contactLabel = ""
+        }
+    }
+    // Re-read header/phone/discoverability on entry and resume.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshProfile()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     fun toggle(row: String) {
@@ -1065,21 +1295,15 @@ fun YouScreen(
                             else stringResource(R.string.settings_add_contact)
                         },
                         onClick = {
-                            val formError = SettingsValidation.validateContact(
-                                contactName, contactPhone
-                            )
+                            // Fields stay until the save succeeds (see
+                            // contactSavedCount); clearing here would
+                            // lose the typed contact on any failure.
                             if (editingId != null) {
                                 viewModel.updateContact(
                                     editingId, contactName, contactPhone, contactLabel
                                 )
                             } else {
                                 viewModel.addContact(contactName, contactPhone, contactLabel)
-                            }
-                            if (formError == null) {
-                                editingContact = null
-                                contactName = ""
-                                contactPhone = ""
-                                contactLabel = ""
                             }
                         },
                         enabled = !state.isBusy
@@ -1331,13 +1555,15 @@ fun YouScreen(
                 YouDestructiveRow(
                     icon = Icons.Filled.ExitToApp,
                     title = stringResource(R.string.settings_sign_out),
-                    onClick = { if (!state.isBusy) showSignOutConfirm = true }
+                    enabled = !state.isBusy,
+                    onClick = { showSignOutConfirm = true }
                 )
                 YouDivider()
                 YouDestructiveRow(
                     icon = Icons.Filled.Delete,
                     title = stringResource(R.string.you_delete_account),
-                    onClick = { if (!state.isBusy) showDeleteConfirm = true }
+                    enabled = !state.isBusy,
+                    onClick = { showDeleteConfirm = true }
                 )
                 if (state.deleteAccountFailed) {
                     Spacer(modifier = Modifier.height(10.dp))
@@ -1405,24 +1631,70 @@ fun YouScreen(
 
     if (showSignOutConfirm) {
         AlertDialog(
-            onDismissRequest = { showSignOutConfirm = false },
+            // While cleanup runs the dialog stays: dismissing it would
+            // hide that sign-out is still working.
+            onDismissRequest = {
+                if (!state.isSigningOut) {
+                    showSignOutConfirm = false
+                    viewModel.dismissSignOutWarning()
+                }
+            },
             containerColor = BentoSurface,
             title = {
                 Text(stringResource(R.string.you_sign_out_title), color = TextPrimary)
             },
             text = {
-                Text(stringResource(R.string.you_sign_out_body), color = TextSecondary)
+                if (state.isSigningOut) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            color = BentoTeal,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            stringResource(R.string.you_signing_out),
+                            color = TextSecondary
+                        )
+                    }
+                } else if (state.signOutCleanupFailed) {
+                    Text(
+                        stringResource(R.string.you_sign_out_cleanup_failed),
+                        color = TextSecondary
+                    )
+                } else {
+                    Text(stringResource(R.string.you_sign_out_body), color = TextSecondary)
+                }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        showSignOutConfirm = false
-                        viewModel.signOut(onSignOut)
-                    }
-                ) { Text(stringResource(R.string.settings_sign_out), color = DangerText) }
+                        viewModel.signOut(
+                            onSignOut,
+                            force = state.signOutCleanupFailed
+                        )
+                    },
+                    enabled = !state.isSigningOut
+                ) {
+                    Text(
+                        stringResource(
+                            if (state.signOutCleanupFailed) {
+                                R.string.you_sign_out_anyway
+                            } else {
+                                R.string.settings_sign_out
+                            }
+                        ),
+                        color = DangerText
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showSignOutConfirm = false }) {
+                TextButton(
+                    onClick = {
+                        showSignOutConfirm = false
+                        viewModel.dismissSignOutWarning()
+                    },
+                    enabled = !state.isSigningOut
+                ) {
                     Text(stringResource(R.string.common_cancel), color = TextSecondary)
                 }
             }
@@ -1450,6 +1722,84 @@ fun YouScreen(
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
                     Text(stringResource(R.string.settings_keep_data), color = TextSecondary)
+                }
+            }
+        )
+    }
+
+    if (state.deleteNeedsPassword) {
+        AlertDialog(
+            onDismissRequest = {
+                deletePassword = ""
+                viewModel.dismissDeletePassword()
+            },
+            containerColor = BentoSurface,
+            title = {
+                Text(stringResource(R.string.you_delete_password_title), color = TextPrimary)
+            },
+            text = {
+                Column {
+                    Text(
+                        stringResource(R.string.you_delete_password_body),
+                        color = TextSecondary
+                    )
+                    val deleteError = state.error
+                    if (deleteError != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(deleteError.resolve(), color = DangerText, fontSize = 13.sp)
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = deletePassword,
+                        onValueChange = { deletePassword = it },
+                        label = {
+                            Text(
+                                stringResource(R.string.auth_password_label),
+                                color = TextMuted, fontSize = 14.sp
+                            )
+                        },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = TextFieldDefaults.colors(
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                            focusedContainerColor = BentoSurfaceMuted,
+                            unfocusedContainerColor = BentoSurfaceMuted,
+                            focusedIndicatorColor = BentoTeal,
+                            unfocusedIndicatorColor = BentoBorder,
+                            focusedLabelColor = BentoTeal,
+                            unfocusedLabelColor = TextMuted,
+                            cursorColor = BentoTeal
+                        ),
+                        shape = BarSentinelShapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val password = deletePassword
+                        deletePassword = ""
+                        viewModel.confirmDelete(password)
+                    },
+                    enabled = deletePassword.isNotEmpty() && !state.isBusy
+                ) {
+                    Text(
+                        stringResource(R.string.settings_delete_everything),
+                        color = DangerText
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        deletePassword = ""
+                        viewModel.dismissDeletePassword()
+                    },
+                    enabled = !state.isBusy
+                ) {
+                    Text(stringResource(R.string.common_cancel), color = TextSecondary)
                 }
             }
         )
@@ -1526,11 +1876,13 @@ private fun YouRow(
 private fun YouDestructiveRow(
     icon: ImageVector,
     title: String,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Surface(
         color = Color.Transparent,
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(

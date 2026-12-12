@@ -18,11 +18,15 @@ interface IncidentDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(record: IncidentRecordEntity)
 
-    @Query("SELECT * FROM incident_records ORDER BY envelopeId ASC")
-    fun getAll(): Flow<List<IncidentRecordEntity>>
-
-    @Query("SELECT * FROM incident_records WHERE envelopeId = :envelopeId")
-    suspend fun getByEnvelope(envelopeId: String): IncidentRecordEntity?
+    /** Owner-checked single read: another account's record reads as absent. */
+    @Query(
+        "SELECT * FROM incident_records WHERE envelopeId = :envelopeId " +
+            "AND ownerId = :ownerId"
+    )
+    suspend fun getByEnvelopeOwned(
+        envelopeId: String,
+        ownerId: String
+    ): IncidentRecordEntity?
 
     @Query("SELECT * FROM incident_records WHERE ownerId = :ownerId ORDER BY envelopeId ASC")
     fun getAllForOwner(ownerId: String): Flow<List<IncidentRecordEntity>>

@@ -180,32 +180,59 @@ class IncidentFormViewModel(
         viewModelScope.launch {
             val uid = authRepository?.currentUser()?.uid
             evidenceDao.getByEnvelope(envelopeId).collect { items ->
+                val owned = items.filter { item -> item.ownerId == uid }
                 _state.update {
-                    it.copy(evidenceItems = items.filter { item -> item.ownerId == uid })
+                    // Prune stale selections (attached item since
+                    // removed/reassigned): they have no row to deselect
+                    // and would deadlock every save.
+                    it.copy(
+                        evidenceItems = owned,
+                        selectedEvidenceIds = it.selectedEvidenceIds
+                            .intersect(owned.map { item -> item.id }.toSet())
+                    )
                 }
             }
         }
         viewModelScope.launch {
             try {
                 val uid = authRepository?.currentUser()?.uid
-                val existing = incidentDao.getByEnvelope(envelopeId)
-                    ?.takeIf { uid != null && it.ownerId == uid }
+                val existing = uid?.let { incidentDao.getByEnvelopeOwned(envelopeId, it) }
+                // Wait for the vault list so the form never shows before
+                // it is ready, and stale attachment ids can be pruned.
+                val ownedIds = evidenceDao.getByEnvelope(envelopeId).first()
+                    .filter { it.ownerId == uid }.map { it.id }.toSet()
                 if (existing != null) {
                     val fields = parseNarrativeFields(existing.narrative)
+                    // Custom "Other" values are stored as the free text
+                    // itself: rehydrate them into Other + text, or the
+                    // chips show nothing selected and a re-save loses it.
+                    val storedType = existing.category
+                    val knownType = incidentTypes.any {
+                        it.first == storedType && it.first != "Other"
+                    }
+                    val storedImpact = fields[IncidentNarrativeKeys.IMPACT] ?: ""
+                    val knownImpact = impactOptions.any {
+                        it.first == storedImpact && it.first != "Other"
+                    }
                     _state.update {
                         it.copy(
-                            type = existing.category,
+                            type = if (knownType) storedType else "Other",
+                            typeOther = if (knownType) "" else storedType,
                             timeText = fields[IncidentNarrativeKeys.TIME] ?: "",
                             location = fields[IncidentNarrativeKeys.LOCATION] ?: "",
-                            impact = fields[IncidentNarrativeKeys.IMPACT] ?: "",
+                            impact = when {
+                                storedImpact.isBlank() -> ""
+                                knownImpact -> storedImpact
+                                else -> "Other"
+                            },
+                            impactOther = if (knownImpact) "" else storedImpact,
                             description = fields[IncidentNarrativeKeys.DESCRIPTION] ?: "",
                             followUp = existing.outcome ?: fields[IncidentNarrativeKeys.FOLLOW_UP] ?: "",
-                            selectedEvidenceIds = evidenceIdsFromCsv(existing.evidenceIdsCsv).toSet()
+                            selectedEvidenceIds = evidenceIdsFromCsv(existing.evidenceIdsCsv)
+                                .toSet().intersect(ownedIds)
                         )
                     }
                 }
-                // Wait for the vault list so the form never shows before it is ready.
-                evidenceDao.getByEnvelope(envelopeId).first()
             } finally {
                 _state.update { it.copy(isLoading = false) }
             }
@@ -261,7 +288,7 @@ class IncidentFormViewModel(
                     return@launch
                 }
                 // Every attached item must belong to this envelope (and owner).
-                val attached = form.evidenceIds.map { id -> evidenceDao.getById(id) }
+                val attached = form.evidenceIds.map { id -> evidenceDao.getByIdOwned(id, uid) }
                 if (attached.any { it == null || it.envelopeId != envelopeId ||
                         it.ownerId != uid }
                 ) {
@@ -358,11 +385,15 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
         }
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                // weight, not fillMaxSize: as a fillMaxSize child of
+                // the outer Column this measured a full screen tall
+                // under the back button, so the bottom of the form
+                // could never scroll into view.
+                .weight(1f)
                 .widthIn(max = 560.dp)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
-                .imePadding()
                 .padding(bottom = 32.dp)
         ) {
             Text(

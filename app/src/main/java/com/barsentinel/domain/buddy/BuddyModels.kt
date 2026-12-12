@@ -7,9 +7,12 @@ package com.barsentinel.domain.buddy
  * tested in the sandbox, and the Firestore layer only stores what these
  * types allow. Two hard rules shape the model:
  *
- * - No location anywhere while an envelope is healthy. The mirror
- *   carries a last-known location ONLY after SOS or escalation, and
- *   the field is null at every other time.
+ * - No location anywhere while an envelope is healthy and the
+ *   advocate is not sharing it. The mirror carries a last-known
+ *   location ONLY after SOS/escalation, or while the advocate has
+ *   explicitly switched live sharing on for a LIVE envelope; it is
+ *   null at every other time, and stopping sharing, closing or
+ *   expiring clears it.
  * - No client names, case numbers or matter details in any field.
  *   The proposal carries the envelope type and area label only.
  */
@@ -30,8 +33,14 @@ data class Proposal(
     val startEpochMillis: Long,
     val expectedEndEpochMillis: Long,
     val intervalMinutes: Int,
-    /** Advocate's missed-check-in grace, carried to the buddy (never read from buddy Room). */
-    val graceMinutes: Int = DEFAULT_GRACE_MINUTES,
+    /**
+     * Advocate's missed-check-in grace, carried to the buddy (never
+     * read from buddy Room). Null when the proposal document does not
+     * carry it (older proposals): [MissedCheckIn.graceFor] then falls
+     * back to the mirror's grace, and only then to the default. A
+     * non-null default here would mask the mirror fallback entirely.
+     */
+    val graceMinutes: Int? = null,
     val tier: String,
     /** PENDING, ACCEPTED, DECLINED. */
     val status: String = ProposalStatus.PENDING,
@@ -65,18 +74,20 @@ object ProposalTransitions {
  * [lastKnownLat]/[lastKnownLng] are null unless the envelope is
  * escalating, SOS has fired, or the advocate is sharing live location
  * for a live envelope — never while healthy and not sharing.
- * [advocatePhone] is the advocate's own number from their profile and
- * [trustedContactPhone] is the advocate's first trusted contact other
- * than the buddy: the accepted buddy reads them from this mirror to
- * call / message, so no number is ever invented. Both are null until
- * the advocate's app has written them.
+ * [advocatePhone] is the advocate's own number from their profile:
+ * the accepted buddy reads it from this mirror to call them, so no
+ * number is ever invented. It is null until the advocate's app has
+ * written it. [trustedContactPhone] is legacy only: a trusted
+ * contact's number is no longer shared with the buddy, and every
+ * mirror write deletes the field; it is read back solely so mirrors
+ * written by older builds still parse.
  */
 data class EnvelopeMirror(
     val envelopeId: String,
     val advocateUid: String,
     /** Set when the buddy accepts; null until then. */
     val buddyUid: String? = null,
-    /** LIVE, ESCALATING, CLOSED_SAFE, CLOSED_SOS, EXPIRED. */
+    /** DRAFT, PROPOSED, LIVE, ESCALATING, CLOSED_SAFE, CLOSED_SOS, EXPIRED. */
     val status: String,
     val lastCheckInAtEpochMillis: Long? = null,
     val nextCheckInDueEpochMillis: Long? = null,
@@ -92,9 +103,17 @@ data class EnvelopeMirror(
     val locationAccuracyMeters: Double? = null,
     /** Advocate grace carried on mirror as fallback if proposal predates grace field. */
     val graceMinutes: Int? = null,
+    /**
+     * Current expected end, so an extension reaches the buddy (the
+     * proposal's expectedEnd is the originally accepted one and never
+     * moves). Serialised as "expectedEnd" and allowlisted in the
+     * Firestore rules. Null on mirrors written before this field
+     * existed, or when the writer did not know it.
+     */
+    val expectedEndEpochMillis: Long? = null,
     /** The advocate's own phone, from their profile. Null when not set. */
     val advocatePhone: String? = null,
-    /** The advocate's first trusted contact other than the buddy. Null when none. */
+    /** Legacy only — never written now; mirror writes delete this field. */
     val trustedContactPhone: String? = null,
     val updatedAtEpochMillis: Long
 )
@@ -135,8 +154,15 @@ object SosPresentation {
     fun isClosedSos(mirror: EnvelopeMirror?): Boolean =
         mirror?.status == "CLOSED_SOS"
 
+    /**
+     * SOS location is shown only while ESCALATING. Closing clears
+     * the location from the mirror (privacy-correct: a closed
+     * envelope carries no coordinates, and the Firestore rules
+     * forbid them), so presentation must not promise a CLOSED_SOS
+     * location that no longer exists.
+     */
     fun shouldShowSosLocation(mirror: EnvelopeMirror?): Boolean =
-        isActiveSos(mirror) || isClosedSos(mirror)
+        isActiveSos(mirror)
 }
 
 /**

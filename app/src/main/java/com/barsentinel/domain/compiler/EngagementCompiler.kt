@@ -116,8 +116,11 @@ object EngagementCompiler {
 
         // R-09: hearing at a known venue (a court complex is a known venue) →
         // standard defaults; buddy optional unless another rule fires.
+        // Suppressed when any Required rule fired: "standard defaults"
+        // next to a Required precaution would contradict it.
         if (input.engagementType == EngagementType.COURT_HEARING &&
-            input.venueFamiliarity == VenueFamiliarity.KNOWN_VENUE
+            input.venueFamiliarity == VenueFamiliarity.KNOWN_VENUE &&
+            precautions.none { it.level == PrecautionLevel.REQUIRED }
         ) {
             precautions += Precaution(
                 ruleId = "R-09",

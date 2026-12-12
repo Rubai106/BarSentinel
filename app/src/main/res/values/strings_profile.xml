@@ -11,7 +11,6 @@
     <string name="profile_remove_photo">Remove photo</string>
     <string name="profile_photo_not_saved">That photo was not saved. Try again.</string>
     <string name="profile_photo_not_taken">No photo was taken.</string>
-    <string name="profile_camera_off">The camera is off, so no photo was taken. You can turn it on in your phone settings.</string>
     <string name="profile_name_label">Name</string>
     <string name="profile_name_placeholder">Your full name</string>
     <string name="profile_phone_label">My phone number</string>
@@ -31,4 +30,9 @@
     <string name="profile_save_failed">Your profile could not be saved. Try again.</string>
     <string name="profile_not_signed_in">You are not signed in, so there is no profile to show.</string>
 
+    <string name="profile_qr_unsaved_title">Unsaved changes</string>
+    <string name="profile_qr_unsaved_body">Your QR card shows your saved profile, so these unsaved changes will not be on it. Save first, or open the card as it is.</string>
+    <string name="profile_qr_unsaved_open">Open card anyway</string>
+    <string name="profile_qr_unsaved_stay">Stay and save</string>
+    <string name="validation_phone_invalid">That number has letters or symbols in it. Use digits only, with an optional + at the start.</string>
 </resources>

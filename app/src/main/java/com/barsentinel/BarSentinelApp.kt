@@ -14,14 +14,19 @@ import com.barsentinel.data.buddy.BuddyWorkerFactory
 import com.barsentinel.data.buddy.LocationSharingScheduler
 import com.barsentinel.data.buddy.MissedCheckInScheduler
 import com.barsentinel.data.buddy.MissedCheckInWorker
+import com.barsentinel.data.local.LocationSharingStore
 import com.barsentinel.data.location.LocationSharingService
+import com.barsentinel.data.location.LocationSharingServiceController
+import com.barsentinel.data.location.wrapStoredLocale
 import com.barsentinel.data.sos.SmsRetryScheduler
 import com.barsentinel.data.sos.SmsRetryWorkerFactory
 import com.barsentinel.data.auth.AuthState
 import com.barsentinel.di.AppContainer
+import com.barsentinel.domain.envelope.EnvelopeLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -41,7 +46,49 @@ class BarSentinelApp : Application(), Configuration.Provider {
         LocationSharingScheduler.schedule(this)
         // Drain any queued SOS texts left from a previous run.
         runCatching { SmsRetryScheduler.enqueueNow(this) }
+        restartSharingIfNeeded()
         observeSignOut()
+    }
+
+    /**
+     * Process death / reboot must not silently end live sharing the
+     * advocate switched on: if the store still holds a LIVE envelope
+     * with sharing on (owned by the signed-in account, location
+     * permission still granted), restart the foreground service.
+     * A background-start denial is recorded by the controller and
+     * surfaced in the UI; the backstop sweep and the envelope
+     * screen's resume path retry from the foreground.
+     */
+    private fun restartSharingIfNeeded() {
+        val store = LocationSharingStore(applicationContext)
+        val sharingIds = store.sharingEnvelopeIds()
+        if (sharingIds.isEmpty()) return
+        if (!LocationSharingServiceController.hasLocationPermission(this)) return
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        scope.launch {
+            // currentUser() can be null while Firebase restores the
+            // saved session; wait for the first settled auth state.
+            val settled = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+                container.authRepository.authState
+                    .first { it !is AuthState.Loading }
+            }
+            val uid = (settled as? AuthState.SignedIn)?.user?.uid
+                ?: return@launch
+            val anyLiveSharing = sharingIds.any { envelopeId ->
+                if (!store.isSharingOn(envelopeId)) return@any false
+                val envelope = runCatching {
+                    container.envelopeDao.getAllVersions(envelopeId)
+                        .first().firstOrNull()
+                }.getOrNull()
+                envelope != null &&
+                    envelope.status == EnvelopeLifecycle.LIVE &&
+                    envelope.ownerId == uid
+            }
+            if (anyLiveSharing) {
+                LocationSharingServiceController.start(this@BarSentinelApp)
+                LocationSharingScheduler.schedule(this@BarSentinelApp)
+            }
+        }
     }
 
     override val workManagerConfiguration: Configuration
@@ -77,23 +124,30 @@ class BarSentinelApp : Application(), Configuration.Provider {
 
     private fun createChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        // Channel names in the stored in-app language, not the
+        // system language (API 26–32 per-app locale gap).
+        val localized = wrapStoredLocale(this)
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
             NotificationChannel(
                 MissedCheckInWorker.CHANNEL_ID,
-                getString(R.string.missed_checkin_channel_name),
+                localized.getString(R.string.missed_checkin_channel_name),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = getString(R.string.missed_checkin_channel_description)
+                description = localized.getString(
+                    R.string.missed_checkin_channel_description
+                )
             }
         )
         manager.createNotificationChannel(
             NotificationChannel(
                 LocationSharingService.CHANNEL_ID,
-                getString(R.string.location_sharing_channel_name),
+                localized.getString(R.string.location_sharing_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = getString(R.string.location_sharing_channel_description)
+                description = localized.getString(
+                    R.string.location_sharing_channel_description
+                )
             }
         )
     }

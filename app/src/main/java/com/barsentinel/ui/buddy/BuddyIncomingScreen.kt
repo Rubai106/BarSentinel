@@ -8,21 +8,11 @@ import com.barsentinel.ui.UiMessage
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import android.Manifest
@@ -41,7 +31,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -61,19 +50,18 @@ import com.barsentinel.domain.buddy.Proposal
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoPill
-import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoBrick
 import com.barsentinel.ui.theme.BentoBrickSoft
 import com.barsentinel.ui.theme.BentoMustardInk
 import com.barsentinel.ui.theme.BentoMustardSoft
 import com.barsentinel.ui.theme.BentoSlate
-import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -109,8 +97,21 @@ class BuddyIncomingViewModel(container: AppContainer) : ViewModel() {
     val state: StateFlow<BuddyIncomingUiState> = _state.asStateFlow()
 
     private var myUid: String? = null
+    private var incomingJob: Job? = null
+    private var observedPhone: String? = null
 
     init {
+        refreshPhone()
+    }
+
+    /**
+     * Re-reads my own phone from the profile row and (re)starts the
+     * incoming-requests listener for it. Called on entry/resume: the
+     * phone may have been saved or cleared in Profile since this
+     * ViewModel was created — a cleared number must stop matching
+     * requests, and a newly saved one must start.
+     */
+    fun refreshPhone() {
         viewModelScope.launch {
             val user = authRepository.currentUser()
             val currentUid = user?.uid
@@ -121,29 +122,45 @@ class BuddyIncomingViewModel(container: AppContainer) : ViewModel() {
                 ""
             }
             val normalized = PhoneNormalization.normalize(rawPhone)
+            if (normalized == observedPhone && incomingJob?.isActive == true) return@launch
+            observedPhone = normalized
+            incomingJob?.cancel()
             if (normalized.isBlank()) {
-                _state.update { it.copy(myPhoneNormalized = normalized, isLoading = false) }
+                _state.update {
+                    it.copy(
+                        myPhoneNormalized = normalized,
+                        incoming = emptyList(),
+                        listUnavailable = false,
+                        isLoading = false
+                    )
+                }
             } else {
                 // Loading stays true until the list answers (Loaded or
                 // Unavailable): clearing it here would flash "no
                 // requests" for a list that has not arrived yet.
-                _state.update { it.copy(myPhoneNormalized = normalized) }
-                buddyRepository.observeIncoming(normalized).collect { update ->
-                    when (update) {
-                        BuddyListState.Loading -> {
-                            _state.update { it.copy(isLoading = true) }
-                        }
-                        is BuddyListState.Loaded -> {
-                            _state.update {
-                                it.copy(
-                                    isLoading = false,
-                                    incoming = update.proposals,
-                                    listUnavailable = false
-                                )
+                _state.update {
+                    it.copy(myPhoneNormalized = normalized, isLoading = true)
+                }
+                incomingJob = viewModelScope.launch {
+                    buddyRepository.observeIncoming(normalized).collect { update ->
+                        when (update) {
+                            BuddyListState.Loading -> {
+                                _state.update { it.copy(isLoading = true) }
                             }
-                        }
-                        BuddyListState.Unavailable -> {
-                            _state.update { it.copy(isLoading = false, listUnavailable = true) }
+                            is BuddyListState.Loaded -> {
+                                _state.update {
+                                    it.copy(
+                                        isLoading = false,
+                                        incoming = update.proposals,
+                                        listUnavailable = false
+                                    )
+                                }
+                            }
+                            BuddyListState.Unavailable -> {
+                                _state.update {
+                                    it.copy(isLoading = false, listUnavailable = true)
+                                }
+                            }
                         }
                     }
                 }
@@ -235,6 +252,7 @@ fun BuddyIncomingContent(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 notificationsGranted = hasNotificationPermission(context)
+                viewModel.refreshPhone()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

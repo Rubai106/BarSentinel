@@ -20,6 +20,9 @@ import kotlin.coroutines.resume
  * sentIntent — never merely "SmsManager did not throw", and never
  * gated on internet (SMS needs cellular only).
  */
+/** SENT = radio confirmed; FAILED = radio/app said no; TIMED_OUT = unknown, may still deliver. */
+enum class SmsDispatchResult { SENT, FAILED, TIMED_OUT }
+
 object SmsDispatcher {
 
     const val RESULT_TIMEOUT_MILLIS = 45_000L
@@ -28,15 +31,15 @@ object SmsDispatcher {
         context: Context,
         phone: String,
         body: String
-    ): Boolean {
+    ): SmsDispatchResult {
         val appContext = context.applicationContext
         val smsManager = smsManager(appContext)
         val parts = try {
             smsManager.divideMessage(body)
         } catch (_: Exception) {
-            return false
+            return SmsDispatchResult.FAILED
         }
-        if (parts.isEmpty()) return false
+        if (parts.isEmpty()) return SmsDispatchResult.FAILED
         val action = "com.barsentinel.SMS_SENT." + UUID.randomUUID().toString()
         val remaining = AtomicInteger(parts.size)
         val anyError = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -48,7 +51,10 @@ object SmsDispatcher {
                         if (remaining.decrementAndGet() <= 0) {
                             runCatching { appContext.unregisterReceiver(this) }
                             if (continuation.isActive) {
-                                continuation.resume(!anyError.get())
+                                continuation.resume(
+                                    if (anyError.get()) SmsDispatchResult.FAILED
+                                    else SmsDispatchResult.SENT
+                                )
                             }
                         }
                     }
@@ -64,7 +70,7 @@ object SmsDispatcher {
                         appContext.registerReceiver(receiver, filter)
                     }
                 } catch (_: Exception) {
-                    if (continuation.isActive) continuation.resume(false)
+                    if (continuation.isActive) continuation.resume(SmsDispatchResult.FAILED)
                     return@suspendCancellableCoroutine
                 }
                 continuation.invokeOnCancellation {
@@ -86,10 +92,10 @@ object SmsDispatcher {
                     )
                 } catch (_: Exception) {
                     runCatching { appContext.unregisterReceiver(receiver) }
-                    if (continuation.isActive) continuation.resume(false)
+                    if (continuation.isActive) continuation.resume(SmsDispatchResult.FAILED)
                 }
             }
-        } ?: false
+        } ?: SmsDispatchResult.TIMED_OUT
     }
 
     private fun smsManager(context: Context): SmsManager {

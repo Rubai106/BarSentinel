@@ -36,6 +36,21 @@ object NearbyAdvocates {
     /** "Nearby" means within this radius; farther listings are hidden. */
     const val MAX_DISTANCE_KM = 20.0
 
+    /**
+     * Field caps, exactly the Firestore rules' caps for
+     * `discoverable/{uid}`. A payload that respects these can only be
+     * refused for the rules themselves, never for its shape — so the
+     * screen can tell the two apart instead of blaming unpublished
+     * rules for a too-long name.
+     */
+    const val NAME_MAX_LENGTH = 80
+    const val CHAMBER_MAX_LENGTH = 120
+    const val PRACTICE_MAX_LENGTH = 200
+    const val PHONE_MAX_LENGTH = 20
+
+    /** Clock skew tolerated on a listing's updatedAt before it is future-dated. */
+    const val FUTURE_SKEW_MILLIS = 10L * 60L * 1000L
+
     const val FIELD_NAME = "name"
     const val FIELD_PRACTICE_AREAS = "practiceAreas"
     const val FIELD_CHAMBER_AREA = "chamberArea"
@@ -132,19 +147,101 @@ object NearbyAdvocates {
         phone: String?,
         updatedAtEpochMillis: Long
     ): Map<String, Any> {
+        // Truncated to the rules caps as a backstop: the screen blocks
+        // publishing with a message naming the too-long field, so this
+        // only ever bites a caller that skipped that check — and even
+        // then the write cannot fail validation and be misreported as
+        // unpublished rules.
         val payload = mutableMapOf<String, Any>(
-            FIELD_NAME to name.trim(),
-            FIELD_PRACTICE_AREAS to practiceAreas.trim(),
-            FIELD_CHAMBER_AREA to chamberArea.trim(),
+            FIELD_NAME to name.trim().take(NAME_MAX_LENGTH),
+            FIELD_PRACTICE_AREAS to practiceAreas.trim().take(PRACTICE_MAX_LENGTH),
+            FIELD_CHAMBER_AREA to chamberArea.trim().take(CHAMBER_MAX_LENGTH),
             FIELD_CELL_LAT to cell.latIndex,
             FIELD_CELL_LNG to cell.lngIndex,
             FIELD_UPDATED_AT to updatedAtEpochMillis
         )
         val trimmedPhone = phone?.trim().orEmpty()
         if (trimmedPhone.isNotEmpty()) {
-            payload[FIELD_PHONE] = trimmedPhone
+            payload[FIELD_PHONE] = trimmedPhone.take(PHONE_MAX_LENGTH)
         }
         return payload
+    }
+
+    /**
+     * Which field of a would-be listing breaks the rules caps, or null
+     * when the listing is publishable. The screen names this field so
+     * the advocate can shorten it in Profile.
+     */
+    fun tooLongField(name: String, practiceAreas: String, chamberArea: String): String? = when {
+        name.trim().length > NAME_MAX_LENGTH -> FIELD_NAME
+        chamberArea.trim().length > CHAMBER_MAX_LENGTH -> FIELD_CHAMBER_AREA
+        practiceAreas.trim().length > PRACTICE_MAX_LENGTH -> FIELD_PRACTICE_AREAS
+        else -> null
+    }
+
+    /**
+     * Whether a payload already respects every rules constraint this
+     * client can check. When it does and Firestore still answers
+     * PERMISSION_DENIED, the rules are the problem; when it does not,
+     * the payload is.
+     */
+    fun payloadRespectsCaps(payload: Map<String, Any>): Boolean {
+        if (!LISTING_FIELDS.containsAll(payload.keys)) return false
+        val name = payload[FIELD_NAME] as? String ?: return false
+        if (name.isEmpty() || name.length > NAME_MAX_LENGTH) return false
+        val practice = payload[FIELD_PRACTICE_AREAS]
+        if (practice != null && (practice !is String || practice.length > PRACTICE_MAX_LENGTH)) {
+            return false
+        }
+        val chamber = payload[FIELD_CHAMBER_AREA]
+        if (chamber != null && (chamber !is String || chamber.length > CHAMBER_MAX_LENGTH)) {
+            return false
+        }
+        val phone = payload[FIELD_PHONE]
+        if (phone != null && (phone !is String || phone.length > PHONE_MAX_LENGTH)) return false
+        val cellLat = integralValue(payload[FIELD_CELL_LAT]) ?: return false
+        val cellLng = integralValue(payload[FIELD_CELL_LNG]) ?: return false
+        if (cellLat !in -9_000L..9_000L || cellLng !in -18_000L..18_000L) return false
+        val updatedAt = integralValue(payload[FIELD_UPDATED_AT]) ?: return false
+        return updatedAt > 0L
+    }
+
+    /**
+     * A phone number reduced to what may go into a tel:/smsto: URI —
+     * an optional leading + and digits, nothing else — or null when
+     * the stored value is not phone-like. Listing data is written by
+     * other clients, so nothing from it reaches a URI unsanitised.
+     */
+    fun dialablePhone(phone: String): String? {
+        val trimmed = phone.trim()
+        if (trimmed.isEmpty() || trimmed.length > PHONE_MAX_LENGTH) return null
+        if (!trimmed.all { it.isDigit() || it in "+-() " }) return null
+        if (trimmed.count { it == '+' } > 1 ||
+            ('+' in trimmed && !trimmed.startsWith("+"))
+        ) {
+            return null
+        }
+        val digits = trimmed.filter { it.isDigit() }
+        if (digits.length !in 7..15) return null
+        return if (trimmed.startsWith("+")) "+$digits" else digits
+    }
+
+    /** The exact integer a Firestore number holds, or null if it has a fraction. */
+    private fun integralValue(value: Any?): Long? = when (value) {
+        is Long -> value
+        is Int -> value.toLong()
+        is Short -> value.toLong()
+        is Byte -> value.toLong()
+        is Double ->
+            if (value.isFinite() && value == Math.floor(value) &&
+                value >= Long.MIN_VALUE.toDouble() && value < 9223372036854775808.0
+            ) {
+                value.toLong()
+            } else {
+                null
+            }
+        is Float -> integralValue(value.toDouble())
+        else -> null
     }
 
     /**
@@ -153,24 +250,46 @@ object NearbyAdvocates {
      * (null) rather than shown: a listing the app cannot vouch for the
      * shape of never reaches the screen.
      */
-    fun parseListing(uid: String, data: Map<String, Any?>): Listing? {
+    fun parseListing(
+        uid: String,
+        data: Map<String, Any?>,
+        nowEpochMillis: Long = System.currentTimeMillis()
+    ): Listing? {
         if (uid.isBlank()) return null
         if (!LISTING_FIELDS.containsAll(data.keys)) return null
         val name = (data[FIELD_NAME] as? String)?.trim().orEmpty()
-        if (name.isEmpty()) return null
-        val cellLat = (data[FIELD_CELL_LAT] as? Number)?.toLong() ?: return null
-        val cellLng = (data[FIELD_CELL_LNG] as? Number)?.toLong() ?: return null
+        if (name.isEmpty() || name.length > NAME_MAX_LENGTH) return null
+        // Non-integer cells are rejected, never truncated into a
+        // neighbouring cell the advocate did not publish.
+        val cellLat = integralValue(data[FIELD_CELL_LAT]) ?: return null
+        val cellLng = integralValue(data[FIELD_CELL_LNG]) ?: return null
         // Cell indices must land on Earth: latitude -90..90, longitude
         // -180..180 at 0.01° per cell.
         if (cellLat !in -9_000L..9_000L || cellLng !in -18_000L..18_000L) return null
-        val updatedAt = (data[FIELD_UPDATED_AT] as? Number)?.toLong() ?: return null
+        val updatedAt = integralValue(data[FIELD_UPDATED_AT]) ?: return null
         if (updatedAt <= 0L) return null
-        val phone = (data[FIELD_PHONE] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        // A future-dated listing would stay "fresh" for as long as its
+        // author chose; only ordinary clock skew is tolerated.
+        if (updatedAt > nowEpochMillis + FUTURE_SKEW_MILLIS) return null
+        val practiceRaw = data[FIELD_PRACTICE_AREAS]
+        if (practiceRaw != null && practiceRaw !is String) return null
+        val practiceAreas = (practiceRaw as? String)?.trim().orEmpty()
+        if (practiceAreas.length > PRACTICE_MAX_LENGTH) return null
+        val chamberRaw = data[FIELD_CHAMBER_AREA]
+        if (chamberRaw != null && chamberRaw !is String) return null
+        val chamberArea = (chamberRaw as? String)?.trim().orEmpty()
+        if (chamberArea.length > CHAMBER_MAX_LENGTH) return null
+        val phoneRaw = data[FIELD_PHONE]
+        if (phoneRaw != null && phoneRaw !is String) return null
+        val phone = (phoneRaw as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        // A shared number must be phone-like before it is shown or
+        // dialled; anything else drops the whole listing.
+        if (phone != null && dialablePhone(phone) == null) return null
         return Listing(
             uid = uid,
             name = name,
-            practiceAreas = (data[FIELD_PRACTICE_AREAS] as? String)?.trim().orEmpty(),
-            chamberArea = (data[FIELD_CHAMBER_AREA] as? String)?.trim().orEmpty(),
+            practiceAreas = practiceAreas,
+            chamberArea = chamberArea,
             cell = CoarseCell(cellLat, cellLng),
             phone = phone,
             updatedAtEpochMillis = updatedAt
@@ -190,7 +309,10 @@ object NearbyAdvocates {
         nowEpochMillis: Long
     ): List<NearbyResult> = listings
         .filter { listing -> listing.uid != ownUid }
-        .filter { listing -> nowEpochMillis - listing.updatedAtEpochMillis <= STALE_AFTER_MILLIS }
+        .filter { listing ->
+            val age = nowEpochMillis - listing.updatedAtEpochMillis
+            age in -FUTURE_SKEW_MILLIS..STALE_AFTER_MILLIS
+        }
         .mapNotNull { listing ->
             val distance = distanceKm(
                 ownLatitude,

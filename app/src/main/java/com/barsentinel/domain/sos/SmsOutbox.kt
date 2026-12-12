@@ -11,10 +11,12 @@ package com.barsentinel.domain.sos
  * so a message sitting in the outbox can never be mistaken for one
  * that reached a phone.
  *
- * Flow: [SosSender] enqueues one row per recipient when there is no
- * connectivity or a send throws; [SmsRetryWorker] drains QUEUED rows
- * when connectivity returns, oldest first, and marks a row FAILED
- * after [MAX_ATTEMPTS] attempts instead of retrying forever.
+ * Flow: [SosSender] claims one row per recipient (SENDING, with a
+ * lease) before dispatch, whatever the connectivity — SMS needs
+ * cellular only, not internet. A failed or timed-out send requeues
+ * the row with backoff; [SmsRetryWorker] drains due rows on a timer
+ * (no signal/connectivity trigger), oldest first, and marks a row
+ * FAILED after [MAX_ATTEMPTS] attempts instead of retrying forever.
  */
 object SmsOutbox {
 
@@ -92,9 +94,11 @@ object SmsOutbox {
         state == STATE_SENT || state == STATE_DELIVERED || state == STATE_FAILED
 
     /**
-     * One new outbox row for a message that could not be sent now:
-     * QUEUED, zero attempts, due immediately so the retry worker picks
-     * it up as soon as connectivity returns.
+     * The base row [SosSender] feeds to [recordAttempt]/[recordTimeout]
+     * after a failed dispatch (and tests build rows with): QUEUED,
+     * zero attempts, due at [nowEpochMillis]. The retry worker is
+     * timer-scheduled, so a requeued row is retried when its backoff
+     * expires, not when signal returns.
      */
     fun enqueue(
         id: String,
@@ -112,6 +116,33 @@ object SmsOutbox {
             state = STATE_QUEUED,
             nextRetryAtEpochMillis = nowEpochMillis
         )
+    }
+
+    /**
+     * A sentIntent timeout: the radio never answered, so the text may
+     * still go out. It must not be requeued for immediate resend (that
+     * would defeat the claim lease and can duplicate a slow-delivered
+     * SOS). The attempt counts, but the next retry is no earlier than
+     * both the normal backoff and the claim-lease expiry.
+     */
+    fun recordTimeout(
+        entry: QueuedSms,
+        nowEpochMillis: Long,
+        leaseExpiresAtEpochMillis: Long
+    ): QueuedSms {
+        val attempts = entry.attempts + 1
+        return if (attempts >= MAX_ATTEMPTS) {
+            entry.copy(attempts = attempts, state = STATE_FAILED, nextRetryAtEpochMillis = null)
+        } else {
+            entry.copy(
+                attempts = attempts,
+                state = STATE_QUEUED,
+                nextRetryAtEpochMillis = maxOf(
+                    nextRetryAtMillis(nowEpochMillis, attempts),
+                    leaseExpiresAtEpochMillis
+                )
+            )
+        }
     }
 
     /**

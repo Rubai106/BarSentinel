@@ -21,6 +21,7 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import com.barsentinel.MainActivity
 import com.barsentinel.R
+import com.barsentinel.data.location.wrapStoredLocale
 import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.buddy.BuddyListState
 import com.barsentinel.domain.buddy.MissedCheckIn
@@ -50,6 +51,10 @@ class MissedCheckInWorker(
         }
         val now = System.currentTimeMillis()
         val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        // Notification strings in the stored in-app language: a
+        // worker context never sees MainActivity's locale wrapping,
+        // and per-app locales do not reach it below API 33.
+        val localized = wrapStoredLocale(applicationContext)
         for (proposal in proposals) {
             val mirror = container.buddyRepository.observeMirror(proposal.envelopeId).first()
                 ?: continue
@@ -59,7 +64,7 @@ class MissedCheckInWorker(
                 continue // already notified for this episode
             }
             if (!hasNotificationPermission()) continue
-            ensureChannel()
+            ensureChannel(localized)
             val intent = Intent(applicationContext, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             }
@@ -69,13 +74,13 @@ class MissedCheckInWorker(
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+            val notification = NotificationCompat.Builder(localized, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(
-                    applicationContext.getString(R.string.missed_checkin_title)
+                    localized.getString(R.string.missed_checkin_title)
                 )
                 .setContentText(
-                    applicationContext.getString(
+                    localized.getString(
                         R.string.missed_checkin_body, proposal.areaLabel
                     )
                 )
@@ -99,7 +104,7 @@ class MissedCheckInWorker(
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    private fun ensureChannel() {
+    private fun ensureChannel(localized: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = applicationContext.getSystemService(
             Context.NOTIFICATION_SERVICE
@@ -107,10 +112,10 @@ class MissedCheckInWorker(
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
-                applicationContext.getString(R.string.missed_checkin_channel_name),
+                localized.getString(R.string.missed_checkin_channel_name),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = applicationContext.getString(
+                description = localized.getString(
                     R.string.missed_checkin_channel_description
                 )
             }

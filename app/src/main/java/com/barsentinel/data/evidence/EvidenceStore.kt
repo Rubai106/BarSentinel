@@ -8,7 +8,9 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import javax.crypto.Cipher
 import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Evidence file storage (Feature 3). Files live in the app's internal
@@ -198,6 +200,124 @@ object EvidenceStore {
 
     private val CHUNKED_MAGIC: ByteArray = byteArrayOf(0x42, 0x53, 0x56, 0x32) // BSV2
     private const val CHUNK_BYTES = 64 * 1024
+
+    /**
+     * Streaming decrypt to [outFile] (audio/video/photo open): never
+     * holds the whole plaintext in memory. Handles BSV2 chunked, BSV1
+     * single-envelope (cipher-streamed, tag verified at the end) and
+     * legacy plaintext. Returns the plaintext SHA-256 hex so the
+     * caller can verify against the capture hash. On any failure the
+     * partial output is deleted and the exception rethrown — a
+     * tampered file never leaves unverified plaintext behind.
+     */
+    fun decryptToFile(file: File, outFile: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        try {
+            FileInputStream(file).use { input ->
+                val magic = ByteArray(CHUNKED_MAGIC.size)
+                val magicRead = readFully(input, magic)
+                FileOutputStream(outFile).use { output ->
+                    fun emit(bytes: ByteArray, length: Int = bytes.size) {
+                        if (length <= 0) return
+                        digest.update(bytes, 0, length)
+                        output.write(bytes, 0, length)
+                    }
+                    when {
+                        magicRead == magic.size && isChunked(magic) -> {
+                            val key = requireKey(file)
+                            val data = DataInputStream(input)
+                            while (true) {
+                                val length = try {
+                                    data.readInt()
+                                } catch (_: java.io.EOFException) {
+                                    break
+                                }
+                                require(length in 1..(CHUNK_BYTES + 1024)) {
+                                    "Corrupt vault chunk"
+                                }
+                                val envelope = ByteArray(length)
+                                data.readFully(envelope)
+                                emit(VaultEncryption.decrypt(envelope, key))
+                            }
+                        }
+                        magicRead == magic.size && VaultEncryption.isEncrypted(magic) -> {
+                            val key = requireKey(file)
+                            val iv = ByteArray(VaultEncryption.IV_BYTES)
+                            require(readFully(input, iv) == iv.size) {
+                                "Corrupt vault file"
+                            }
+                            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+                                init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+                            }
+                            val buffer = ByteArray(CHUNK_BYTES)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                if (read > 0) cipher.update(buffer, 0, read)?.let { emit(it) }
+                            }
+                            // Verifies the GCM tag; throws on tampering.
+                            emit(cipher.doFinal())
+                        }
+                        else -> {
+                            // Legacy plaintext: the magic bytes are content.
+                            if (magicRead > 0) emit(magic, magicRead)
+                            val buffer = ByteArray(CHUNK_BYTES)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                if (read > 0) emit(buffer, read)
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (error: Exception) {
+            outFile.delete()
+            throw error
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun requireKey(file: File): SecretKey =
+        keyProvider?.invoke() ?: throw IllegalStateException(
+            "EvidenceStore: cannot read encrypted vault file ${file.name} — " +
+                "no vault key provider configured."
+        )
+
+    private fun readFully(input: FileInputStream, buffer: ByteArray): Int {
+        var total = 0
+        while (total < buffer.size) {
+            val read = input.read(buffer, total, buffer.size - total)
+            if (read < 0) break
+            total += read
+        }
+        return total
+    }
+
+    /**
+     * Deletes files in [dir] that no evidence row references (e.g. a
+     * camera plaintext orphaned by a kill before its row was saved).
+     * [knownFileNames] must cover every owner's rows, and only files
+     * older than [minAgeMillis] are touched, so an in-flight capture
+     * or SOS save (file written, row not yet inserted) is never swept.
+     * Returns how many files were deleted.
+     */
+    fun sweepOrphans(
+        dir: File,
+        knownFileNames: Set<String>,
+        minAgeMillis: Long,
+        nowEpochMillis: Long = System.currentTimeMillis()
+    ): Int {
+        val files = dir.listFiles() ?: return 0
+        var deleted = 0
+        for (file in files) {
+            if (!file.isFile) continue
+            if (file.name in knownFileNames) continue
+            if (nowEpochMillis - file.lastModified() < minAgeMillis) continue
+            if (file.delete()) deleted++
+        }
+        return deleted
+    }
 
     /** Deletes the file. Returns true if it was deleted. */
     fun delete(file: File): Boolean = file.delete()

@@ -80,9 +80,21 @@ data class DraftAnswers(
  */
 class CompileDraftStore(context: Context) {
 
+    private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun load(): DraftAnswers = DraftAnswers(
+    /** Another account's (or unstamped) draft is absent, and cleared. */
+    private fun ownedByCurrentAccount(): Boolean {
+        if (DraftOwner.isCurrent(appContext, prefs.getString(DraftOwner.KEY_OWNER_UID, null))) {
+            return true
+        }
+        if (prefs.all.isNotEmpty()) clear()
+        return false
+    }
+
+    fun load(): DraftAnswers {
+        if (!ownedByCurrentAccount()) return DraftAnswers()
+        return DraftAnswers(
         type = enumOrNull<EngagementType>(KEY_TYPE),
         venue = enumOrNull<VenueFamiliarity>(KEY_VENUE),
         afterDark = if (prefs.contains(KEY_AFTER_DARK)) prefs.getBoolean(KEY_AFTER_DARK, false) else null,
@@ -95,10 +107,12 @@ class CompileDraftStore(context: Context) {
         areaLabel = prefs.getString(KEY_AREA, "") ?: "",
         startEpochMillis = if (prefs.contains(KEY_START)) prefs.getLong(KEY_START, 0L) else null,
         endEpochMillis = if (prefs.contains(KEY_END)) prefs.getLong(KEY_END, 0L) else null
-    )
+        )
+    }
 
     /** Dismissed precautions (rule id -> reason), autosaved with the draft. */
     fun loadDismissals(): Map<String, String> {
+        if (!ownedByCurrentAccount()) return emptyMap()
         val raw = prefs.getString(KEY_DISMISSALS, null) ?: return emptyMap()
         return raw.split("\n").mapNotNull { line ->
             val sep = line.indexOf('\t')
@@ -110,11 +124,15 @@ class CompileDraftStore(context: Context) {
         val raw = dismissals.entries.joinToString("\n") { (ruleId, reason) ->
             ruleId + "\t" + reason.replace("\n", " ").replace("\t", " ")
         }
-        prefs.edit().putString(KEY_DISMISSALS, raw).apply()
+        prefs.edit()
+            .putString(KEY_DISMISSALS, raw)
+            .putString(DraftOwner.KEY_OWNER_UID, DraftOwner.currentUid(appContext))
+            .apply()
     }
 
     fun save(answers: DraftAnswers) {
         prefs.edit().apply {
+            putString(DraftOwner.KEY_OWNER_UID, DraftOwner.currentUid(appContext))
             putEnum(KEY_TYPE, answers.type)
             putEnum(KEY_VENUE, answers.venue)
             if (answers.afterDark != null) putBoolean(KEY_AFTER_DARK, answers.afterDark) else remove(KEY_AFTER_DARK)

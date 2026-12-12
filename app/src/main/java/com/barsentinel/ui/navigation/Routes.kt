@@ -1,8 +1,10 @@
 package com.barsentinel.ui.navigation
 
 /**
- * All 14 destinations from spec §11, plus Settings. Route strings are stable:
- * deep links and the demo script (docs/demo-script.md) refer to them.
+ * All 24 destinations: the five bottom-bar tabs (Home, Plans, Buddy,
+ * Vault, You) and the screens reached from them. Route strings are
+ * stable: deep links and the demo script (docs/demo-script.md)
+ * refer to them.
  */
 object Routes {
     const val HOME = "home"
@@ -10,7 +12,8 @@ object Routes {
     const val ENVELOPES = "envelopes"
     const val BUDDY = "buddy"
     const val VAULT = "vault"
-    const val YOU = "you"
+    /** Optional expand arg: "you?expand=contacts" opens trusted contacts. */
+    const val YOU = "you?expand={expand}"
     const val COMPILE = "compile"
     const val ENVELOPE_DETAIL = "envelope/{envelopeId}"
     const val INVALIDATION_DIFF = "invalidation/{envelopeId}"
@@ -32,6 +35,8 @@ object Routes {
     const val VENUE_DETAIL = "venue/{venueId}"
     const val VENUE_FORM = "venue/form/{venueId}"
 
+    fun you(expand: String? = null) =
+        if (expand.isNullOrBlank()) "you" else "you?expand=$expand"
     fun sos(envelopeId: String? = null) =
         if (envelopeId.isNullOrBlank()) "sos" else "sos?envelopeId=$envelopeId"
     fun envelopeDetail(envelopeId: String) = "envelope/$envelopeId"

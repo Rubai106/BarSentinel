@@ -9,7 +9,8 @@ import java.security.MessageDigest
  *
  * Pure JVM code — no Android dependency — so it runs as plain unit tests.
  * A hash proves integrity only: it does not prove the photo or note itself
- * is true, and nothing here is encrypted or backed up.
+ * is true. Encryption at rest is the vault store's job (AES-GCM, see
+ * VaultEncryption/EvidenceStore); nothing is backed up.
  */
 object EvidenceHash {
 

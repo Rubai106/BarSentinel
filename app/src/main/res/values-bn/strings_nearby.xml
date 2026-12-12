@@ -5,10 +5,10 @@
     <string name="nearby_title">কাছের আইনজীবী</string>
     <string name="nearby_intro">যেসব আইনজীবী নিজে থেকে দেখা যেতে চেয়েছেন, কাছের জন আগে। এলাকা আনুমানিক — প্রায় ১ কিমি — কখনোই সঠিক অবস্থান নয়।</string>
     <string name="nearby_discoverable_title">নিজেকে দেখান</string>
-    <string name="nearby_discoverable_explain">BarSentinel ব্যবহারকারী অন্য আইনজীবীরা আপনার নাম, অনুশীলনের ক্ষেত্র ও আনুমানিক এলাকা দেখতে পাবেন। আপনার সঠিক অবস্থান কখনোই প্রকাশ করা হয় না। যেকোনো সময় বন্ধ করুন, আপনার তালিকা মুছে যাবে।</string>
+    <string name="nearby_discoverable_explain">BarSentinel ব্যবহারকারী অন্য আইনজীবীরা আপনার নাম, অনুশীলনের ক্ষেত্র, চেম্বার ও আনুমানিক এলাকা দেখতে পাবেন। আপনার সঠিক অবস্থান কখনোই প্রকাশ করা হয় না। যেকোনো সময় বন্ধ করুন, আপনার তালিকা মুছে যাবে।</string>
     <string name="nearby_discoverable_on">আপনি এখন দেখা যাচ্ছেন। এই স্ক্রিন খুললে আপনার তালিকা হালনাগাদ হয়।</string>
     <string name="nearby_show_phone">আমার ফোন নম্বর দেখান</string>
-    <string name="nearby_show_phone_explain">কাছের আইনজীবীরা আপনাকে কল বা মেসেজ করতে পারবেন।</string>
+    <string name="nearby_show_phone_explain">আপনি চালু না করলে বন্ধ থাকে। আপনি দেখা গেলে কাছের আইনজীবীরা আপনাকে কল বা মেসেজ করতে পারবেন।</string>
     <string name="nearby_needs_profile_name">আগে প্রোফাইলে আপনার নাম যোগ করুন, যাতে কাছের আইনজীবীরা জানেন আপনি কে।</string>
     <string name="nearby_open_profile">প্রোফাইল খুলুন</string>
     <string name="nearby_find">আমার কাছের আইনজীবী খুঁজুন</string>
@@ -38,4 +38,20 @@
     <string name="nearby_not_signed_in">কাছের আইনজীবী খুঁজতে সাইন ইন করুন।</string>
     <string name="nearby_refresh">আবার খুঁজুন</string>
     <string name="nearby_no_dialler">এই ফোনে কোনো ডায়ালার অ্যাপ পাওয়া যায়নি।</string>
+    <string name="nearby_show_phone_no_number">আগে প্রোফাইলে আপনার ফোন নম্বর যোগ করুন — এখনো দেখানোর মতো কোনো নম্বর নেই, তাই এটি বন্ধই থাকল।</string>
+    <string name="nearby_name_too_long">প্রোফাইলে আপনার নাম ৮০ অক্ষরের বেশি লম্বা, তাই কাছের তালিকায় প্রকাশ করা যাচ্ছে না। প্রোফাইলে ছোট করে আবার চেষ্টা করুন।</string>
+    <string name="nearby_chamber_too_long">প্রোফাইলে আপনার চেম্বার ১২০ অক্ষরের বেশি লম্বা, তাই কাছের তালিকায় প্রকাশ করা যাচ্ছে না। প্রোফাইলে ছোট করে আবার চেষ্টা করুন।</string>
+    <string name="nearby_practice_too_long">প্রোফাইলে আপনার অনুশীলনের ক্ষেত্র ২০০ অক্ষরের বেশি লম্বা, তাই কাছের তালিকায় প্রকাশ করা যাচ্ছে না। প্রোফাইলে ছোট করে আবার চেষ্টা করুন।</string>
+    <string name="nearby_publish_invalid">প্রোফাইলের কিছু তথ্য কাছের তালিকার জন্য বেশি লম্বা বলে আপনার তালিকা প্রকাশ করা যায়নি। প্রোফাইলে ছোট করে আবার চেষ্টা করুন।</string>
+    <string name="nearby_timeout_checking">অনেক সময় লেগে গেছে, তাই আসলে কী হয়েছে তা যাচাই করা হচ্ছে…</string>
+    <string name="nearby_timeout_applied">অনেক সময় লেগেছে, কিন্তু কাজটি হয়ে গেছে।</string>
+    <string name="nearby_timeout_not_applied">অনেক সময় লেগেছে এবং কাজটি হয়নি। আবার চেষ্টা করুন।</string>
+    <string name="nearby_timeout_unknown_on">অনেক সময় লেগেছে এবং ফলাফল নিশ্চিত করা যায়নি। আপনি তবুও দেখা যেতে শুরু করতে পারেন — কিছুক্ষণ পরে এই স্ক্রিন আবার দেখুন, চালু হয়ে থাকলে এখান থেকে বন্ধ করুন।</string>
+    <string name="nearby_timeout_unknown_off">অনেক সময় লেগেছে এবং ফলাফল নিশ্চিত করা যায়নি। আপনি এখনো দেখা যেতে পারেন — কিছুক্ষণ পরে এই স্ক্রিন আবার দেখে বন্ধ করার চেষ্টা করুন।</string>
+    <string name="nearby_remove_timeout_still_on">অনেক সময় লেগেছে এবং আপনার তালিকা এখনো আছে, তাই আপনি এখনো দেখা যাচ্ছেন। আবার চেষ্টা করুন।</string>
+    <string name="nearby_timeout_unknown_phone_on">অনেক সময় লেগেছে এবং ফলাফল নিশ্চিত করা যায়নি। আপনার নম্বর তবুও দেখা যেতে পারে — কিছুক্ষণ পরে এই স্ক্রিন আবার দেখুন।</string>
+    <string name="nearby_timeout_unknown_phone_off">অনেক সময় লেগেছে এবং আপনার নম্বর সরানো হয়েছে কিনা নিশ্চিত করা যায়নি। কাছের আইনজীবীদের কাছে এটি এখনো দেখা যেতে পারে — আবার বন্ধ করার চেষ্টা করুন।</string>
+    <string name="nearby_empty_body_capped">যাচাই করা তালিকায় কোনো আইনজীবী পাওয়া যায়নি, কিন্তু তালিকা এত বেশি ছিল যে সব যাচাই করা যায়নি, তাই ২০ কিমির মধ্যে কেউ থাকতেও পারেন। পরে আবার খুঁজে দেখুন।</string>
+    <string name="nearby_results_capped">এই এলাকার প্রথম ২০০টি তালিকা দেখানো হচ্ছে — এখানে দেখানোর চেয়ে কাছাকাছি আরও আইনজীবী থাকতে পারেন।</string>
+    <string name="nearby_no_sms_app">এই ফোনে কোনো মেসেজিং অ্যাপ পাওয়া যায়নি।</string>
 </resources>

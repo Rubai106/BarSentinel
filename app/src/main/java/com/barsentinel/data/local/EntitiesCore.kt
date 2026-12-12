@@ -1,5 +1,6 @@
 package com.barsentinel.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 
@@ -19,17 +20,22 @@ data class UserEntity(
     @androidx.room.PrimaryKey val id: String,
     val displayName: String,
     /** Sign-in email. The password lives in Firebase only, never here. */
+    @ColumnInfo(defaultValue = "''")
     val email: String,
     /** Kept for compatibility with the earlier phone sign-in; empty for email accounts. */
     val phone: String,
     val language: String,
     val createdAtEpochMillis: Long,
     /** Self-declared practice details, typed by the advocate on the Profile screen. */
+    @ColumnInfo(defaultValue = "''")
     val chamber: String = "",
+    @ColumnInfo(defaultValue = "''")
     val practiceAreas: String = "",
     /** Four-digit year, as typed by the advocate. Empty when not given. */
+    @ColumnInfo(defaultValue = "''")
     val enrolmentYear: String = "",
     /** Local file path of the profile photo in internal storage, never a URL. */
+    @ColumnInfo(defaultValue = "''")
     val photoPath: String = ""
 )
 
@@ -41,6 +47,7 @@ data class ContactEntity(
     val phone: String,
     val relationshipLabel: String,
     /** Owning account uid (v5). "" only on rows predating scoping that could not be attributed. */
+    @ColumnInfo(defaultValue = "''")
     val ownerId: String = ""
 )
 

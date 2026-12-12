@@ -49,6 +49,9 @@ class SosVideoRecorder {
     private var outputFile: File? = null
     private var startDeferred: CompletableDeferred<Boolean>? = null
     private var finalizeDeferred: CompletableDeferred<Boolean>? = null
+    /** Set by release() to abort a start still in flight. */
+    @Volatile private var startCancelled = false
+    @Volatile private var startInFlight = false
 
     /** True while the camera is recording video. */
     var isRecording: Boolean = false
@@ -65,7 +68,21 @@ class SosVideoRecorder {
         outputFile: File,
         context: Context
     ): Boolean {
-        if (isRecording) return false
+        if (isRecording || startInFlight) return false
+        startInFlight = true
+        startCancelled = false
+        try {
+            return startInternal(lifecycleOwner, outputFile, context)
+        } finally {
+            startInFlight = false
+        }
+    }
+
+    private suspend fun startInternal(
+        lifecycleOwner: LifecycleOwner,
+        outputFile: File,
+        context: Context
+    ): Boolean {
         val provider = try {
             awaitCameraProvider(context)
         } catch (_: Exception) {
@@ -102,7 +119,7 @@ class SosVideoRecorder {
                 false
             }
         }
-        if (!bound) {
+        if (!bound || startCancelled) {
             unbind(provider)
             releaseState()
             return false
@@ -145,8 +162,11 @@ class SosVideoRecorder {
         val recordingStarted = withTimeoutOrNull(START_TIMEOUT_MILLIS) {
             started.await()
         } == true
-        if (!recordingStarted) {
+        if (!recordingStarted || startCancelled) {
+            // Stop and wait (bounded) for finalize before unbinding, so
+            // nothing is still writing when the caller deletes the file.
             runCatching { activeRecording.stop() }
+            withTimeoutOrNull(STOP_TIMEOUT_MILLIS) { finalized.await() }
             unbind(provider)
             releaseState()
             return false
@@ -181,8 +201,13 @@ class SosVideoRecorder {
         return if (finalizedCleanly) file else null
     }
 
-    /** Stops recording without returning a file: the onCleared safety net. */
+    /**
+     * Stops recording without returning a file: the onCleared safety
+     * net. Also cancels a start still in flight, so the camera can
+     * never begin recording after the screen is gone.
+     */
     fun release() {
+        startCancelled = true
         if (isRecording) {
             runCatching { recording?.stop() }
         }

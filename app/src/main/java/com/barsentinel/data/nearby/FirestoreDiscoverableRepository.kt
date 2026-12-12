@@ -39,9 +39,23 @@ class FirestoreDiscoverableRepository(context: Context) {
     enum class NearbyError {
         NOT_CONFIGURED,
         RULES_NOT_PUBLISHED,
+        /** The payload itself breaks the listing caps; not a rules problem. */
+        INVALID_LISTING,
         TIMED_OUT,
         FAILED
     }
+
+    /** One fetch: the parsed listings, and whether more may exist beyond the cap. */
+    data class FetchResult(
+        val listings: List<NearbyAdvocates.Listing>,
+        val maybeMore: Boolean
+    )
+
+    /** The advocate's own listing as the server currently holds it. */
+    data class OwnListing(
+        val exists: Boolean,
+        val listing: NearbyAdvocates.Listing?
+    )
 
     sealed interface Result<out T> {
         data class Ok<T>(val value: T) : Result<T>
@@ -57,6 +71,22 @@ class FirestoreDiscoverableRepository(context: Context) {
             NearbyError.FAILED
         }
 
+    /**
+     * A PERMISSION_DENIED on a payload that already respects every
+     * cap the rules enforce can only be the rules; a payload that
+     * breaks a cap is reported as what it is, never as unpublished
+     * rules.
+     */
+    private fun publishErrorOf(e: Exception, payload: Map<String, Any>): NearbyError =
+        if (e is FirebaseFirestoreException &&
+            e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED &&
+            !NearbyAdvocates.payloadRespectsCaps(payload)
+        ) {
+            NearbyError.INVALID_LISTING
+        } else {
+            errorOf(e)
+        }
+
     /** One fresh fix (fine or approximate), never cached/stale. */
     suspend fun currentFix(): LiveLocationFix? = locationWriter.currentFix()
 
@@ -67,6 +97,9 @@ class FirestoreDiscoverableRepository(context: Context) {
      */
     suspend fun publish(uid: String, payload: Map<String, Any>): Result<Unit> {
         if (!isConfigured) return Result.Failed(NearbyError.NOT_CONFIGURED)
+        if (!NearbyAdvocates.payloadRespectsCaps(payload)) {
+            return Result.Failed(NearbyError.INVALID_LISTING)
+        }
         return try {
             var done = false
             withTimeoutOrNull(WRITE_TIMEOUT_MILLIS) {
@@ -77,7 +110,7 @@ class FirestoreDiscoverableRepository(context: Context) {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            Result.Failed(errorOf(error))
+            Result.Failed(publishErrorOf(error, payload))
         }
     }
 
@@ -103,20 +136,68 @@ class FirestoreDiscoverableRepository(context: Context) {
     }
 
     /**
-     * All current listings, parsed strictly (malformed documents are
-     * dropped, never shown). Bounded so a huge collection cannot hang
-     * the screen; distance/staleness filtering happens in the domain.
+     * Current listings near [nearCellLat], parsed strictly (malformed
+     * documents are dropped, never shown). The query is bounded to
+     * the latitude cells that can be within range — a single-field
+     * range, so no composite index is needed — instead of reading an
+     * arbitrary first slice of the whole collection and calling it
+     * "nearby". Still capped, and [FetchResult.maybeMore] says when
+     * the cap may have hidden listings, so an empty result is never
+     * claimed as proof nobody is near. Distance/staleness filtering
+     * happens in the domain.
      */
-    suspend fun fetchListings(): Result<List<NearbyAdvocates.Listing>> {
+    suspend fun fetchListings(nearCellLat: Long): Result<FetchResult> {
         if (!isConfigured) return Result.Failed(NearbyError.NOT_CONFIGURED)
         return try {
             val snapshot = withTimeoutOrNull(READ_TIMEOUT_MILLIS) {
-                db().collection(COLLECTION).limit(MAX_LISTINGS).get().awaitTask()
+                db().collection(COLLECTION)
+                    .whereGreaterThanOrEqualTo(
+                        NearbyAdvocates.FIELD_CELL_LAT,
+                        nearCellLat - CELL_LAT_SPAN
+                    )
+                    .whereLessThanOrEqualTo(
+                        NearbyAdvocates.FIELD_CELL_LAT,
+                        nearCellLat + CELL_LAT_SPAN
+                    )
+                    .limit(MAX_LISTINGS)
+                    .get()
+                    .awaitTask()
             } ?: return Result.Failed(NearbyError.TIMED_OUT)
+            val now = System.currentTimeMillis()
             val listings = snapshot.documents.mapNotNull { document ->
-                document.data?.let { data -> NearbyAdvocates.parseListing(document.id, data) }
+                document.data?.let { data ->
+                    NearbyAdvocates.parseListing(document.id, data, now)
+                }
             }
-            Result.Ok(listings)
+            Result.Ok(
+                FetchResult(
+                    listings = listings,
+                    maybeMore = snapshot.size().toLong() >= MAX_LISTINGS
+                )
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Result.Failed(errorOf(error))
+        }
+    }
+
+    /**
+     * The advocate's own listing as the server holds it now. Used to
+     * reconcile the switches after a write times out: a timeout does
+     * not mean the write failed, so the server — not a guess — decides
+     * what the switch shows.
+     */
+    suspend fun fetchOwn(uid: String): Result<OwnListing> {
+        if (!isConfigured) return Result.Failed(NearbyError.NOT_CONFIGURED)
+        return try {
+            val snapshot = withTimeoutOrNull(READ_TIMEOUT_MILLIS) {
+                db().collection(COLLECTION).document(uid).get().awaitTask()
+            } ?: return Result.Failed(NearbyError.TIMED_OUT)
+            val listing = snapshot.data?.let { data ->
+                NearbyAdvocates.parseListing(uid, data)
+            }
+            Result.Ok(OwnListing(exists = snapshot.exists(), listing = listing))
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -127,6 +208,14 @@ class FirestoreDiscoverableRepository(context: Context) {
     companion object {
         const val COLLECTION = "discoverable"
         const val MAX_LISTINGS = 200L
+
+        /**
+         * Latitude cells either side of the searcher that can hold a
+         * listing within [NearbyAdvocates.MAX_DISTANCE_KM]: 20 km is
+         * about 18 cells of 0.01°, plus margin for the cell centre
+         * offset the distance is measured to.
+         */
+        const val CELL_LAT_SPAN = 20L
         const val WRITE_TIMEOUT_MILLIS = 20_000L
         const val READ_TIMEOUT_MILLIS = 20_000L
     }

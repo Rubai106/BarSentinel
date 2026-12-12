@@ -4,12 +4,27 @@ rules_version = '2';
 // the per-user phone record and nearby-advocate listings. Apply in
 // the Firebase console:
 // Firestore Database -> Rules -> paste this file -> Publish.
-// REPUBLISH REQUIRED for the fixes below; the app also works under
-// the previous rules where possible (decline writes buddyUid, resend
-// uses a new doc id, accept does not write the mirror, watching
-// queries by buddyPhone). Nearby advocates does NOT work until the
-// discoverable rules below are published; the app says so plainly
-// instead of showing fake results.
+//
+// History: the previous version of this file WAS republished on
+// 12 Dec 2026 (E2E rewrite + discoverable listings; location only
+// while escalating/SOS or LIVE+sharing). THIS version hardens it
+// further and is NOT published yet — Rubai must republish for the
+// changes below to take effect:
+//   - the mirror buddy-binding carve-out is removed (any signed-in
+//     user could bind themselves as buddyUid on an unbound mirror;
+//     the app never relied on it — the advocate binds buddyUid on
+//     their next mirror push);
+//   - key allowlists + type validation for users, proposals and
+//     envelopeMirrors (including the mirror's expectedEnd, so plan
+//     extensions reach the buddy), mirroring exactly the fields the
+//     app writes
+//     (FirestoreBuddyRepository payload builders, LocationMirrorWriter,
+//     LocationSharing publish/clear payloads);
+//   - discoverable updatedAt may not be in the future (5-minute
+//     clock-skew allowance), so a listing cannot be made to look
+//     fresh forever.
+// Until republished, the app keeps working under the 12 Dec rules:
+// every payload it writes already fits the allowlists below.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -19,8 +34,12 @@ service cloud.firestore {
     }
 
     function ownPhone() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid))
-        .data.get('phone', '');
+      // A buddy who never saved a phone has no users doc: return ''
+      // instead of erroring the whole rule evaluation.
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid))
+            .data.get('phone', '')
+        : '';
     }
 
     function isAdvocateOfProposal() {
@@ -38,15 +57,143 @@ service cloud.firestore {
     // sharingOn. A stale sosAt alone never keeps location alive, and
     // closed envelopes must carry no location.
     function locationAllowed(data) {
-      return data.get('lastKnownLat', null) == null
-        && data.get('lastKnownLng', null) == null
+      return (data.get('lastKnownLat', null) == null
+          && data.get('lastKnownLng', null) == null)
         || data.get('status', '') == 'ESCALATING'
         || (data.get('status', '') == 'LIVE'
             && data.get('sharingOn', false) == true);
     }
 
+    function optString(data, key, maxSize) {
+      return data.get(key, null) == null
+        || (data.get(key, null) is string
+            && data.get(key, '').size() <= maxSize);
+    }
+
+    function optPositiveInt(data, key) {
+      return data.get(key, null) == null
+        || (data.get(key, null) is int && data.get(key, 0) > 0);
+    }
+
+    // users/{uid}: saveOwnPhone {phone, updatedAt}, clearOwnPhone
+    // {phone deleted, updatedAt}, saveUserRecord {displayName,
+    // phone, updatedAt}. Nothing else is ever written.
+    function validUser(data) {
+      return data.keys().hasOnly(['displayName', 'phone', 'updatedAt'])
+        && optString(data, 'displayName', 200)
+        && optString(data, 'phone', 32)
+        && data.updatedAt is int
+        && data.updatedAt > 0;
+    }
+
+    // proposals/{id}: Proposal.toMap writes exactly these 16 keys;
+    // the answer update touches only status/buddyUid/decidedAt.
+    // graceMinutes/buddyUid/decidedAt may be null (older proposals
+    // may lack graceMinutes entirely — the mirror carries it).
+    function validProposal(data) {
+      return data.keys().hasOnly([
+          'envelopeId', 'version', 'advocateUid', 'advocateName',
+          'buddyPhone', 'buddyUid', 'envelopeType', 'areaLabel',
+          'start', 'expectedEnd', 'intervalMinutes', 'graceMinutes',
+          'tier', 'status', 'createdAt', 'decidedAt'
+        ])
+        && data.envelopeId is string
+        && data.envelopeId.size() > 0
+        && data.envelopeId.size() <= 128
+        && data.version is int
+        && data.version >= 1
+        && data.advocateUid is string
+        && data.advocateUid.size() > 0
+        && data.advocateUid.size() <= 128
+        && data.advocateName is string
+        && data.advocateName.size() <= 200
+        && data.buddyPhone is string
+        && data.buddyPhone.size() > 0
+        && data.buddyPhone.size() <= 32
+        && optString(data, 'buddyUid', 128)
+        && data.envelopeType is string
+        && data.envelopeType.size() <= 50
+        && data.areaLabel is string
+        && data.areaLabel.size() <= 500
+        && data.start is int
+        && data.start > 0
+        && data.expectedEnd is int
+        && data.expectedEnd > 0
+        && data.intervalMinutes is int
+        && data.intervalMinutes >= 1
+        && data.intervalMinutes <= 10080
+        && (data.get('graceMinutes', null) == null
+            || (data.get('graceMinutes', null) is int
+                && data.get('graceMinutes', -1) >= 0
+                && data.get('graceMinutes', 0) <= 10080))
+        && data.tier is string
+        && data.tier.size() <= 50
+        && data.status in ['PENDING', 'ACCEPTED', 'DECLINED']
+        && data.createdAt is int
+        && data.createdAt > 0
+        && optPositiveInt(data, 'decidedAt');
+    }
+
+    // envelopeMirrors/{envelopeId}: union of EnvelopeMirror
+    // .toStatusMap, LocationSharing publish/clear payloads,
+    // LocationMirrorWriter fallback creation and the sign-out
+    // clear. Optional fields may be absent (merge writes omit
+    // them; deletes remove them).
+    function validMirror(data, envelopeId) {
+      return data.keys().hasOnly([
+          'envelopeId', 'advocateUid', 'buddyUid', 'status',
+          'lastCheckInAt', 'nextCheckInDue', 'sosAt', 'sosCategory',
+          'advocatePhone', 'trustedContactPhone', 'graceMinutes',
+          'expectedEnd',
+          'lastKnownLat', 'lastKnownLng', 'locationUpdatedAt',
+          'locationAccuracyMeters', 'sharingOn', 'updatedAt'
+        ])
+        && data.get('envelopeId', envelopeId) == envelopeId
+        && data.advocateUid is string
+        && data.advocateUid.size() > 0
+        && data.advocateUid.size() <= 128
+        && optString(data, 'buddyUid', 128)
+        && data.status in [
+          'DRAFT', 'PROPOSED', 'LIVE', 'ACTIVE', 'ESCALATING',
+          'CLOSED_SAFE', 'CLOSED_SOS', 'EXPIRED'
+        ]
+        && optPositiveInt(data, 'expectedEnd')
+        && optPositiveInt(data, 'lastCheckInAt')
+        && optPositiveInt(data, 'nextCheckInDue')
+        && optPositiveInt(data, 'sosAt')
+        && optString(data, 'sosCategory', 50)
+        && optString(data, 'advocatePhone', 32)
+        && optString(data, 'trustedContactPhone', 32)
+        && (data.get('graceMinutes', null) == null
+            || (data.get('graceMinutes', null) is int
+                && data.get('graceMinutes', -1) >= 0
+                && data.get('graceMinutes', 0) <= 10080))
+        && (data.get('lastKnownLat', null) == null
+            || (data.get('lastKnownLat', null) is number
+                && data.get('lastKnownLat', 0) >= -90
+                && data.get('lastKnownLat', 0) <= 90))
+        && (data.get('lastKnownLng', null) == null
+            || (data.get('lastKnownLng', null) is number
+                && data.get('lastKnownLng', 0) >= -180
+                && data.get('lastKnownLng', 0) <= 180))
+        // Coordinates come as a pair or not at all.
+        && ((data.get('lastKnownLat', null) == null)
+            == (data.get('lastKnownLng', null) == null))
+        && optPositiveInt(data, 'locationUpdatedAt')
+        && (data.get('locationAccuracyMeters', null) == null
+            || (data.get('locationAccuracyMeters', null) is number
+                && data.get('locationAccuracyMeters', -1) >= 0
+                && data.get('locationAccuracyMeters', 0) <= 100000))
+        && (data.get('sharingOn', null) == null
+            || data.get('sharingOn', null) is bool)
+        && data.updatedAt is int
+        && data.updatedAt > 0;
+    }
+
     match /users/{uid} {
-      allow read, create, update: if signedIn() && request.auth.uid == uid;
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && validUser(request.resource.data);
       allow delete: if signedIn() && request.auth.uid == uid;
     }
 
@@ -55,20 +202,21 @@ service cloud.firestore {
       // Create: own proposal, PENDING, unbound, undecided. Resend is
       // a NEW doc id, so create never overwrites an answered request.
       allow create: if signedIn()
+        && validProposal(request.resource.data)
         && request.resource.data.advocateUid == request.auth.uid
         && request.resource.data.status == 'PENDING'
         && request.resource.data.get('buddyUid', null) == null
-        && request.resource.data.get('decidedAt', null) == null
-        && request.resource.data.buddyPhone is string
-        && request.resource.data.envelopeId is string;
+        && request.resource.data.get('decidedAt', null) == null;
       // Answer once (accept or decline), buddy only, binding own uid.
       allow update: if isBuddyOfProposal()
         && resource.data.status == 'PENDING'
         && request.resource.data.status in ['ACCEPTED', 'DECLINED']
         && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['status', 'buddyUid', 'decidedAt'])
-        && request.resource.data.buddyUid == request.auth.uid;
-      // Advocate may delete own proposal (account deletion cleanup).
+        && request.resource.data.buddyUid == request.auth.uid
+        && validProposal(request.resource.data);
+      // Advocate may delete own proposal (account deletion cleanup,
+      // and superseding the old request on a buddy switch).
       allow delete: if isAdvocateOfProposal();
     }
 
@@ -77,27 +225,20 @@ service cloud.firestore {
         resource.data.advocateUid == request.auth.uid ||
         resource.data.get('buddyUid', '') == request.auth.uid
       );
-      // Create: only as oneself, location scoped.
+      // Create: only as oneself, location scoped, allowlisted.
       allow create: if signedIn()
         && request.resource.data.get('advocateUid', '') == request.auth.uid
+        && validMirror(request.resource.data, envelopeId)
         && locationAllowed(request.resource.data);
       // Update: takeover guard — existing mirror must already be
-      // yours; advocateUid cannot change. Narrow buddy-binding
-      // carve-out: the accepted buddy may set ONLY buddyUid to their
-      // own uid (+updatedAt) when it is not yet bound. (App does not
-      // rely on this; advocate binds on next push.)
-      allow update: if signedIn() && (
-        (
-          resource.data.advocateUid == request.auth.uid
-          && request.resource.data.get('advocateUid', '') == request.auth.uid
-          && locationAllowed(request.resource.data)
-        ) || (
-          resource.data.get('buddyUid', null) == null
-          && request.resource.data.get('buddyUid', '') == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['buddyUid', 'updatedAt'])
-        )
-      );
+      // yours and advocateUid cannot change. No buddy-binding
+      // carve-out: only the advocate writes the mirror, and the
+      // advocate binds buddyUid on their next push after acceptance.
+      allow update: if signedIn()
+        && resource.data.advocateUid == request.auth.uid
+        && request.resource.data.get('advocateUid', '') == request.auth.uid
+        && validMirror(request.resource.data, envelopeId)
+        && locationAllowed(request.resource.data);
       // Advocate may delete own mirror (sign-out/delete cleanup).
       allow delete: if signedIn()
         && resource.data.advocateUid == request.auth.uid;
@@ -132,7 +273,10 @@ service cloud.firestore {
           && data.get('phone', '') is string
           && data.get('phone', '').size() <= 20
           && data.updatedAt is int
-          && data.updatedAt > 0;
+          && data.updatedAt > 0
+          // Not future-dated (5 min clock skew): a listing must not
+          // be able to pose as fresh indefinitely.
+          && data.updatedAt <= request.time.toMillis() + 300000;
       }
 
       allow read: if signedIn();

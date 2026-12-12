@@ -1,7 +1,10 @@
 package com.barsentinel.data.buddy
 
 import android.content.Context
+import com.barsentinel.R
 import com.barsentinel.data.auth.awaitTask
+import com.barsentinel.data.location.wrapStoredLocale
+import com.barsentinel.data.settings.SettingsStore
 import com.barsentinel.domain.buddy.BuddyListEvent
 import com.barsentinel.domain.buddy.BuddyListState
 import com.barsentinel.domain.buddy.BuddyListStateMachine
@@ -16,6 +19,9 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -58,13 +64,43 @@ class FirestoreBuddyRepository(context: Context) : BuddyRepository {
 
     private fun db(): FirebaseFirestore = FirebaseFirestore.getInstance()
 
-    private val notConfigured = BuddyResult.Failed(
-        "Firebase is not set up on this build, so buddy requests cannot be sent. " +
-            "Rebuild with google-services.json in the app folder."
+    /**
+     * Why a buddy write failed, as a code. The repository resolves the
+     * code to a string resource in the advocate's stored language —
+     * raw English and raw exception messages never reach the screen.
+     * (BuddyResult.Failed carries the resolved text because its
+     * consumers display it directly.)
+     */
+    private enum class BuddyError(val stringRes: Int) {
+        NOT_CONFIGURED(R.string.buddy_error_not_configured),
+        TIMEOUT(R.string.buddy_error_timeout),
+        OFFLINE(R.string.buddy_error_offline),
+        REQUEST_GONE(R.string.buddy_error_request_gone),
+        ALREADY_ANSWERED(R.string.buddy_error_already_answered),
+        GENERIC(R.string.buddy_error_generic)
+    }
+
+    private class CodedBuddyException(val error: BuddyError) : Exception()
+
+    private fun failed(error: BuddyError): BuddyResult.Failed = BuddyResult.Failed(
+        wrapStoredLocale(appContext).getString(error.stringRes)
     )
 
-    private fun failure(e: Exception): BuddyResult.Failed =
-        BuddyResult.Failed("That did not work (${e.message ?: "unknown error"}). Try again.")
+    private val notConfigured: BuddyResult.Failed
+        get() = failed(BuddyError.NOT_CONFIGURED)
+
+    private fun failure(e: Exception): BuddyResult.Failed = failed(
+        when {
+            e is CodedBuddyException -> e.error
+            e is FirebaseFirestoreException &&
+                e.code == FirebaseFirestoreException.Code.UNAVAILABLE ->
+                BuddyError.OFFLINE
+            e is FirebaseFirestoreException &&
+                e.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+                BuddyError.TIMEOUT
+            else -> BuddyError.GENERIC
+        }
+    )
 
     /** Queues the write in Firestore (offline-safe), bounded await. */
     private suspend fun write(block: suspend () -> Unit): BuddyResult {
@@ -80,7 +116,7 @@ class FirestoreBuddyRepository(context: Context) : BuddyRepository {
         } catch (error: Exception) {
             return failure(error)
         }
-        if (!completed) return BuddyResult.Failed(TIMEOUT_MESSAGE)
+        if (!completed) return failed(BuddyError.TIMEOUT)
         return BuddyResult.Ok
     }
 
@@ -131,8 +167,28 @@ class FirestoreBuddyRepository(context: Context) : BuddyRepository {
 
     override suspend fun sendProposal(proposal: Proposal): BuddyResult {
         if (!isConfigured) return notConfigured
+        // Record the proposal id locally BEFORE the write: offline, the
+        // write times out on screen but stays queued in Firestore, and
+        // acceptance observation/binding must still find this exact
+        // document when it lands.
+        runCatching {
+            SettingsStore(appContext).saveProposalId(
+                proposal.envelopeId, proposal.version, proposal.id
+            )
+        }
         return write {
             db().collection("proposals").document(proposal.id).set(proposal.toMap()).awaitTask()
+        }
+    }
+
+    override suspend fun deleteProposal(proposalId: String): BuddyResult {
+        if (!isConfigured) return notConfigured
+        return write {
+            // Deleting a missing doc succeeds in Firestore, so a
+            // proposal already gone (account purge, earlier switch)
+            // needs no special case.
+            db().collection("proposals").document(proposalId)
+                .delete().awaitTask()
         }
     }
 
@@ -160,9 +216,26 @@ class FirestoreBuddyRepository(context: Context) : BuddyRepository {
                         emit(BuddyListEvent.ListenerFailed)
                         return@addSnapshotListener
                     }
+                    val now = System.currentTimeMillis()
                     val list = snapshot?.documents
                         ?.mapNotNull { it.toProposal() }
                         ?.filter { it.status == ProposalStatus.PENDING }
+                        // A request whose plan has already ended is
+                        // stale: accepting it watches nothing.
+                        ?.filter {
+                            it.expectedEndEpochMillis <= 0L ||
+                                it.expectedEndEpochMillis >= now
+                        }
+                        // Superseded versions of one envelope collapse
+                        // to the latest version (then latest attempt).
+                        ?.groupBy { it.envelopeId }
+                        ?.values
+                        ?.map { versions ->
+                            versions.maxWith(
+                                compareBy<Proposal> { it.version }
+                                    .thenBy { it.createdAtEpochMillis }
+                            )
+                        }
                         ?.sortedByDescending { it.createdAtEpochMillis }
                         ?: emptyList()
                     emit(BuddyListEvent.Snapshot(list))
@@ -197,9 +270,9 @@ class FirestoreBuddyRepository(context: Context) : BuddyRepository {
                 val proposalRef = db().collection("proposals").document(proposalId)
                 val snapshot = transaction.get(proposalRef)
                 val proposal = snapshot.toProposal()
-                    ?: throw IllegalStateException("This request no longer exists.")
+                    ?: throw CodedBuddyException(BuddyError.REQUEST_GONE)
                 if (proposal.status != ProposalStatus.PENDING) {
-                    throw IllegalStateException("This request was already answered.")
+                    throw CodedBuddyException(BuddyError.ALREADY_ANSWERED)
                 }
                 transaction.update(proposalRef, mapOf(
                     "status" to ProposalStatus.ACCEPTED,
@@ -222,9 +295,9 @@ class FirestoreBuddyRepository(context: Context) : BuddyRepository {
                 val proposalRef = db().collection("proposals").document(proposalId)
                 val snapshot = transaction.get(proposalRef)
                 val proposal = snapshot.toProposal()
-                    ?: throw IllegalStateException("This request no longer exists.")
+                    ?: throw CodedBuddyException(BuddyError.REQUEST_GONE)
                 if (proposal.status != ProposalStatus.PENDING) {
-                    throw IllegalStateException("This request was already answered.")
+                    throw CodedBuddyException(BuddyError.ALREADY_ANSWERED)
                 }
                 transaction.update(proposalRef, mapOf(
                     "status" to ProposalStatus.DECLINED,
@@ -279,8 +352,22 @@ class FirestoreBuddyRepository(context: Context) : BuddyRepository {
                     }
                     val list = snapshot?.documents
                         ?.mapNotNull { it.toProposal() }
+                        // Bound to THIS buddy uid only. A replaced buddy
+                        // loses mirror access when the advocate binds
+                        // the new buddyUid on the mirror (rules), even
+                        // though their old accepted proposal row remains
+                        // theirs to read.
                         ?.filter {
                             it.status == ProposalStatus.ACCEPTED && it.buddyUid == buddyUid
+                        }
+                        // One row per envelope: the latest version.
+                        ?.groupBy { it.envelopeId }
+                        ?.values
+                        ?.map { versions ->
+                            versions.maxWith(
+                                compareBy<Proposal> { it.version }
+                                    .thenBy { it.createdAtEpochMillis }
+                            )
                         }
                         ?.sortedByDescending { it.createdAtEpochMillis }
                         ?: emptyList()
@@ -337,33 +424,94 @@ class FirestoreBuddyRepository(context: Context) : BuddyRepository {
         envelopeIds: List<String>
     ): BuddyResult {
         if (!isConfigured) return notConfigured
-        var firstFailure: BuddyResult.Failed? = null
-        for (envelopeId in envelopeIds.distinct()) {
-            val result = write {
-                val payload = mapOf<String, Any?>(
-                    LocationSharing.FIELD_LAT to FieldValue.delete(),
-                    LocationSharing.FIELD_LNG to FieldValue.delete(),
-                    LocationSharing.FIELD_LOCATION_UPDATED_AT to FieldValue.delete(),
-                    LocationSharing.FIELD_LOCATION_ACCURACY to FieldValue.delete(),
-                    LocationSharing.FIELD_SHARING_ON to false,
-                    "advocatePhone" to FieldValue.delete(),
-                    "trustedContactPhone" to FieldValue.delete(),
-                    "updatedAt" to System.currentTimeMillis()
-                )
-                try {
-                    db().collection("envelopeMirrors").document(envelopeId)
-                        .update(payload).awaitTask()
-                } catch (e: FirebaseFirestoreException) {
-                    if (e.code != FirebaseFirestoreException.Code.NOT_FOUND) throw e
+        // Also clear mirrors this account owns that local ids do not
+        // know about (envelope deleted locally, another phone): query
+        // by advocateUid and union with the known ids. A failed query
+        // is a failure, not silent success.
+        val queriedIds = queryIds("envelopeMirrors", "advocateUid", uid)
+            ?: return failed(BuddyError.TIMEOUT)
+        val ids = (envelopeIds + queriedIds).distinct()
+        // Parallel: sequential bounded writes could hang sign-out for
+        // WRITE_TIMEOUT x N envelopes.
+        val results = coroutineScope {
+            ids.map { envelopeId ->
+                async {
+                    write {
+                        val payload = mapOf<String, Any?>(
+                            LocationSharing.FIELD_LAT to FieldValue.delete(),
+                            LocationSharing.FIELD_LNG to FieldValue.delete(),
+                            LocationSharing.FIELD_LOCATION_UPDATED_AT to FieldValue.delete(),
+                            LocationSharing.FIELD_LOCATION_ACCURACY to FieldValue.delete(),
+                            LocationSharing.FIELD_SHARING_ON to false,
+                            "advocatePhone" to FieldValue.delete(),
+                            "trustedContactPhone" to FieldValue.delete(),
+                            "updatedAt" to System.currentTimeMillis()
+                        )
+                        try {
+                            db().collection("envelopeMirrors").document(envelopeId)
+                                .update(payload).awaitTask()
+                        } catch (e: FirebaseFirestoreException) {
+                            if (e.code != FirebaseFirestoreException.Code.NOT_FOUND) throw e
+                        }
+                    }
                 }
-            }
-            if (result is BuddyResult.Failed && firstFailure == null) firstFailure = result
+            }.awaitAll()
         }
         val phoneResult = clearOwnPhone(uid)
-        if (phoneResult is BuddyResult.Failed && firstFailure == null) {
-            firstFailure = phoneResult
+        return (results + phoneResult)
+            .filterIsInstance<BuddyResult.Failed>()
+            .firstOrNull() ?: BuddyResult.Ok
+    }
+
+    /**
+     * Account-deletion purge: DELETE this account's cloud copies —
+     * proposals it sent, envelope mirrors it owns (a LIVE mirror must
+     * not keep alerting the buddy after deletion), and the users/{uid}
+     * phone-lookup record — not just clear fields. Ids are queried by
+     * advocateUid so copies local state does not know about go too;
+     * [envelopeIds] are attempted as well. The discoverability listing
+     * is removed by AccountCleanup. Proposals where this account is
+     * the BUDDY belong to the advocate and rules rightly refuse their
+     * deletion; they are not touched.
+     */
+    suspend fun purgeAccountData(
+        uid: String,
+        envelopeIds: List<String>
+    ): BuddyResult {
+        if (!isConfigured) return notConfigured
+        val proposalIds = queryIds("proposals", "advocateUid", uid)
+            ?: return failed(BuddyError.TIMEOUT)
+        val mirrorIds = queryIds("envelopeMirrors", "advocateUid", uid)
+            ?: return failed(BuddyError.TIMEOUT)
+        val refs = proposalIds.map { db().collection("proposals").document(it) } +
+            (mirrorIds + envelopeIds).distinct()
+                .map { db().collection("envelopeMirrors").document(it) } +
+            db().collection("users").document(uid)
+        val results = refs.chunked(400).map { chunk ->
+            write {
+                val batch = db().batch()
+                chunk.forEach { batch.delete(it) }
+                batch.commit().awaitTask()
+            }
         }
-        return firstFailure ?: BuddyResult.Ok
+        return results.filterIsInstance<BuddyResult.Failed>().firstOrNull()
+            ?: BuddyResult.Ok
+    }
+
+    /** Document ids in [collection] where [field] == [value]; null on timeout/failure. */
+    private suspend fun queryIds(
+        collection: String,
+        field: String,
+        value: String
+    ): List<String>? = try {
+        withTimeoutOrNull(LIST_LOAD_TIMEOUT_MILLIS) {
+            db().collection(collection).whereEqualTo(field, value)
+                .get().awaitTask().documents.map { it.id }
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        null
     }
 
     companion object {
@@ -389,17 +537,6 @@ class FirestoreBuddyRepository(context: Context) : BuddyRepository {
          */
         const val MIRROR_FIRST_SNAPSHOT_TIMEOUT_MILLIS = 5_000L
 
-        /**
-         * Offline, no write is attempted at all — so this can honestly
-         * say nothing was sent. (A timed-out write cannot say that:
-         * Firestore keeps it queued and it may still land.)
-         */
-        const val OFFLINE_MESSAGE =
-            "You're offline — this is saved on this phone and will sync when you're back online."
-
-        /** A write that stalled past the bound; Firestore keeps it queued. */
-        const val TIMEOUT_MESSAGE =
-            "Saved on this phone — it will sync when the connection returns."
     }
 }
 
@@ -423,7 +560,7 @@ private fun Proposal.toMap(): Map<String, Any?> = mapOf(
     "decidedAt" to decidedAtEpochMillis
 )
 
-/** Status payload: location omitted unless SOS/clear; nulls omitted except explicit clears. */
+/** Status payload: location omitted unless SOS/clear. Null buddy/next-due/phones are explicit deletes, so a replaced buddy or removed number never persists on the mirror. */
 private fun EnvelopeMirror.toStatusMap(
     includeLocation: Boolean,
     clearLocation: Boolean,
@@ -436,23 +573,32 @@ private fun EnvelopeMirror.toStatusMap(
         "status" to status,
         "updatedAt" to updatedAtEpochMillis
     )
-    buddyUid?.let { payload["buddyUid"] = it }
+    payload["buddyUid"] = buddyUid ?: FieldValue.delete()
     lastCheckInAtEpochMillis?.let { payload["lastCheckInAt"] = it }
-    nextCheckInDueEpochMillis?.let { payload["nextCheckInDue"] = it }
+    payload["nextCheckInDue"] = nextCheckInDueEpochMillis ?: FieldValue.delete()
     graceMinutes?.let { payload["graceMinutes"] = it }
+    // Current expected end (extensions included), so the buddy sees
+    // the plan move; omitted when the caller does not know it, never
+    // deleted — a status write must not wipe a known end.
+    expectedEndEpochMillis?.takeIf { it > 0L }
+        ?.let { payload["expectedEnd"] = it }
     if (clearSos) {
         payload["sosAt"] = FieldValue.delete()
         payload["sosCategory"] = FieldValue.delete()
     } else {
-        sosAtEpochMillis?.let { payload["sosAt"] = it }
-        sosCategory?.let { payload["sosCategory"] = it }
+        payload["sosAt"] = sosAtEpochMillis ?: FieldValue.delete()
+        payload["sosCategory"] = sosCategory ?: FieldValue.delete()
     }
-    if (clearPhones) {
+    // The advocate's own phone is shared with the bound buddy; a
+    // trusted contact's number is NOT: nobody designated that contact
+    // for sharing, so the field is always deleted here whatever the
+    // caller put in the mirror. (SOS SMS still goes to contacts
+    // directly from this phone; that is the advocate's own send.)
+    payload["trustedContactPhone"] = FieldValue.delete()
+    if (clearPhones || advocatePhone.isNullOrBlank()) {
         payload["advocatePhone"] = FieldValue.delete()
-        payload["trustedContactPhone"] = FieldValue.delete()
     } else {
-        advocatePhone?.let { payload["advocatePhone"] = it }
-        trustedContactPhone?.let { payload["trustedContactPhone"] = it }
+        payload["advocatePhone"] = advocatePhone
     }
     when {
         clearLocation -> {
@@ -495,7 +641,9 @@ private fun DocumentSnapshot.toProposal(): Proposal? {
         startEpochMillis = data.long("start") ?: 0L,
         expectedEndEpochMillis = data.long("expectedEnd") ?: 0L,
         intervalMinutes = data.long("intervalMinutes")?.toInt() ?: 0,
-        graceMinutes = data.long("graceMinutes")?.toInt() ?: com.barsentinel.domain.buddy.DEFAULT_GRACE_MINUTES,
+        // Missing grace stays null so MissedCheckIn.graceFor can fall
+        // back to the mirror grace instead of masking it with a default.
+        graceMinutes = data.long("graceMinutes")?.toInt(),
         tier = data.string("tier"),
         status = data.string("status", ProposalStatus.PENDING),
         createdAtEpochMillis = data.long("createdAt") ?: 0L,
@@ -520,6 +668,7 @@ private fun DocumentSnapshot.toMirror(): EnvelopeMirror? {
         locationUpdatedAtEpochMillis = data.long("locationUpdatedAt"),
         locationAccuracyMeters = (data["locationAccuracyMeters"] as? Number)?.toDouble(),
         graceMinutes = data.long("graceMinutes")?.toInt(),
+        expectedEndEpochMillis = data.long("expectedEnd"),
         advocatePhone = data["advocatePhone"] as? String,
         trustedContactPhone = data["trustedContactPhone"] as? String,
         updatedAtEpochMillis = data.long("updatedAt") ?: 0L

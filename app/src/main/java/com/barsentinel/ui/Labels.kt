@@ -83,6 +83,8 @@ fun eventTypeLabel(type: String): String = when (type) {
     "EXTENDED" -> stringResource(R.string.event_extended)
     "REVISED" -> stringResource(R.string.event_revised)
     "SOS" -> stringResource(R.string.event_sos)
+    "BUDDY_CHANGED" -> stringResource(R.string.event_buddy_changed)
+    "EXPIRED" -> stringResource(R.string.event_expired)
     else -> prettyStoredName(type)
 }
 
@@ -123,6 +125,8 @@ fun changedFieldLabel(field: String): String = when (field) {
     "travel" -> stringResource(R.string.field_travel)
     "connectivity" -> stringResource(R.string.field_connectivity)
     "buddy" -> stringResource(R.string.field_buddy)
+    "area" -> stringResource(R.string.field_area)
+    "schedule" -> stringResource(R.string.field_schedule)
     else -> field
 }
 
@@ -272,6 +276,7 @@ fun ProfileValidationError.toUiMessage(): UiMessage = UiMessage.Res(
         ProfileValidationError.NAME_TOO_LONG -> R.string.validation_name_too_long
         ProfileValidationError.PHONE_TOO_SHORT -> R.string.validation_phone_too_short
         ProfileValidationError.PHONE_TOO_LONG -> R.string.validation_phone_too_long
+        ProfileValidationError.PHONE_INVALID -> R.string.validation_phone_invalid
         ProfileValidationError.YEAR_NOT_FOUR_DIGITS -> R.string.validation_year_four_digits
         ProfileValidationError.YEAR_OUT_OF_RANGE -> R.string.validation_year_range
         ProfileValidationError.CHAMBER_TOO_LONG -> R.string.validation_chamber_too_long

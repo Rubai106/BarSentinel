@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_notice_reset_maybe_sent">If an account uses %1$s, a reset email is on its way. Check your inbox for the link.</string>
+    <string name="buddy_error_not_configured">Buddy requests are not set up on this build, so this cannot be sent.</string>
+    <string name="buddy_error_timeout">Saved on this phone — it will sync when the connection returns.</string>
+    <string name="buddy_error_offline">You are offline. This will sync when the connection returns.</string>
+    <string name="buddy_error_request_gone">This request no longer exists.</string>
+    <string name="buddy_error_already_answered">This request was already answered.</string>
+    <string name="buddy_error_generic">That did not work. Try again.</string>
+    <string name="you_sign_out_cleanup_failed">Some shared details could not be cleared. Your buddy may still see your last shared location and phone number until the clear lands, and a discoverability listing can stay visible for about 24 hours. Sign out anyway?</string>
+    <string name="you_sign_out_anyway">Sign out anyway</string>
+    <string name="you_delete_password_title">Enter your password</string>
+    <string name="you_delete_password_body">Deleting your account needs a recent sign-in. Enter your password to continue — nothing has been deleted yet.</string>
+    <string name="you_delete_cloud_failed">Your cloud copies could not be removed, so your account and this phone’s data are still here. Check your connection and try again, or delete the data on this phone only below.</string>
+    <string name="you_delete_reauth_needed">Your cloud copies were removed, but the account still needs your password to finish deleting. Your data on this phone is still here.</string>
+</resources>

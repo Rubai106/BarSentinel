@@ -2,12 +2,15 @@ package com.barsentinel.ui.sos
 
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.resolve
+import com.barsentinel.ui.appLocale
 import com.barsentinel.ui.engagementLabel
 import com.barsentinel.ui.UiMessage
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
 import android.Manifest
+import android.app.Activity
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -55,7 +58,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.clip
@@ -98,7 +100,6 @@ import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.buddy.PhoneNormalization
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
-import com.barsentinel.domain.evidence.EvidenceHash
 import com.barsentinel.domain.settings.SosConfirmationMode
 import com.barsentinel.domain.sos.AudioRecording
 import com.barsentinel.domain.sos.AudioStopReason
@@ -143,7 +144,12 @@ import com.barsentinel.ui.theme.LocalReducedMotion
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -227,9 +233,9 @@ data class SmsQueueItem(val recipientPhone: String, val state: String, val attem
  *
  * Cancelling during the window sends nothing and records nothing.
  * The mirror update is best effort: a Firestore failure never blocks
- * the local timeline record. The envelope's Room status is not changed
- * here — EnvelopeLifecycle defines no LIVE -> ESCALATING transition,
- * and the SOS record lives in the timeline and the mirror.
+ * the local timeline record. Firing moves the envelope LIVE ->
+ * ESCALATING in Room (re-SOS from ESCALATING stays possible), and
+ * the SOS record lives in the timeline and the mirror.
  */
 class SosViewModel(
     private val database: BarSentinelDatabase,
@@ -256,6 +262,13 @@ class SosViewModel(
 
     private val _state = MutableStateFlow(SosUiState())
     val state: StateFlow<SosUiState> = _state.asStateFlow()
+
+    /**
+     * Recording saves run here, not viewModelScope: leaving the screen
+     * stops+saves, and the ViewModel may be cleared before the save
+     * lands — the vault save and temp-file cleanup must still finish.
+     */
+    private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private var holdJob: Job? = null
     private var holdTickerJob: Job? = null
@@ -286,8 +299,19 @@ class SosViewModel(
     private var videoRecordingId: String? = null
     private var videoEnvelopeId: String? = null
     private var videoLifecycleOwner: LifecycleOwner? = null
+    private var videoStartJob: Job? = null
+    /** Stop requested while CameraX is still starting: honoured the moment start lands. */
+    private var pendingVideoStopReason: VideoStopReason? = null
 
     init {
+        // Sweep stale plaintext recording temps (kill mid-recording).
+        saveScope.launch(Dispatchers.IO) {
+            runCatching {
+                val cutoff = System.currentTimeMillis() - 60 * 60_000L
+                File(appContext.cacheDir, "sos-recordings").listFiles()
+                    ?.forEach { if (it.lastModified() < cutoff) it.delete() }
+            }
+        }
         viewModelScope.launch {
             // Owner-scoped: SOS only ever arms on this account's plans.
             val uid = authRepository.currentUser()?.uid
@@ -339,8 +363,7 @@ class SosViewModel(
 
     private fun loadRecipientCount(envelope: EnvelopeEntity) {
         viewModelScope.launch {
-            val buddy = envelope.buddyId?.let { contactDao.getById(it) }
-                ?.takeIf { it.ownerId == envelope.ownerId }
+            val buddy = envelope.buddyId?.let { contactDao.getByIdOwned(it, envelope.ownerId) }
             val contacts = contactDao.getAllForOwnerList(envelope.ownerId)
             val count = resolveSosRecipients(
                 buddy?.name, buddy?.phone,
@@ -357,8 +380,7 @@ class SosViewModel(
 
     private fun loadBuddy(envelope: EnvelopeEntity) {
         viewModelScope.launch {
-            val buddy = envelope.buddyId?.let { buddyId -> contactDao.getById(buddyId) }
-                ?.takeIf { it.ownerId == envelope.ownerId }
+            val buddy = envelope.buddyId?.let { buddyId -> contactDao.getByIdOwned(buddyId, envelope.ownerId) }
             _state.update { it.copy(buddyName = buddy?.name) }
         }
     }
@@ -615,7 +637,7 @@ class SosViewModel(
         // with SMS/mirror — not after them.
         machine.markSent()
         startAudioRecording(currentEnvelope.id)
-        viewModelScope.launch { startVideoRecording(currentEnvelope.id) }
+        videoStartJob = viewModelScope.launch { startVideoRecording(currentEnvelope.id) }
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val signedInUser = authRepository.currentUser()
@@ -625,8 +647,7 @@ class SosViewModel(
                 signedInUser != null -> userDao.getById(signedInUser.uid)?.displayName ?: "Advocate"
                 else -> "Advocate"
             }
-            val buddy = currentEnvelope.buddyId?.let { buddyId -> contactDao.getById(buddyId) }
-                ?.takeIf { it.ownerId == currentEnvelope.ownerId }
+            val buddy = currentEnvelope.buddyId?.let { buddyId -> contactDao.getByIdOwned(buddyId, currentEnvelope.ownerId) }
             val trustedContacts = contactDao.getAllForOwnerList(currentEnvelope.ownerId)
             val trustedRecipients = trustedContacts.map { contact ->
                 SosRecipient(name = contact.name, phoneNormalized = contact.phone)
@@ -639,34 +660,40 @@ class SosViewModel(
                 template = appContext.getString(R.string.sos_sms_template),
                 locationUnavailable = appContext.getString(
                     R.string.sos_sms_location_unavailable
+                ),
+                locationApproximate = appContext.getString(
+                    R.string.sos_sms_location_approximate
                 )
             )
+            // A throw from the send path must not lose the record: the
+            // timeline event, ESCALATING status and mirror below are
+            // written either way, with the failure stated accurately.
+            // Zero recipients at send time is recorded the same way
+            // (0 of 0) and the mirror still alerts the buddy — the
+            // screen says plainly that there was no one to text.
+            var sendThrew = false
             val result = runCatching {
                 sosSender.sendSos(
                     advocateName, category, recipients,
                     envelopeId = currentEnvelope.id,
                     template = template,
-                    categoryLabel = categoryLabel
+                    categoryLabel = categoryLabel,
+                    locale = appLocale(appContext),
+                    locationApproximate = _state.value.locationApproximate
                 )
-            }.getOrElse { error ->
-                _state.update {
-                    it.copy(
-                        isBusy = false,
-                        phase = SosPhase.SENT,
-                        envelope = currentEnvelope.copy(
-                            status = EnvelopeLifecycle.ESCALATING
-                        ),
-                        error = UiMessage.Res(
-                            R.string.sos_send_failed_reason,
-                            listOf(error.message ?: "unknown error")
-                        )
-                    )
-                }
-                return@launch
+            }.getOrElse {
+                sendThrew = true
+                null
             }
-            val locationNote = if (result.location == null) "; location unavailable" else ""
-            val detail = "SOS $category: ${result.sentCount} of ${result.attemptedCount} " +
-                "texts sent, ${result.queuedCount} queued, ${result.failedCount} failed$locationNote"
+            val locationNote = when {
+                sendThrew -> "; send failed with an error, no text confirmed sent"
+                result?.location == null -> "; location unavailable"
+                else -> ""
+            }
+            val detail = "SOS $category: ${result?.sentCount ?: 0} of " +
+                "${result?.attemptedCount ?: recipients.size} " +
+                "texts sent, ${result?.queuedCount ?: 0} queued, " +
+                "${result?.failedCount ?: 0} failed$locationNote"
             // Local record first: the timeline is the record of what this phone did.
             // The status change and the timeline event are one Room transaction:
             // an SOS that leaves the envelope LIVE with an SOS event (or the
@@ -695,16 +722,21 @@ class SosViewModel(
                 // and the repo's null-filtered merge means a timeout
                 // false-null can no longer wipe mirror fields.
                 val existingMirror = withTimeoutOrNull(3_000L) { buddyRepository.observeMirror(currentEnvelope.id).first() }
+                val sosLocation = result?.location
                 val mirror = if (existingMirror != null) {
+                    // No fix: keep the already-shared location and phones
+                    // exactly as they are — omit, never null-wipe.
                     existingMirror.copy(
                         status = EnvelopeLifecycle.ESCALATING,
                         sosAtEpochMillis = now,
                         sosCategory = category,
-                        lastKnownLat = result.location?.latitude,
-                        lastKnownLng = result.location?.longitude,
+                        lastKnownLat = sosLocation?.latitude ?: existingMirror.lastKnownLat,
+                        lastKnownLng = sosLocation?.longitude ?: existingMirror.lastKnownLng,
                         locationUpdatedAtEpochMillis =
-                            if (result.location != null) now else null,
-                        locationAccuracyMeters = result.location?.accuracyMeters,
+                            if (sosLocation != null) now
+                            else existingMirror.locationUpdatedAtEpochMillis,
+                        locationAccuracyMeters =
+                            sosLocation?.accuracyMeters ?: existingMirror.locationAccuracyMeters,
                         graceMinutes = currentEnvelope.graceMinutes,
                         updatedAtEpochMillis = now
                     )
@@ -716,11 +748,11 @@ class SosViewModel(
                         status = EnvelopeLifecycle.ESCALATING,
                         sosAtEpochMillis = now,
                         sosCategory = category,
-                        lastKnownLat = result.location?.latitude,
-                        lastKnownLng = result.location?.longitude,
+                        lastKnownLat = sosLocation?.latitude,
+                        lastKnownLng = sosLocation?.longitude,
                         locationUpdatedAtEpochMillis =
-                            if (result.location != null) now else null,
-                        locationAccuracyMeters = result.location?.accuracyMeters,
+                            if (sosLocation != null) now else null,
+                        locationAccuracyMeters = sosLocation?.accuracyMeters,
                         graceMinutes = currentEnvelope.graceMinutes,
                         advocatePhone = signedInUser?.let { userDao.getById(it.uid)?.phone }
                             ?.takeIf { it.isNotBlank() },
@@ -733,20 +765,21 @@ class SosViewModel(
                         updatedAtEpochMillis = now
                     )
                 }
-                buddyRepository.updateMirror(mirror, includeLocation = true)
+                buddyRepository.updateMirror(mirror, includeLocation = sosLocation != null)
             }
-            val sentCount = result.sentCount
-            val attemptedCount = result.attemptedCount
+            val sentCount = result?.sentCount ?: 0
+            val attemptedCount = result?.attemptedCount ?: recipients.size
             val confirmation: UiMessage = when {
+                sendThrew -> UiMessage.Res(R.string.sos_send_failed)
                 attemptedCount == 0 -> UiMessage.Res(R.string.sos_no_contacts)
                 sentCount == attemptedCount && sentCount == 1 -> UiMessage.Res(R.string.sos_alert_sent_one)
                 sentCount == attemptedCount -> UiMessage.Res(
                     R.string.sos_alert_sent_many,
                     listOf(sentCount)
                 )
-                sentCount == 0 && result.queuedCount > 0 -> UiMessage.Res(
+                sentCount == 0 && (result?.queuedCount ?: 0) > 0 -> UiMessage.Res(
                     R.string.smsqueue_queued_count,
-                    listOf(result.queuedCount, result.attemptedCount)
+                    listOf(result?.queuedCount ?: 0, attemptedCount)
                 )
                 sentCount == 0 -> UiMessage.Res(R.string.sos_alert_failed)
                 else -> UiMessage.Res(
@@ -762,6 +795,7 @@ class SosViewModel(
                     // it stops being LIVE, so keep the state in step here.
                     envelope = currentEnvelope.copy(status = EnvelopeLifecycle.ESCALATING),
                     confirmation = confirmation,
+                    // Coded messages only — never raw exception text.
                     error = if (recordResult.isFailure) {
                         UiMessage.Res(R.string.sos_record_failed)
                     } else {
@@ -799,6 +833,7 @@ class SosViewModel(
         val tempDir = File(appContext.cacheDir, "sos-recordings").apply { mkdirs() }
         val tempFile = File(tempDir, audioRecording.fileName ?: "sos-audio-$id.m4a")
         if (!audioRecorder.start(tempFile)) {
+            tempFile.delete()
             audioRecording.stop(AudioStopReason.SOS_CANCELLED)
             audioRecording.reset()
             _state.update { it.copy(audioUnavailable = true) }
@@ -833,11 +868,21 @@ class SosViewModel(
             audioRecording.reset()
             return
         }
-        val id = audioRecordingId ?: return
-        val envelopeId = audioEnvelopeId ?: return
-        viewModelScope.launch {
+        val id = audioRecordingId
+        val envelopeId = audioEnvelopeId
+        if (id == null || envelopeId == null) {
+            tempFile.delete()
+            audioRecording.reset()
+            _state.update { it.copy(audioUnavailable = true) }
+            return
+        }
+        saveScope.launch {
+            // NonCancellable: leaving the screen (which stops+saves)
+            // must not cancel the vault save half-way and strand the
+            // plaintext temp file.
+            withContext(NonCancellable) {
             runCatching {
-                if (tempFile.length() == 0L) return@runCatching
+                check(tempFile.length() > 0L) { "Empty SOS audio recording" }
                 val (file, hash) = EvidenceStore.saveEvidenceFileStreaming(
                     evidenceDir, id, tempFile, AudioRecording.AUDIO_EXTENSION
                 )
@@ -861,6 +906,7 @@ class SosViewModel(
             }
             tempFile.delete()
             audioRecording.reset()
+            }
         }
     }
 
@@ -897,16 +943,29 @@ class SosViewModel(
         }
         val tempDir = File(appContext.cacheDir, "sos-recordings").apply { mkdirs() }
         val tempFile = File(tempDir, videoRecording.fileName ?: "sos-video-$id.mp4")
-        if (!videoRecorder.start(lifecycleOwner, tempFile, appContext)) {
-            videoRecording.stop(VideoStopReason.SOS_CANCELLED)
-            videoRecording.reset()
-            _state.update { it.copy(videoUnavailable = true) }
-            return
-        }
+        // Publish the temp file before the async start so a stop/leave
+        // during start can clean it up instead of orphaning it.
         videoTempFile = tempFile
         videoRecordingId = id
         videoEnvelopeId = envelopeId
+        if (!videoRecorder.start(lifecycleOwner, tempFile, appContext)) {
+            tempFile.delete()
+            if (videoTempFile == tempFile) videoTempFile = null
+            pendingVideoStopReason = null
+            videoRecording.stop(VideoStopReason.SOS_CANCELLED)
+            videoRecording.reset()
+            _state.update { it.copy(videoUnavailable = true, isRecordingVideo = false) }
+            return
+        }
         _state.update { it.copy(isRecordingVideo = true, videoUnavailable = false, videoPermissionDenied = false) }
+        // Stop was requested while CameraX was starting (user stop, or
+        // leaving the screen): honour it now — stop+save or discard,
+        // never orphan-record.
+        pendingVideoStopReason?.let { reason ->
+            pendingVideoStopReason = null
+            stopVideoRecording(reason)
+            return
+        }
         viewModelScope.launch {
             delay(VideoRecording.MAX_DURATION_MILLIS)
             if (_state.value.isRecordingVideo) {
@@ -925,21 +984,39 @@ class SosViewModel(
      * the indicator clears at once.
      */
     fun stopVideoRecording(reason: VideoStopReason) {
+        if (videoStartJob?.isActive == true && !videoRecorder.isRecording) {
+            // Start still in flight: queue the stop; startVideoRecording
+            // applies it as soon as recording actually begins (or
+            // discards cleanly if start fails).
+            pendingVideoStopReason = reason
+            _state.update { it.copy(isRecordingVideo = false) }
+            return
+        }
         if (!videoRecording.stop(reason)) return
         val tempFile = videoTempFile
         videoTempFile = null
         _state.update { it.copy(isRecordingVideo = false) }
-        viewModelScope.launch {
+        saveScope.launch {
+            withContext(NonCancellable) {
             val recordedFile = videoRecorder.stop()
             if (!videoRecording.shouldSave(reason) || tempFile == null || recordedFile == null) {
                 tempFile?.delete()
+                if (videoRecording.shouldSave(reason)) {
+                    _state.update { it.copy(videoUnavailable = true) }
+                }
                 videoRecording.reset()
-                return@launch
+                return@withContext
             }
-            val id = videoRecordingId ?: return@launch
-            val envelopeId = videoEnvelopeId ?: return@launch
+            val id = videoRecordingId
+            val envelopeId = videoEnvelopeId
+            if (id == null || envelopeId == null) {
+                tempFile.delete()
+                videoRecording.reset()
+                _state.update { it.copy(videoUnavailable = true) }
+                return@withContext
+            }
             runCatching {
-                if (tempFile.length() == 0L) return@runCatching
+                check(tempFile.length() > 0L) { "Empty SOS video recording" }
                 val (file, hash) = EvidenceStore.saveEvidenceFileStreaming(
                     evidenceDir, id, tempFile, VideoRecording.VIDEO_EXTENSION
                 )
@@ -963,6 +1040,7 @@ class SosViewModel(
             }
             tempFile.delete()
             videoRecording.reset()
+            }
         }
     }
 
@@ -978,24 +1056,34 @@ class SosViewModel(
         }
         // Same for the camera: never leave it recording after the screen
         // is gone.
-        if (videoRecorder.isRecording) {
-            videoRecorder.release()
-            videoTempFile?.delete()
-            videoTempFile = null
-        }
+        // Always release, even mid-start: release() cancels a start
+        // still in flight so the camera cannot begin recording after
+        // the screen is gone.
+        videoRecorder.release()
+        videoTempFile?.delete()
+        videoTempFile = null
         super.onCleared()
     }
 
     /** After SENT or CANCELLED, allow a fresh SOS. */
     fun reset() {
         if (!machine.reset()) return
+        // Save any recording still running from the previous SOS so a
+        // fresh SOS can record again instead of colliding with it.
+        stopAudioRecording(AudioStopReason.USER_STOP)
+        stopVideoRecording(VideoStopReason.USER_STOP)
         _state.update {
             it.copy(
                 phase = SosPhase.IDLE,
                 holdProgress = 0f,
                 cancelSecondsRemaining = 0,
                 confirmation = null,
-                error = null
+                error = null,
+                audioSaved = false,
+                audioUnavailable = false,
+                videoSaved = false,
+                videoUnavailable = false,
+                videoPermissionDenied = false
             )
         }
     }
@@ -1032,8 +1120,10 @@ class SosViewModelFactory(
 
 /**
  * SOS screen (Feature 2). Takes navigation callbacks as parameters —
- * the coordinator wires it into NavGraph. Route "sos" has no arguments:
- * the screen finds the current LIVE envelope itself.
+ * the coordinator wires it into NavGraph. Route
+ * "sos?envelopeId={envelopeId}" takes an optional target envelope;
+ * without one the screen finds the current LIVE (else ESCALATING)
+ * envelope itself.
  *
  * Honest copy throughout: SMS delivery is not guaranteed, 999 opens
  * the dialler and does not call by itself, and no emergency-service
@@ -1090,6 +1180,19 @@ fun SosScreen(
         viewModel.onPermissionResult("camera", granted)
     }
 
+    // API 26-27 device-credential confirmation (PIN/pattern/password):
+    // the platform BiometricPrompt needs API 28+, so older phones arm
+    // through KeyguardManager's confirm-credential intent instead.
+    val confirmCredentialLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            viewModel.authSucceeded()
+        } else {
+            viewModel.authFailed()
+        }
+    }
+
     // CameraX binds video to this screen's lifecycle: hand it over once.
     LaunchedEffect(lifecycleOwner) {
         viewModel.setVideoLifecycleOwner(lifecycleOwner)
@@ -1108,8 +1211,14 @@ fun SosScreen(
     // setting a screen lock in Settings and returning must unlock SOS.
     fun recheckLockAndPermissions() {
         val checkedLockState = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-            // The platform prompt the gate uses needs API 28+.
-            LockState.UNAVAILABLE
+            // API 26-27: no platform BiometricPrompt, but a secure lock
+            // screen can still confirm the device credential.
+            val keyguard = context.getSystemService(KeyguardManager::class.java)
+            if (keyguard?.isDeviceSecure == true) {
+                LockState.READY
+            } else {
+                LockState.NONE_ENROLLED
+            }
         } else {
             val biometricManager = BiometricManager.from(context)
             val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
@@ -1159,7 +1268,17 @@ fun SosScreen(
         if (!authRequested) return@LaunchedEffect
         viewModel.authPromptLaunched()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-            viewModel.authFailed()
+            val keyguard = context.getSystemService(KeyguardManager::class.java)
+            val confirmIntent = keyguard?.createConfirmDeviceCredentialIntent(
+                context.getString(R.string.sos_confirm_title),
+                context.getString(R.string.sos_confirm_subtitle)
+            )
+            if (confirmIntent == null) {
+                viewModel.authFailed()
+            } else {
+                runCatching { confirmCredentialLauncher.launch(confirmIntent) }
+                    .onFailure { viewModel.authFailed() }
+            }
             return@LaunchedEffect
         }
         val promptBuilder = BiometricPrompt.Builder(context)
@@ -1628,6 +1747,13 @@ fun SosScreen(
                             )
                             Spacer(modifier = Modifier.height(14.dp))
                             BentoButton(
+                                text = stringResource(R.string.sos_send_again),
+                                onClick = { viewModel.reset() },
+                                containerColor = BentoSurface,
+                                contentColor = confirmationColor
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            BentoButton(
                                 text = stringResource(R.string.common_back),
                                 onClick = onBack,
                                 containerColor = BentoSurface,
@@ -1946,17 +2072,23 @@ fun SosScreen(
                                     } else {
                                         sosButtonLabel
                                     }
-                                    onClick(label = armLabel) {
-                                        if (sosButtonEnabled) {
-                                            viewModel.accessibilityArm()
-                                            true
-                                        } else false
-                                    }
-                                    onLongClick(label = armLabel) {
-                                        if (sosButtonEnabled) {
-                                            viewModel.accessibilityArm()
-                                            true
-                                        } else false
+                                    // Hold mode must not be bypassable by a
+                                    // plain accessibility click: long-click
+                                    // only. Tap mode is one tap by design.
+                                    if (isTapMode) {
+                                        onClick(label = armLabel) {
+                                            if (sosButtonEnabled) {
+                                                viewModel.accessibilityArm()
+                                                true
+                                            } else false
+                                        }
+                                    } else {
+                                        onLongClick(label = armLabel) {
+                                            if (sosButtonEnabled) {
+                                                viewModel.accessibilityArm()
+                                                true
+                                            } else false
+                                        }
                                     }
                                 }
                                 .then(

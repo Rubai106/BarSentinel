@@ -1,9 +1,9 @@
 package com.barsentinel.ui.profile
 
-import android.Manifest
-import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
+import android.graphics.Matrix
+import android.media.ExifInterface
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -40,10 +41,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -54,11 +55,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.R
+import com.barsentinel.domain.buddy.PhoneNormalization
 import com.barsentinel.ui.UiMessage
 import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.components.BentoColumnCard
@@ -89,7 +90,6 @@ import java.io.File
  * name, phone and self-declared practice details. One primary action
  * (Save). The photo is stored on this phone only, never uploaded.
  */
-private data class PendingPhoto(val file: File, val uri: Uri)
 
 @Composable
 fun ProfileScreen(
@@ -102,7 +102,10 @@ fun ProfileScreen(
         factory = ProfileViewModelFactory(app.container, context.applicationContext)
     )
     val state by viewModel.state.collectAsState()
-    var pendingPhoto by remember { mutableStateOf<PendingPhoto?>(null) }
+    // Saveable, so rotating (or the process dying) while the camera
+    // app is open does not lose which file the photo lands in.
+    var pendingPhotoPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var showUnsavedQrWarning by remember { mutableStateOf(false) }
 
     var nameText by remember(state.displayName, state.isLoading) { mutableStateOf(state.displayName) }
     var phoneText by remember(state.phone, state.isLoading) { mutableStateOf(state.phone) }
@@ -113,23 +116,18 @@ fun ProfileScreen(
     val takePictureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { success ->
-        val pending = pendingPhoto
-        pendingPhoto = null
-        if (success && pending != null) {
-            viewModel.onPhotoCaptured(pending.file)
-        } else if (!success) {
-            viewModel.showMessage(UiMessage.Res(R.string.profile_photo_not_taken), isError = true)
-        }
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            pendingPhoto?.let { takePictureLauncher.launch(it.uri) }
+        val pendingPath = pendingPhotoPath
+        pendingPhotoPath = null
+        if (success && pendingPath != null) {
+            viewModel.onPhotoCaptured(File(pendingPath))
         } else {
-            pendingPhoto = null
-            viewModel.showMessage(UiMessage.Res(R.string.profile_camera_off), isError = true)
+            // Cancelled or failed: the empty target file is an orphan.
+            if (pendingPath != null) runCatching { File(pendingPath).delete() }
+            if (!success) {
+                viewModel.showMessage(
+                    UiMessage.Res(R.string.profile_photo_not_taken), isError = true
+                )
+            }
         }
     }
 
@@ -140,16 +138,25 @@ fun ProfileScreen(
     }
 
     fun startPhotoCapture() {
+        // TakePicture delegates to the camera app, which holds its
+        // own permission — this app needs no CAMERA permission for it,
+        // so there is no permission gate to refuse a willing user.
         val file = viewModel.newPhotoFile()
         val uri = FileProvider.getUriForFile(context, "com.barsentinel.fileprovider", file)
-        pendingPhoto = PendingPhoto(file, uri)
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            takePictureLauncher.launch(uri)
-        } else {
-            permissionLauncher.launch(Manifest.permission.CAMERA)
-        }
+        pendingPhotoPath = file.absolutePath
+        takePictureLauncher.launch(uri)
+    }
+
+    // The QR card shows the saved profile only; warn before opening
+    // it over unsaved edits so nobody shows a stale card unknowingly.
+    fun openQrCard() {
+        val unsaved = nameText.trim() != state.savedName ||
+            (if (phoneText.isBlank()) "" else PhoneNormalization.normalize(phoneText)) !=
+            state.savedPhone ||
+            chamberText.trim() != state.savedChamber ||
+            areasText.trim() != state.savedPracticeAreas ||
+            yearText.trim() != state.savedEnrolmentYear
+        if (unsaved) showUnsavedQrWarning = true else onOpenQrCard()
     }
 
     Box(
@@ -170,8 +177,8 @@ fun ProfileScreen(
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
                     .align(Alignment.CenterHorizontally)
-                    .verticalScroll(rememberScrollState())
                     .imePadding()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp)
                     .padding(bottom = 32.dp)
             ) {
@@ -227,7 +234,7 @@ fun ProfileScreen(
                             val photoPath = state.photoPath
                             val bitmap = remember(photoPath) {
                                 if (photoPath.isBlank()) null
-                                else BitmapFactory.decodeFile(photoPath)
+                                else decodeProfilePhoto(photoPath)
                             }
                             if (bitmap != null) {
                                 Image(
@@ -333,7 +340,7 @@ fun ProfileScreen(
                 // card, or scan another advocate's.
                 BentoCard(
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = onOpenQrCard
+                    onClick = { openQrCard() }
                 ) {
                     BentoIconChip(icon = Icons.Filled.QrCode)
                     Spacer(modifier = Modifier.width(12.dp))
@@ -461,7 +468,70 @@ fun ProfileScreen(
             }
         }
     }
+
+    if (showUnsavedQrWarning) {
+        AlertDialog(
+            onDismissRequest = { showUnsavedQrWarning = false },
+            title = { Text(stringResource(R.string.profile_qr_unsaved_title)) },
+            text = { Text(stringResource(R.string.profile_qr_unsaved_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showUnsavedQrWarning = false
+                    onOpenQrCard()
+                }) { Text(stringResource(R.string.profile_qr_unsaved_open)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnsavedQrWarning = false }) {
+                    Text(stringResource(R.string.profile_qr_unsaved_stay))
+                }
+            }
+        )
+    }
 }
+
+/**
+ * The profile photo decoded for a small avatar tile: sampled down
+ * instead of loading a full camera image into memory, and rotated
+ * upright per its EXIF orientation.
+ */
+private fun decodeProfilePhoto(path: String): Bitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= AVATAR_DECODE_PX &&
+        bounds.outHeight / (sample * 2) >= AVATAR_DECODE_PX
+    ) {
+        sample *= 2
+    }
+    val decoded = BitmapFactory.decodeFile(
+        path,
+        BitmapFactory.Options().apply { inSampleSize = sample }
+    ) ?: return@runCatching null
+    val orientation = runCatching {
+        ExifInterface(path).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
+        )
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    val matrix = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+        ExifInterface.ORIENTATION_TRANSPOSE -> {
+            matrix.postRotate(90f); matrix.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_TRANSVERSE -> {
+            matrix.postRotate(270f); matrix.postScale(-1f, 1f)
+        }
+        else -> return@runCatching decoded
+    }
+    Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+}.getOrNull()
+
+private const val AVATAR_DECODE_PX = 512
 
 @Composable
 private fun ProfileTextField(

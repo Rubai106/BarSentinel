@@ -119,6 +119,8 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
                 Body(stringResource(R.string.privacy_who_1))
                 Body(stringResource(R.string.privacy_who_2))
                 Body(stringResource(R.string.privacy_who_3))
+                Body(stringResource(R.string.privacy_who_4))
+                Body(stringResource(R.string.privacy_who_5))
             }
             Section(
                 title = stringResource(R.string.privacy_location),

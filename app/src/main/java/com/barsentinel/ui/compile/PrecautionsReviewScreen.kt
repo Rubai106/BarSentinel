@@ -88,6 +88,7 @@ fun PrecautionsReviewScreen(
     onDismiss: (String, String) -> Unit,
     onRestore: (String) -> Unit,
     onSave: () -> Unit,
+    onSelectSecondContact: (String?) -> Unit = {},
     onEditAnswers: () -> Unit,
     onExit: () -> Unit
 ) {
@@ -187,7 +188,66 @@ fun PrecautionsReviewScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        // R-05 second contact: collected here, from existing trusted
+        // contacts, because the precaution requires a designated
+        // person — save stays blocked until one is chosen.
+        if (result.precautions.any { it.ruleId == "R-05" }) {
+            BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    stringResource(R.string.second_contact_title),
+                    color = TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.second_contact_hint),
+                    color = TextSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                if (state.contacts.isEmpty()) {
+                    Text(
+                        stringResource(R.string.second_contact_none),
+                        color = BentoBrick,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                } else {
+                    state.contacts.forEach { contact ->
+                        val selected = state.secondContactId == contact.id
+                        Surface(
+                            shape = BarSentinelShapes.large,
+                            color = if (selected) BentoTealSoft else BentoSurfaceMuted,
+                            contentColor = BentoInk,
+                            onClick = { onSelectSecondContact(contact.id) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                if (selected) {
+                                    stringResource(
+                                        R.string.second_contact_selected,
+                                        contact.name
+                                    )
+                                } else {
+                                    contact.name
+                                },
+                                color = TextPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(
+                                    horizontal = 16.dp, vertical = 12.dp
+                                )
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+
         WhatWouldChangePreview(
             input = input,
             current = result.precautions.map { it.ruleId },
@@ -261,9 +321,26 @@ fun PrecautionsReviewScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                 }
+                if (state.scheduleError != null) {
+                    BentoCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = BentoBrickSoft,
+                        contentColor = BentoBrick
+                    ) {
+                        Text(
+                            stringResource(R.string.flows_schedule_required),
+                            color = BentoBrick,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
                 BentoButton(
                     text = if (state.isSaving) stringResource(R.string.common_saving) else stringResource(R.string.precautions_save_plan),
-                    enabled = !state.isSaving && !state.revisionBlocked,
+                    enabled = !state.isSaving && !state.revisionBlocked &&
+                        !state.secondContactRequired &&
+                        state.scheduleError == null,
                     onClick = onSave,
                     containerColor = BentoMustard,
                     contentColor = BentoMustardInk

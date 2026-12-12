@@ -56,6 +56,18 @@ sealed interface AuthResult {
     data class Failed(val code: AuthErrorCode) : AuthResult
 }
 
+/**
+ * Outcome of deleting the signed-in account. [NeedsReauth] is
+ * Firebase's recent-login requirement: the screen prompts for the
+ * password, re-authenticates, and only then retries — nothing local
+ * or shared is destroyed before that succeeds.
+ */
+sealed interface DeleteAccountResult {
+    data object Deleted : DeleteAccountResult
+    data object NeedsReauth : DeleteAccountResult
+    data class Failed(val code: AuthErrorCode) : DeleteAccountResult
+}
+
 /** Outcome of asking Firebase to send a password-reset email. */
 sealed interface PasswordResetResult {
     data object Sent : PasswordResetResult
@@ -104,6 +116,25 @@ interface AuthRepository {
      * is no signed-in user or the delete fails.
      */
     suspend fun deleteCurrentUser(): Boolean
+
+    /** Typed delete outcome; default wraps [deleteCurrentUser]. */
+    suspend fun deleteCurrentUserResult(): DeleteAccountResult =
+        if (deleteCurrentUser()) {
+            DeleteAccountResult.Deleted
+        } else {
+            DeleteAccountResult.Failed(AuthErrorCode.UNKNOWN)
+        }
+
+    /**
+     * True when the last sign-in is old enough that Firebase will
+     * demand a recent login before account deletion, so the screen
+     * can ask for the password BEFORE anything is cleaned up.
+     */
+    fun needsReauthForDelete(): Boolean = false
+
+    /** Re-authenticates the signed-in user with their password. */
+    suspend fun reauthenticate(password: String): AuthResult =
+        AuthResult.Failed(AuthErrorCode.UNKNOWN)
 
     fun signOut()
 }

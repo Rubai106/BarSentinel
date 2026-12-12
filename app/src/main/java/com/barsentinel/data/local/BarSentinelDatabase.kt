@@ -6,9 +6,25 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Room database (spec §13), version 5. Schema export is on: the build
- * must pass room.schemaLocation to KSP (app/schemas) or Room refuses
- * to compile — see the wave-2 cross-file note for app/build.gradle.kts.
+ * Room database (spec §13), version 5. Schema export is on and the
+ * build passes room.schemaLocation to KSP (app/schemas), but no
+ * generated schema JSON is committed yet — app/schemas holds only
+ * .gitkeep, and the JSON can only be produced by a real Room/KSP
+ * build, never written by hand. Until a build generates and commits
+ * it, migration correctness rests on the column-by-column check
+ * below, not on exported schemas.
+ *
+ * Migration/entity agreement (checked column by column): every
+ * column a migration adds with DEFAULT '' (users.email/chamber/
+ * practiceAreas/enrolmentYear/photoPath, outbox_messages.
+ * recipientPhone/body, contacts/evidence_items/incident_records/
+ * venue_notes.ownerId) carries a matching
+ * @ColumnInfo(defaultValue = "''") on the entity, so a migrated
+ * database and a fresh install describe the same schema to Room.
+ * MIGRATION_3_4's venue_notes CREATE matches VenueNoteEntity
+ * (types, nullability, primary key) apart from ownerId, which
+ * MIGRATION_4_5 appends last — the same position as the entity.
+ *
  * Migrations are additive where possible; the timeline hash chain and
  * vault must survive every upgrade intact (v5 never touches
  * timeline_events or evidence file contents).

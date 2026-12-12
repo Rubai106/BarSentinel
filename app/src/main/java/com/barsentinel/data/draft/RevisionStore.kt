@@ -15,13 +15,27 @@ import android.content.Context
  */
 class RevisionStore(context: Context) {
 
+    private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun put(envelopeId: String) {
-        prefs.edit().putString(KEY_ENVELOPE_ID, envelopeId).commit()
+        prefs.edit()
+            .putString(KEY_ENVELOPE_ID, envelopeId)
+            .putString(DraftOwner.KEY_OWNER_UID, DraftOwner.currentUid(appContext))
+            .commit()
     }
 
-    fun get(): String? = prefs.getString(KEY_ENVELOPE_ID, null)
+    /** Null for another account's (or unstamped) target; cleared too. */
+    fun get(): String? {
+        if (!DraftOwner.isCurrent(
+                appContext, prefs.getString(DraftOwner.KEY_OWNER_UID, null)
+            )
+        ) {
+            if (prefs.all.isNotEmpty()) clear()
+            return null
+        }
+        return prefs.getString(KEY_ENVELOPE_ID, null)
+    }
 
     fun clear() {
         prefs.edit().clear().commit()

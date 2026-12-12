@@ -11,29 +11,15 @@ import com.barsentinel.ui.UiMessage
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -43,14 +29,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -62,15 +46,10 @@ import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.buddy.MissedCheckIn
 import com.barsentinel.domain.buddy.SosPresentation
 import com.barsentinel.domain.location.LocationSharing
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import com.barsentinel.domain.buddy.Proposal
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoPill
-import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoBrick
 import com.barsentinel.ui.theme.BentoBrickSoft
 import com.barsentinel.ui.theme.BentoMustard
@@ -227,18 +206,18 @@ class BuddyWatchingViewModelFactory(
  * Location appears in two cases, and only from the mirror:
  * - a check-in is missed or SOS fired (the existing rule), or
  * - the advocate is sharing live location for this live envelope.
- * The mirror carries no sharingOn field in the app model, so the
- * sharing case is read as LIVE status with coordinates present: the
- * Firestore rules only allow coordinates while LIVE when sharingOn
- * is true, so a LIVE mirror with coordinates can only be a live
- * share. Stopping sharing clears the coordinates, so the live
- * position disappears with it.
+ * The sharing case is read from the mirror's sharingOn flag with
+ * LIVE status and coordinates present (the Firestore rules only
+ * allow coordinates while LIVE when sharingOn is true). Stopping
+ * sharing clears the coordinates, so the live position disappears
+ * with it.
  *
- * Call / Message use only numbers the users typed themselves: the
- * advocate's phone from their profile and the advocate's first
- * trusted contact other than the buddy, both carried on the envelope
- * mirror the accepted buddy already reads. A button stays off with
- * a plain note when its number is missing. No number is invented here.
+ * Call uses only the advocate's own phone from their profile,
+ * carried on the envelope mirror the accepted buddy already reads.
+ * Trusted contacts' numbers are not shared with the buddy, so
+ * Message has no number to use unless a mirror written by an older
+ * build still carries one. A button stays off with a plain note
+ * when its number is missing. No number is invented here.
  */
 @Composable
 fun BuddyWatchingContent() {
@@ -249,53 +228,11 @@ fun BuddyWatchingContent() {
     )
     val state by viewModel.state.collectAsState()
     val stateValue = state
-
-    var notificationsGranted by remember {
-        mutableStateOf(hasNotificationPermission(context))
-    }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        notificationsGranted = granted
-    }
     var mapsError by remember { mutableStateOf<UiMessage?>(null) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                notificationsGranted = hasNotificationPermission(context)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
 
+    // The notification-permission card lives once, in the requests
+    // section above — not repeated here.
     Column(modifier = Modifier.fillMaxWidth()) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
-        BentoColumnCard(
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = BentoMustard,
-            contentColor = BentoMustardInk
-        ) {
-            Text(
-                stringResource(R.string.buddy_watching_notify),
-                color = BentoMustardInk,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            BentoButton(
-                text = stringResource(R.string.buddy_watching_allow_notify),
-                onClick = {
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                },
-                containerColor = BentoSurface,
-                contentColor = BentoMustardInk
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-    }
-
     if (stateValue.isLoading) {
         Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
     } else if (stateValue.listUnavailable) {
@@ -614,14 +551,6 @@ private fun StatusPill(mirror: EnvelopeMirror?, isSos: Boolean, isMissed: Boolea
         containerColor = labelAndColors.second,
         contentColor = labelAndColors.third
     )
-}
-
-private fun hasNotificationPermission(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
-    return ContextCompat.checkSelfPermission(
-        context,
-        Manifest.permission.POST_NOTIFICATIONS
-    ) == PackageManager.PERMISSION_GRANTED
 }
 
 /** Returns an error message when no maps app can open the location, null on success. */

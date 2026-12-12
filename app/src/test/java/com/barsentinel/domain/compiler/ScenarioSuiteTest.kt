@@ -6,9 +6,10 @@ import org.junit.Test
 
 /**
  * Gate G1 at unit-test level. The cases live in [ScenarioSuite] (main
- * source) so the in-app Scenario Tester runs exactly these cases. This test
- * asserts the suite passes 33/33 against the shipped ruleset, plus the
- * engine properties the suite alone does not cover.
+ * source) and run here and in CI only — there is no in-app scenario
+ * tester. This test asserts the suite passes 33/33 against the
+ * shipped ruleset, plus the engine properties the suite alone does
+ * not cover.
  */
 class ScenarioSuiteTest {
 
@@ -64,6 +65,34 @@ class ScenarioSuiteTest {
             connectivity = Connectivity.GOOD
         )
         assertEquals(EngagementCompiler.compile(input), EngagementCompiler.compile(input))
+    }
+
+    @Test
+    fun r09StandardDefaultsSuppressedWhenRequiredRuleFires() {
+        // Hearing at a known venue normally yields R-09 (standard
+        // defaults, buddy optional). A Required rule on the same plan
+        // (here R-05, previously difficult counterparty) suppresses
+        // it: "standard defaults" next to a Required precaution would
+        // contradict it.
+        val hearing = CompilerInput(
+            engagementType = EngagementType.COURT_HEARING,
+            venueFamiliarity = VenueFamiliarity.KNOWN_VENUE,
+            finishesAfterDark = false,
+            durationMinutes = 60,
+            company = Company.WITH_COLLEAGUE,
+            counterparty = Counterparty.KNOWN,
+            travel = Travel.OWN_TRANSPORT,
+            connectivity = Connectivity.GOOD
+        )
+        assertTrue(
+            EngagementCompiler.compile(hearing).precautions
+                .any { it.ruleId == "R-09" }
+        )
+        val withRequired = EngagementCompiler.compile(
+            hearing.copy(counterparty = Counterparty.PREVIOUSLY_DIFFICULT)
+        )
+        assertTrue(withRequired.precautions.any { it.ruleId == "R-05" })
+        assertTrue(withRequired.precautions.none { it.ruleId == "R-09" })
     }
 
     @Test

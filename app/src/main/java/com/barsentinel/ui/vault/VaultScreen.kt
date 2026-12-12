@@ -97,6 +97,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 
@@ -146,6 +149,24 @@ class VaultViewModel(
                 }
             }
         }
+        // Sweep plaintext orphans (camera file whose row never landed,
+        // e.g. the app was killed mid-capture). Known names cover ALL
+        // owners' rows; the age guard protects in-flight saves.
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val known = evidenceDao.getAllFileReferences().toSet()
+                    EvidenceStore.sweepOrphans(evidenceDir, known, ORPHAN_MIN_AGE_MILLIS)
+                }
+            }
+        }
+    }
+
+    companion object {
+        /** Gallery/camera import cap: bounds memory and vault size. */
+        const val MAX_PHOTO_BYTES = 25L * 1024 * 1024
+        const val MAX_NOTE_BYTES = 1024 * 1024
+        private const val ORPHAN_MIN_AGE_MILLIS = 5 * 60_000L
     }
 
     /** A fresh file for the camera to write into; the id becomes the row id. */
@@ -158,51 +179,113 @@ class VaultViewModel(
     /** Called when the camera reports success: hash the file, then store the row. */
     fun onPhotoCaptured(id: String, file: File) {
         viewModelScope.launch {
-            if (!file.exists()) {
-                showMessage(UiMessage.Res(R.string.vault_photo_not_saved))
-                return@launch
+            try {
+                if (!file.exists() || file.length() == 0L) {
+                    file.delete()
+                    showMessage(UiMessage.Res(R.string.vault_photo_not_saved))
+                    return@launch
+                }
+                if (file.length() > MAX_PHOTO_BYTES) {
+                    file.delete()
+                    showMessage(UiMessage.Res(R.string.vault_photo_too_large))
+                    return@launch
+                }
+                // The camera wrote the JPEG straight to disk, bypassing the
+                // vault: re-save it through EvidenceStore so the stored file
+                // is the encrypted envelope. The hash is computed from the
+                // plaintext bytes first, so it is unaffected.
+                val bytes = withContext(Dispatchers.IO) { EvidenceStore.readBytes(file) }
+                withContext(Dispatchers.IO) {
+                    EvidenceStore.saveEvidenceFile(evidenceDir, id, bytes, "jpg")
+                }
+                insertItem(id, "PHOTO", file.name, bytes)
+            } catch (_: Exception) {
+                // Never strand the camera plaintext or crash on a save.
+                file.delete()
+                showMessage(UiMessage.Res(R.string.vault_save_failed))
             }
-            // The camera wrote the JPEG straight to disk, bypassing the
-            // vault: re-save it through EvidenceStore so the stored file
-            // is the encrypted envelope. The hash is computed from the
-            // plaintext bytes first, so it is unaffected.
-            val bytes = EvidenceStore.readBytes(file)
-            EvidenceStore.saveEvidenceFile(evidenceDir, id, bytes, "jpg")
-            insertItem(id, "PHOTO", file.name, bytes)
         }
+    }
+
+    /** Camera cancelled/denied: the pending plaintext file goes at once. */
+    fun onPhotoCaptureAbandoned(file: File) {
+        file.delete()
     }
 
     /** Called with a gallery Uri: copy its bytes into internal storage, then store the row. */
     fun onGalleryUri(resolver: ContentResolver, uri: Uri) {
         viewModelScope.launch {
+            // Bounded read: a huge gallery image must not OOM the vault.
+            var tooLarge = false
             val bytes = try {
-                resolver.openInputStream(uri)?.use { it.readBytes() }
+                withContext(Dispatchers.IO) {
+                    resolver.openInputStream(uri)?.use { input ->
+                        val out = ByteArrayOutputStream()
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            if (total > MAX_PHOTO_BYTES) {
+                                tooLarge = true
+                                break
+                            }
+                            out.write(buffer, 0, read)
+                        }
+                        if (tooLarge) null else out.toByteArray()
+                    }
+                }
             } catch (_: Exception) {
                 null
             }
-            if (bytes == null) {
+            if (tooLarge) {
+                showMessage(UiMessage.Res(R.string.vault_photo_too_large))
+                return@launch
+            }
+            if (bytes == null || bytes.isEmpty()) {
                 showMessage(UiMessage.Res(R.string.vault_gallery_read_failed))
                 return@launch
             }
-            val extension = if (resolver.getType(uri) == "image/png") "png" else "jpg"
-            val id = UUID.randomUUID().toString()
-            val file = EvidenceStore.saveEvidenceFile(evidenceDir, id, bytes, extension)
-            insertItem(id, "PHOTO", file.name, bytes)
+            try {
+                val extension = if (resolver.getType(uri) == "image/png") "png" else "jpg"
+                val id = UUID.randomUUID().toString()
+                val file = withContext(Dispatchers.IO) {
+                    EvidenceStore.saveEvidenceFile(evidenceDir, id, bytes, extension)
+                }
+                insertItem(id, "PHOTO", file.name, bytes)
+            } catch (_: Exception) {
+                showMessage(UiMessage.Res(R.string.vault_save_failed))
+            }
         }
     }
 
-    /** Stores note text as a .txt file in internal storage, hashed the same way. */
-    fun addNote(text: String) {
+    /**
+     * Stores note text as a .txt file in internal storage, hashed the
+     * same way. [onSaved] runs only on success, so the screen clears
+     * the note text only once it is actually saved.
+     */
+    fun addNote(text: String, onSaved: () -> Unit = {}) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {
             showMessage(UiMessage.Res(R.string.vault_write_note))
             return
         }
+        val bytes = trimmed.toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_NOTE_BYTES) {
+            showMessage(UiMessage.Res(R.string.vault_note_too_large))
+            return
+        }
         viewModelScope.launch {
-            val bytes = trimmed.toByteArray(Charsets.UTF_8)
-            val id = UUID.randomUUID().toString()
-            val file = EvidenceStore.saveEvidenceFile(evidenceDir, id, bytes, "txt")
-            insertItem(id, "NOTE", file.name, bytes)
+            try {
+                val id = UUID.randomUUID().toString()
+                val file = withContext(Dispatchers.IO) {
+                    EvidenceStore.saveEvidenceFile(evidenceDir, id, bytes, "txt")
+                }
+                if (insertItem(id, "NOTE", file.name, bytes)) onSaved()
+            } catch (_: Exception) {
+                showMessage(UiMessage.Res(R.string.vault_save_failed))
+            }
         }
     }
 
@@ -210,13 +293,20 @@ class VaultViewModel(
         _state.update { it.copy(message = message, messageIsError = isError) }
     }
 
-    private suspend fun insertItem(id: String, type: String, fileName: String, bytes: ByteArray) {
+    /** True when the row landed; on failure the stored file is removed. */
+    private suspend fun insertItem(
+        id: String, type: String, fileName: String, bytes: ByteArray
+    ): Boolean {
         _state.update { it.copy(isSaving = true) }
-        try {
+        return try {
             val now = System.currentTimeMillis()
-            val envelopeId = _state.value.envelopes
-                .firstOrNull { it.status == "LIVE" || it.status == "PROPOSED" }
-                ?.id ?: "unfiled"
+            // Attach to the escalating plan first (evidence gathered
+            // during SOS belongs to it), then live, then proposed.
+            val envelopes = _state.value.envelopes
+            val envelopeId = envelopes.firstOrNull { it.status == "ESCALATING" }?.id
+                ?: envelopes.firstOrNull { it.status == "LIVE" }?.id
+                ?: envelopes.firstOrNull { it.status == "PROPOSED" }?.id
+                ?: "unfiled"
             evidenceDao.insert(
                 EvidenceItemEntity(
                     id = id,
@@ -234,6 +324,11 @@ class VaultViewModel(
                 if (type == "PHOTO") UiMessage.Res(R.string.vault_photo_saved) else UiMessage.Res(R.string.vault_note_saved),
                 isError = false
             )
+            true
+        } catch (_: Exception) {
+            File(evidenceDir, fileName).delete()
+            showMessage(UiMessage.Res(R.string.vault_save_failed))
+            false
         } finally {
             _state.update { it.copy(isSaving = false) }
         }
@@ -277,6 +372,7 @@ fun VaultScreen(
         if (success && pending != null) {
             viewModel.onPhotoCaptured(pending.id, pending.file)
         } else if (!success) {
+            pending?.let { viewModel.onPhotoCaptureAbandoned(it.file) }
             viewModel.showMessage(UiMessage.Res(R.string.vault_photo_not_taken))
         }
     }
@@ -287,6 +383,7 @@ fun VaultScreen(
         if (granted) {
             pendingPhoto?.let { takePictureLauncher.launch(it.uri) }
         } else {
+            pendingPhoto?.let { viewModel.onPhotoCaptureAbandoned(it.file) }
             pendingPhoto = null
             viewModel.showMessage(UiMessage.Res(R.string.vault_camera_off))
         }
@@ -320,8 +417,8 @@ fun VaultScreen(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Vault is a bottom-bar tab like Home/Envelopes/More, so it
-            // has no back arrow; the 14dp top padding matches theirs.
+            // Vault is a bottom-bar tab like Home/Plans/Buddy/You, so
+            // it has no back arrow; the 14dp top padding matches theirs.
             // weight(1f), not fillMaxSize(), so the bottom of the list
             // can always be scrolled into view, and imePadding comes
             // before the scroll so the keyboard shrinks the viewport.
@@ -364,13 +461,13 @@ fun VaultScreen(
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            stringResource(R.string.more_incidents),
+                            stringResource(R.string.vault_incidents),
                             color = BentoInk,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            stringResource(R.string.more_incidents_sub),
+                            stringResource(R.string.vault_incidents_sub),
                             color = TextMuted,
                             fontSize = 13.sp
                         )
@@ -426,8 +523,8 @@ fun VaultScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                     TextButton(
                         onClick = {
-                            viewModel.addNote(noteText)
-                            noteText = ""
+                            // Cleared only when the save succeeds.
+                            viewModel.addNote(noteText) { noteText = "" }
                         },
                         enabled = !state.isSaving,
                         modifier = Modifier.fillMaxWidth()

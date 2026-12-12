@@ -5,7 +5,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.buddy.BuddyRepository
+import androidx.room.withTransaction
 import com.barsentinel.data.local.AcceptanceDao
+import com.barsentinel.data.local.AcceptanceEntity
+import com.barsentinel.data.local.BarSentinelDatabase
+import com.barsentinel.data.local.ChainHeadAnchor
 import com.barsentinel.data.local.CheckInDao
 import com.barsentinel.data.local.CheckInEntity
 import com.barsentinel.data.local.ContactDao
@@ -15,9 +19,13 @@ import com.barsentinel.data.local.TimelineDao
 import com.barsentinel.data.local.TimelineEventEntity
 import com.barsentinel.data.local.TimelineWriter
 import com.barsentinel.data.local.UserDao
+import com.barsentinel.data.settings.SettingsStore
 import com.barsentinel.di.AppContainer
+import com.barsentinel.domain.buddy.EnvelopeMirror
+import com.barsentinel.domain.buddy.ProposalStatus
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
 import com.barsentinel.domain.timeline.TimelineChain
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,15 +53,21 @@ sealed interface HomeUiState {
         val envelope: EnvelopeEntity,
         val minutesLeft: Int,
         val nextCheckInMinutes: Int,
+        /** True when the next check-in time has already passed. */
+        val nextCheckInOverdue: Boolean = false,
         val checkInCurrent: Int,
         val checkInTotal: Int,
         val buddyName: String?,
-        val buddyPhone: String?
+        val buddyPhone: String?,
+        /** Real acceptance for this exact version; null = not accepted (yet). */
+        val acceptance: String? = null
     ) : HomeUiState
     data class Escalating(
         val envelope: EnvelopeEntity,
         val buddyName: String?,
-        val buddyPhone: String?
+        val buddyPhone: String?,
+        /** Real acceptance for this exact version; null = not accepted (yet). */
+        val acceptance: String? = null
     ) : HomeUiState
 }
 
@@ -65,7 +79,10 @@ class HomeViewModel(
     private val checkInDao: CheckInDao,
     private val userDao: UserDao,
     private val authRepository: AuthRepository? = null,
-    private val buddyRepository: BuddyRepository? = null
+    private val buddyRepository: BuddyRepository? = null,
+    private val settingsStore: SettingsStore? = null,
+    private val database: BarSentinelDatabase? = null,
+    private val chainHeadAnchor: ChainHeadAnchor? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
@@ -91,8 +108,23 @@ class HomeViewModel(
     private val _justCheckedIn = MutableStateFlow(false)
     val justCheckedIn: StateFlow<Boolean> = _justCheckedIn.asStateFlow()
 
+    /** True when the last Home check-in could not be saved. */
+    private val _checkInFailed = MutableStateFlow(false)
+    val checkInFailed: StateFlow<Boolean> = _checkInFailed.asStateFlow()
+
     private var latest: List<EnvelopeEntity> = emptyList()
     private var checkingIn = false
+
+    /**
+     * The live Firestore proposal status (PENDING/ACCEPTED/DECLINED) for
+     * the current plan's exact version, and which envelope/version it
+     * belongs to. Null status = no proposal document (never sent, or
+     * not loaded yet): the local acceptance rows are the fallback.
+     */
+    private var proposalStatus: String? = null
+    private var proposalKey: Pair<String, Int>? = null
+    private var observedProposalId: String? = null
+    private var proposalJob: Job? = null
 
     init {
         // Owner-scoped: a second account starts with an empty Home.
@@ -102,11 +134,7 @@ class HomeViewModel(
                 latest = emptyList()
                 refresh()
             } else {
-                val profile = runCatching { userDao.getById(uid) }.getOrNull()
-                _advocateName.value = profile?.displayName
-                    ?.takeIf { it.isNotBlank() }
-                    ?: authRepository?.currentUser()?.displayName.orEmpty()
-                _photoPath.value = profile?.photoPath.orEmpty()
+                loadProfile(uid)
                 envelopeDao.getLatestVersionsForOwner(uid).collect { envelopes ->
                     latest = envelopes
                     _latestEnvelopeId.value = envelopes
@@ -131,6 +159,96 @@ class HomeViewModel(
         }
     }
 
+    private suspend fun loadProfile(uid: String) {
+        val profile = runCatching { userDao.getById(uid) }.getOrNull()
+        _advocateName.value = profile?.displayName
+            ?.takeIf { it.isNotBlank() }
+            ?: authRepository?.currentUser()?.displayName.orEmpty()
+        _photoPath.value = profile?.photoPath.orEmpty()
+    }
+
+    /**
+     * Re-read on entry/resume: the greeting (a profile edit may have
+     * landed since this ViewModel was created — tab ViewModels are
+     * kept) and the buddy acceptance for the current plan.
+     */
+    fun onResume() {
+        viewModelScope.launch {
+            authRepository?.currentUser()?.uid?.let { loadProfile(it) }
+            refresh()
+        }
+    }
+
+    /**
+     * Observes the Firestore proposal for this exact envelope version,
+     * the same way the plan detail screen does: the stored proposal id
+     * for the version, else the deterministic "<id>-v<version>". A
+     * decision is also recorded as a local acceptance row (guarded, so
+     * a re-delivered snapshot cannot duplicate it) — DECLINED included,
+     * so the declined state is reachable and survives a restart. A
+     * decline is stored under a "<key>#DECLINED" row key, like the
+     * plan detail screen: the acceptance table's key is (envelope,
+     * version, buddy), so a plain decline row would block recording a
+     * later acceptance by the same buddy on a resent proposal.
+     */
+    private fun observeProposalFor(envelope: EnvelopeEntity) {
+        val key = envelope.id to envelope.version
+        val proposalId = settingsStore?.proposalId(envelope.id, envelope.version)
+            ?: "${envelope.id}-v${envelope.version}"
+        // Same plan version and same proposal document: already
+        // observing (or already answered with no document — restarting
+        // a completed flow from refresh() would loop). A resend stores
+        // a new proposal id, which does restart the observation.
+        if (key == proposalKey && proposalId == observedProposalId) return
+        proposalKey = key
+        observedProposalId = proposalId
+        proposalStatus = null
+        proposalJob?.cancel()
+        val repo = buddyRepository ?: return
+        proposalJob = viewModelScope.launch {
+            repo.observeProposal(proposalId).collect { proposal ->
+                if (proposalKey != key) return@collect
+                proposalStatus = proposal?.status
+                if (proposal != null &&
+                    (proposal.status == ProposalStatus.ACCEPTED ||
+                        proposal.status == ProposalStatus.DECLINED)
+                ) {
+                    val decidedBuddyKey = proposal.buddyUid ?: envelope.buddyId
+                    if (decidedBuddyKey != null) {
+                        val rowKey = if (
+                            proposal.status == ProposalStatus.DECLINED
+                        ) {
+                            "$decidedBuddyKey#DECLINED"
+                        } else {
+                            decidedBuddyKey
+                        }
+                        runCatching {
+                            val existing = acceptanceDao.getByEnvelopeVersion(
+                                envelope.id, envelope.version
+                            )
+                            if (existing.none {
+                                    it.decision == proposal.status && it.buddyId == rowKey
+                                }
+                            ) {
+                                acceptanceDao.insert(
+                                    AcceptanceEntity(
+                                        envelopeId = envelope.id,
+                                        envelopeVersion = envelope.version,
+                                        buddyId = rowKey,
+                                        decision = proposal.status,
+                                        timestampEpochMillis = proposal.decidedAtEpochMillis
+                                            ?: System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                refresh()
+            }
+        }
+    }
+
     /**
      * Records a check-in from Home, exactly as the plan detail screen
      * does: check-in row + hash-chained event locally, then a best-effort
@@ -142,53 +260,92 @@ class HomeViewModel(
         val live = (_state.value as? HomeUiState.Live) ?: return
         if (checkingIn) return
         checkingIn = true
+        _checkInFailed.value = false
         val envelope = live.envelope
         val now = System.currentTimeMillis()
         viewModelScope.launch {
-            runCatching {
+            val result = runCatching {
                 val fresh = envelopeDao.getLatestVersion(envelope.id) ?: envelope
                 check(EnvelopeLifecycle.canCheckIn(fresh.status)) {
                     "Cannot check in while the envelope is ${fresh.status}"
                 }
-                checkInDao.insert(
-                    CheckInEntity(
-                        envelopeId = fresh.id,
-                        timestampEpochMillis = now,
-                        source = "APP",
-                        // A local record, not a sent message: nothing was delivered anywhere.
-                        deliveryState = "RECORDED"
+                // Row + hash-chained event in one transaction; the
+                // anchor is recorded after it commits, from the
+                // returned event (SharedPreferences is not part of a
+                // Room transaction).
+                val write: suspend () -> TimelineEventEntity = {
+                    checkInDao.insert(
+                        CheckInEntity(
+                            envelopeId = fresh.id,
+                            timestampEpochMillis = now,
+                            source = "APP",
+                            // A local record, not a sent message: nothing was delivered anywhere.
+                            deliveryState = "RECORDED"
+                        )
                     )
-                )
-                TimelineWriter(timelineDao).recordEvent(
-                    envelopeId = fresh.id,
-                    eventType = TimelineChain.CHECKED_IN,
-                    canonicalPayload = TimelineChain.statusPayload(
-                        EnvelopeLifecycle.LIVE, "Checked in from the app"
-                    ),
-                    timestampEpochMillis = now
-                )
-                val repo = buddyRepository
-                if (repo != null) {
-                    val mirror = runCatching { repo.observeMirror(fresh.id).first() }
-                        .getOrNull()
-                    if (mirror != null) {
-                        runCatching {
-                            repo.updateMirror(
-                                mirror.copy(
-                                    status = EnvelopeLifecycle.LIVE,
-                                    lastCheckInAtEpochMillis = now,
-                                    nextCheckInDueEpochMillis =
-                                        now + fresh.intervalMinutes * 60_000L,
-                                    updatedAtEpochMillis = now
-                                ),
-                                includeLocation = false
-                            )
-                        }
-                    }
+                    TimelineWriter(timelineDao).recordEvent(
+                        envelopeId = fresh.id,
+                        eventType = TimelineChain.CHECKED_IN,
+                        canonicalPayload = TimelineChain.statusPayload(
+                            EnvelopeLifecycle.LIVE, "Checked in from the app"
+                        ),
+                        timestampEpochMillis = now
+                    )
                 }
-            }.onSuccess {
+                val event = if (database != null) {
+                    database.withTransaction { write() }
+                } else {
+                    write()
+                }
+                chainHeadAnchor?.put(event.envelopeId, event.sequence, event.eventHash)
+                fresh
+            }
+            val fresh = result.getOrNull()
+            if (fresh == null) {
+                _checkInFailed.value = true
+            } else {
                 _justCheckedIn.value = true
                 refresh()
+                // Best-effort mirror merge after the local save: creates
+                // the mirror when none exists yet, and never overwrites
+                // an escalating/SOS mirror status with LIVE.
+                val repo = buddyRepository
+                if (repo != null) {
+                    try {
+                        val mirror = repo.observeMirror(fresh.id).first()
+                        val nextDue = now + fresh.intervalMinutes * 60_000L
+                        val updated = if (mirror != null) {
+                            mirror.copy(
+                                status = if (mirror.status == "ESCALATING" ||
+                                    mirror.sosAtEpochMillis != null
+                                ) {
+                                    mirror.status
+                                } else {
+                                    EnvelopeLifecycle.LIVE
+                                },
+                                lastCheckInAtEpochMillis = now,
+                                nextCheckInDueEpochMillis = nextDue,
+                                updatedAtEpochMillis = now
+                            )
+                        } else {
+                            EnvelopeMirror(
+                                envelopeId = fresh.id,
+                                advocateUid = fresh.ownerId,
+                                status = EnvelopeLifecycle.LIVE,
+                                lastCheckInAtEpochMillis = now,
+                                nextCheckInDueEpochMillis = nextDue,
+                                graceMinutes = fresh.graceMinutes,
+                                advocatePhone = userDao.getById(fresh.ownerId)
+                                    ?.phone?.takeIf { it.isNotBlank() },
+                                updatedAtEpochMillis = now
+                            )
+                        }
+                        repo.updateMirror(updated, includeLocation = false)
+                    } catch (failure: Exception) {
+                        // Mirror is best-effort; the local check-in stands.
+                        if (failure is kotlinx.coroutines.CancellationException) throw failure
+                    }
+                }
                 delay(2_500)
                 _justCheckedIn.value = false
             }
@@ -207,17 +364,29 @@ class HomeViewModel(
             _state.value = HomeUiState.NoEnvelope(draftCount = drafts)
             return
         }
-        val buddy = current.buddyId?.let { contactDao.getById(it) }
+        val buddy = current.buddyId?.let { contactDao.getByIdOwned(it, current.ownerId) }
+        observeProposalFor(current)
+        // The live proposal wins when one exists (a resent request is
+        // PENDING again even if an earlier attempt was declined); the
+        // local acceptance rows are the fallback when there is none.
+        val liveProposalStatus = proposalStatus
+            ?.takeIf { proposalKey == (current.id to current.version) }
+        val acceptance = when (liveProposalStatus) {
+            ProposalStatus.ACCEPTED -> ProposalStatus.ACCEPTED
+            ProposalStatus.DECLINED -> ProposalStatus.DECLINED
+            ProposalStatus.PENDING -> null
+            else -> acceptanceDao
+                .getByEnvelopeVersion(current.id, current.version)
+                .lastOrNull()?.decision
+        }
         when {
             escalating != null -> _state.value = HomeUiState.Escalating(
                 envelope = current,
                 buddyName = buddy?.name,
-                buddyPhone = buddy?.phone
+                buddyPhone = buddy?.phone,
+                acceptance = acceptance
             )
             live == null -> {
-                val acceptance = acceptanceDao
-                    .getByEnvelopeVersion(current.id, current.version)
-                    .lastOrNull()?.decision
                 _state.value = HomeUiState.Proposed(
                     envelope = current,
                     buddyName = buddy?.name,
@@ -241,12 +410,16 @@ class HomeViewModel(
                 _state.value = HomeUiState.Live(
                     envelope = current,
                     minutesLeft = (remaining / 60_000L).toInt(),
+                    // Rounded up: 30 seconds left is "in 1 min", and a
+                    // passed due time is overdue, never "in 0 min".
                     nextCheckInMinutes =
-                        ((nextDue - now).coerceAtLeast(0L) / 60_000L).toInt(),
+                        (((nextDue - now).coerceAtLeast(0L) + 59_999L) / 60_000L).toInt(),
+                    nextCheckInOverdue = nextDue <= now,
                     checkInCurrent = checkIns.size.coerceAtMost(total),
                     checkInTotal = total,
                     buddyName = buddy?.name,
-                    buddyPhone = buddy?.phone
+                    buddyPhone = buddy?.phone,
+                    acceptance = acceptance
                 )
             }
         }
@@ -273,7 +446,10 @@ class HomeViewModelFactory(
             container.checkInDao,
             container.userDao,
             container.authRepository,
-            container.buddyRepository
+            container.buddyRepository,
+            container.settingsStore,
+            container.database,
+            container.chainHeadAnchor
         ) as T
     }
 }

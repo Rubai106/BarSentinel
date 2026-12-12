@@ -56,7 +56,7 @@ private val ITEMS = listOf(
     BottomItem(Routes.ENVELOPES, R.string.nav_plans, Icons.Filled.Email),
     BottomItem(Routes.BUDDY, R.string.nav_buddy, Icons.Filled.Group),
     BottomItem(Routes.VAULT, R.string.nav_vault, Icons.Filled.Lock),
-    BottomItem(Routes.YOU, R.string.nav_you, Icons.Filled.Person)
+    BottomItem(Routes.you(), R.string.nav_you, Icons.Filled.Person)
 )
 
 /**
@@ -92,7 +92,10 @@ fun BarSentinelBottomBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             ITEMS.forEach { item ->
-                val selected = currentRoute == item.route
+                // Destination patterns may carry an optional arg
+                // ("you?expand={expand}"); compare base routes.
+                val selected =
+                    currentRoute.substringBefore('?') == item.route.substringBefore('?')
                 val reducedMotion = LocalReducedMotion.current
                 val containerColor by animateColorAsState(
                     targetValue = if (selected) BentoTeal else Color.Transparent,

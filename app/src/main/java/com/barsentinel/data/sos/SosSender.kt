@@ -11,8 +11,15 @@ import com.barsentinel.domain.sos.buildSosMessage
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.resume
 
@@ -53,25 +60,33 @@ class SosSender(
         recipients: List<SosRecipient>,
         envelopeId: String? = null,
         template: SosMessageTemplate = SosMessageTemplate.ENGLISH,
-        categoryLabel: String = category
+        categoryLabel: String = category,
+        locale: Locale = Locale.ENGLISH,
+        locationApproximate: Boolean = false
     ): SosSendResult {
         val now = System.currentTimeMillis()
-        val location = currentLocation()
-        val message = buildSosMessage(advocateName, categoryLabel, now, location, template)
-        val outcomes = mutableListOf<SosSendOutcome>()
+        val location = currentLocation(locationApproximate)
+        val message = buildSosMessage(advocateName, categoryLabel, now, location, template, locale)
+        // Concurrent per recipient (buddy is first in the list and its
+        // outcome stays first): a 45s sentIntent wait for one recipient
+        // must not serially delay the texts to everyone else.
+        var outcomes: List<SosSendOutcome> = emptyList()
         try {
-            for (recipient in recipients) {
-                // Per-recipient guard: one failure never stops the rest.
-                outcomes += runCatching {
-                    sendToRecipient(recipient, envelopeId, message, now)
-                }.getOrElse { error ->
-                    SosSendOutcome(
-                        recipient = recipient,
-                        sent = false,
-                        queued = false,
-                        error = error.message ?: "Unknown error"
-                    )
-                }
+            outcomes = coroutineScope {
+                recipients.map { recipient ->
+                    async {
+                        runCatching {
+                            sendToRecipient(recipient, envelopeId, message, now)
+                        }.getOrElse {
+                            SosSendOutcome(
+                                recipient = recipient,
+                                sent = false,
+                                queued = false,
+                                error = "SMS could not be sent"
+                            )
+                        }
+                    }
+                }.awaitAll()
             }
         } finally {
             if (outcomes.any { it.queued }) {
@@ -105,18 +120,30 @@ class SosSender(
                 )
             )
         }
-        val sent = SmsDispatcher.sendAndAwaitResult(
+        val dispatch = SmsDispatcher.sendAndAwaitResult(
             appContext, recipient.phoneNormalized, message
         )
+        val sent = dispatch == SmsDispatchResult.SENT
         if (dao != null && envelopeId != null && rowId != null) {
             if (sent) {
                 dao.updateRetry(rowId, SmsOutbox.STATE_SENT, 0, null)
             } else {
-                val queued = SmsOutbox.recordAttempt(
-                    SmsOutbox.enqueue(rowId, envelopeId, recipient.phoneNormalized, message, batchMillis),
-                    sent = false,
-                    nowEpochMillis = System.currentTimeMillis()
+                val base = SmsOutbox.enqueue(
+                    rowId, envelopeId, recipient.phoneNormalized, message, batchMillis
                 )
+                // Timeout = unknown delivery: respect the claim lease
+                // instead of requeueing for a near-immediate resend.
+                val queued = if (dispatch == SmsDispatchResult.TIMED_OUT) {
+                    SmsOutbox.recordTimeout(
+                        base,
+                        nowEpochMillis = System.currentTimeMillis(),
+                        leaseExpiresAtEpochMillis = batchMillis + SmsOutbox.CLAIM_LEASE_MILLIS
+                    )
+                } else {
+                    SmsOutbox.recordAttempt(
+                        base, sent = false, nowEpochMillis = System.currentTimeMillis()
+                    )
+                }
                 dao.updateRetry(
                     rowId, queued.state, queued.attempts, queued.nextRetryAtEpochMillis
                 )
@@ -133,7 +160,10 @@ class SosSender(
         return SosSendOutcome(recipient = recipient, sent = sent, queued = false)
     }
 
-    private suspend fun currentLocation(): SosLocation? {
+    private suspend fun currentLocation(callerApproximate: Boolean = false): SosLocation? {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            appContext, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
         return try {
             withTimeoutOrNull(LOCATION_TIMEOUT_MILLIS) {
                 suspendCancellableCoroutine { continuation ->
@@ -144,9 +174,13 @@ class SosSender(
                         .addOnSuccessListener { location ->
                             if (continuation.isActive) {
                                 val fix = location?.let {
+                                    val accuracy = if (it.hasAccuracy()) {
+                                        it.accuracy.toDouble()
+                                    } else null
                                     SosLocation(
-                                        it.latitude, it.longitude,
-                                        if (it.hasAccuracy()) it.accuracy.toDouble() else null
+                                        it.latitude, it.longitude, accuracy,
+                                        approximate = callerApproximate || !fineGranted ||
+                                            (accuracy != null && accuracy >= APPROXIMATE_ACCURACY_METERS)
                                     )
                                 }
                                 continuation.resume(fix)
@@ -165,5 +199,8 @@ class SosSender(
     companion object {
         /** Pre-SMS GPS cap: the alert must not wait on a fix. */
         const val LOCATION_TIMEOUT_MILLIS = 5_000L
+
+        /** Fixes no better than this are labelled approximate in the SMS. */
+        const val APPROXIMATE_ACCURACY_METERS = 500.0
     }
 }

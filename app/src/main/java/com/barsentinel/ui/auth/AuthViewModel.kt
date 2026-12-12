@@ -76,7 +76,12 @@ class AuthViewModel(
                             isAuthLoading = false,
                             signedInUser = null
                         )
-                        is AuthState.SignedIn -> current.copy(
+                        is AuthState.SignedIn -> {
+                            // A fresh sign-in re-arms sign-out cleanup:
+                            // the dedupe in AccountCleanup must not skip
+                            // the next sign-out of this account.
+                            AccountCleanup.onSignedIn(authState.user.uid)
+                            current.copy(
                             isAuthLoading = false,
                             // Keep the richer profile name the sign-in
                             // flow resolved (form / Room) over Firebase's
@@ -87,7 +92,8 @@ class AuthViewModel(
                             } else {
                                 authState.user
                             }
-                        )
+                            )
+                        }
                     }
                 }
             }
@@ -218,7 +224,9 @@ class AuthViewModel(
                     is PasswordResetResult.Sent -> _state.update {
                         it.copy(
                             isBusy = false,
-                            notice = UiMessage.Res(R.string.auth_notice_reset_sent, listOf(current.email.trim()))
+                            // Same wording whether or not an account
+                            // exists for the address (no enumeration).
+                            notice = UiMessage.Res(R.string.auth_notice_reset_maybe_sent, listOf(current.email.trim()))
                         )
                     }
                     is PasswordResetResult.Failed -> _state.update {
@@ -287,8 +295,10 @@ class AuthViewModel(
      * The one sign-out path. Buddy mirrors/phone and location sharing
      * are cleared BEFORE the session ends (afterwards Firestore writes
      * are denied) — the same cleanup Home and Settings run — then the
-     * session ends. Running it twice (Home/Settings, then here) is
-     * harmless: every step is idempotent while still signed in.
+     * session ends. The You tab already ran this cleanup (and told
+     * the advocate if it failed) before navigation reaches here;
+     * [AccountCleanup] dedupes by uid, so this second call is a
+     * no-op instead of a second round of Firestore writes.
      */
     fun signOut(context: Context) {
         viewModelScope.launch {

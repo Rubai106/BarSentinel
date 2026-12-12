@@ -45,4 +45,5 @@
     <string name="venues_save_failed">That venue note could not be saved. Try again.</string>
     <string name="venues_delete_failed">That venue note could not be deleted. Try again.</string>
 
+    <string name="venues_load_failed">This venue note could not be loaded, so it cannot be edited right now. Go back and try again — nothing has been changed.</string>
 </resources>

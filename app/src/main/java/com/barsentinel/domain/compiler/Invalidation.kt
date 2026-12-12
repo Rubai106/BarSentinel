@@ -16,9 +16,15 @@ package com.barsentinel.domain.compiler
  * check.
  *
  * The buddy is not edited in the revise flow — the stored buddy carries
- * over to the new version, which needs fresh acceptance anyway — so no
- * screen triggers the [diff] buddyChanged path (R-12) today. The
- * parameter stays for the domain tests; the app makes no R-12 claim.
+ * over to the new version — so no screen triggers the [diff]
+ * buddyChanged path (R-12) here; switching buddy on the plan screen
+ * applies R-12 there instead (old acceptance void).
+ *
+ * Area and schedule are part of the accepted terms too (the buddy
+ * agreed to watch that area until that end time), so an area or
+ * schedule edit is material even when no compiler answer moved: the
+ * revised plan needs re-acceptance and a fresh proposal carrying the
+ * new area/end, because the old proposal document cannot be edited.
  */
 object Invalidation {
 
@@ -46,7 +52,9 @@ object Invalidation {
         changed: CompilerInput,
         originalResult: CompileResult,
         buddyChanged: Boolean,
-        baseIntervalMinutes: Int = EngagementCompiler.DEFAULT_INTERVAL_MINUTES
+        baseIntervalMinutes: Int = EngagementCompiler.DEFAULT_INTERVAL_MINUTES,
+        areaChanged: Boolean = false,
+        scheduleChanged: Boolean = false
     ): Diff {
         val changedFields = mutableListOf<String>()
         if (original.engagementType != changed.engagementType) changedFields += "engagement type"
@@ -58,6 +66,8 @@ object Invalidation {
         if (original.travel != changed.travel) changedFields += "travel"
         if (original.connectivity != changed.connectivity) changedFields += "connectivity"
         if (buddyChanged) changedFields += "buddy"
+        if (areaChanged) changedFields += "area"
+        if (scheduleChanged) changedFields += "schedule"
 
         val newResult = EngagementCompiler.compile(changed, baseIntervalMinutes)
         val originalByRule = originalResult.precautions.associateBy { it.ruleId }
@@ -84,7 +94,7 @@ object Invalidation {
             )
         }
 
-        val material = buddyChanged ||
+        val material = buddyChanged || areaChanged || scheduleChanged ||
             originalResult.tier != newResult.tier ||
             originalResult.intervalMinutes != newResult.intervalMinutes ||
             invalidated.any { it.level == PrecautionLevel.REQUIRED } ||

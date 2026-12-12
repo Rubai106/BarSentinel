@@ -120,6 +120,8 @@ data class VenueFormUiState(
     val error: VenueError? = null,
     val isLoading: Boolean = true,
     val notFound: Boolean = false,
+    /** The note (or its pick lists) could not be read; the form stays shut. */
+    val loadFailed: Boolean = false,
     val isSaving: Boolean = false,
     val saved: Boolean = false,
     val saveFailed: Boolean = false
@@ -144,7 +146,6 @@ class VenueFormViewModel(
     private val uid: String? get() = authRepository?.currentUser()?.uid
 
     private val isNew: Boolean = venueId == "new"
-    private var createdAtEpochMillis: Long? = null
 
     private val _state = MutableStateFlow(VenueFormUiState())
     val state: StateFlow<VenueFormUiState> = _state.asStateFlow()
@@ -153,27 +154,37 @@ class VenueFormViewModel(
         val ownerId = uid
         viewModelScope.launch {
             if (ownerId != null) {
-                envelopeDao.getLatestVersionsForOwner(ownerId).collect { envelopes ->
-                    _state.update { it.copy(envelopes = envelopes) }
+                try {
+                    envelopeDao.getLatestVersionsForOwner(ownerId).collect { envelopes ->
+                        _state.update { it.copy(envelopes = envelopes) }
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    _state.update { it.copy(loadFailed = true) }
                 }
             }
         }
         viewModelScope.launch {
             if (ownerId != null) {
-                incidentDao.getAllForOwner(ownerId).collect { incidents ->
-                    _state.update { it.copy(incidents = incidents) }
+                try {
+                    incidentDao.getAllForOwner(ownerId).collect { incidents ->
+                        _state.update { it.copy(incidents = incidents) }
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    _state.update { it.copy(loadFailed = true) }
                 }
             }
         }
         viewModelScope.launch {
             try {
                 if (!isNew) {
-                    val existing = venueDao.getById(venueId)
-                        ?.takeIf { it.ownerId == uid }
+                    val existing = uid?.let { venueDao.getByIdOwned(venueId, it) }
                     if (existing == null) {
                         _state.update { it.copy(notFound = true) }
                     } else {
-                        createdAtEpochMillis = existing.createdAtEpochMillis
                         _state.update {
                             it.copy(
                                 name = existing.name,
@@ -193,6 +204,12 @@ class VenueFormViewModel(
                     envelopeDao.getLatestVersionsForOwner(ownerId).first()
                     incidentDao.getAllForOwner(ownerId).first()
                 }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // A failed load is an error state, never a blank form
+                // that would overwrite the saved note on save.
+                _state.update { it.copy(loadFailed = true) }
             } finally {
                 _state.update { it.copy(isLoading = false) }
             }
@@ -200,11 +217,13 @@ class VenueFormViewModel(
     }
 
     fun update(transform: (VenueFormUiState) -> VenueFormUiState) {
+        if (_state.value.isSaving || _state.value.saved || _state.value.loadFailed) return
         _state.update { transform(it).copy(error = null, saveFailed = false) }
     }
 
     /** Switching kind clears the picked record; re-tapping keeps it. */
     fun setLinkKind(kind: String) {
+        if (_state.value.isSaving || _state.value.saved || _state.value.loadFailed) return
         _state.update {
             if (it.linkKind == kind) {
                 it.copy(error = null, saveFailed = false)
@@ -216,7 +235,11 @@ class VenueFormViewModel(
 
     fun save() {
         val current = _state.value
-        if (current.isLoading || current.notFound || current.isSaving || current.saved) return
+        if (current.isLoading || current.notFound || current.loadFailed ||
+            current.isSaving || current.saved
+        ) {
+            return
+        }
         val error = validateVenueNote(
             name = current.name,
             area = current.area,
@@ -236,27 +259,53 @@ class VenueFormViewModel(
             val now = System.currentTimeMillis()
             runCatching {
                 val ownerId = uid ?: throw IllegalStateException("Nobody is signed in")
-                venueDao.insert(
-                    VenueNoteEntity(
-                        id = if (isNew) UUID.randomUUID().toString() else venueId,
+                val linkKind = if (current.linkedId == null) "" else current.linkKind
+                if (isNew) {
+                    venueDao.insert(
+                        VenueNoteEntity(
+                            id = UUID.randomUUID().toString(),
+                            name = current.name.trim(),
+                            area = current.area.trim(),
+                            notes = current.notes.trim(),
+                            lastVisitedEpochMillis = current.lastVisitedEpochMillis,
+                            linkKind = linkKind,
+                            linkedId = current.linkedId,
+                            createdAtEpochMillis = now,
+                            updatedAtEpochMillis = now,
+                            ownerId = ownerId
+                        )
+                    )
+                } else {
+                    // Atomic owner-checked update: a note deleted
+                    // since the form opened is not resurrected, and
+                    // another account's note is never overwritten or
+                    // taken over. 0 rows = gone, said plainly below.
+                    val updated = venueDao.updateOwned(
+                        id = venueId,
+                        ownerId = ownerId,
                         name = current.name.trim(),
                         area = current.area.trim(),
                         notes = current.notes.trim(),
                         lastVisitedEpochMillis = current.lastVisitedEpochMillis,
-                        linkKind = if (current.linkedId == null) "" else current.linkKind,
+                        linkKind = linkKind,
                         linkedId = current.linkedId,
-                        createdAtEpochMillis = createdAtEpochMillis ?: now,
-                        updatedAtEpochMillis = now,
-                        ownerId = ownerId
+                        updatedAtEpochMillis = now
                     )
-                )
+                    if (updated == 0) throw VenueGoneException()
+                }
             }.onSuccess {
                 _state.update { it.copy(isSaving = false, saved = true) }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
-                // A failed save must say so, keep the typed note, and
-                // re-enable Save — never crash or stick on isSaving.
-                _state.update { it.copy(isSaving = false, saveFailed = true) }
+                if (error is VenueGoneException) {
+                    // Gone, or no longer this account's: say so plainly
+                    // instead of offering a retry that cannot land.
+                    _state.update { it.copy(isSaving = false, notFound = true) }
+                } else {
+                    // A failed save must say so, keep the typed note, and
+                    // re-enable Save — never crash or stick on isSaving.
+                    _state.update { it.copy(isSaving = false, saveFailed = true) }
+                }
             }
         }
     }
@@ -270,6 +319,9 @@ class VenueFormViewModel(
     private fun todayUtcMidnightMillis(): Long =
         LocalDate.now().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 }
+
+/** The edited note vanished, or belongs to another account now. */
+private class VenueGoneException : Exception()
 
 class VenueFormViewModelFactory(
     private val container: AppContainer,
@@ -349,6 +401,19 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
 
         when {
             state.isLoading -> VenueLoading()
+            state.loadFailed -> BentoColumnCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = BentoBrickSoft,
+                contentColor = BentoBrick
+            ) {
+                Text(
+                    stringResource(R.string.venues_load_failed),
+                    color = BentoBrick,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             state.notFound -> BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     stringResource(R.string.venues_not_found),
@@ -371,7 +436,8 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
                         },
                         label = stringResource(R.string.venues_name_label),
                         placeholder = stringResource(R.string.venues_name_placeholder),
-                        singleLine = true
+                        singleLine = true,
+                        enabled = !state.isSaving && !state.saved
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     VenueTextField(
@@ -381,7 +447,8 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
                         },
                         label = stringResource(R.string.venues_area_label),
                         placeholder = stringResource(R.string.venues_area_placeholder),
-                        singleLine = true
+                        singleLine = true,
+                        enabled = !state.isSaving && !state.saved
                     )
                 }
 
@@ -399,7 +466,8 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
                         },
                         label = stringResource(R.string.venues_notes_label),
                         placeholder = stringResource(R.string.venues_notes_placeholder),
-                        singleLine = false
+                        singleLine = false,
+                        enabled = !state.isSaving && !state.saved
                     )
                 }
 
@@ -424,7 +492,10 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = { showDatePicker = true }) {
+                        TextButton(
+                            onClick = { showDatePicker = true },
+                            enabled = !state.isSaving && !state.saved
+                        ) {
                             Text(
                                 stringResource(
                                     if (state.lastVisitedEpochMillis != null) {
@@ -444,7 +515,8 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
                                     viewModel.update {
                                         it.copy(lastVisitedEpochMillis = null)
                                     }
-                                }
+                                },
+                                enabled = !state.isSaving && !state.saved
                             ) {
                                 Text(
                                     stringResource(R.string.venues_date_clear),
@@ -472,6 +544,7 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
                             ChoiceChip(
                                 label = stringResource(kindRes),
                                 selected = state.linkKind == kind,
+                                enabled = !state.isSaving && !state.saved,
                                 onClick = { viewModel.setLinkKind(kind) }
                             )
                         }
@@ -498,6 +571,7 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
                                             subtitle = "${statusLabel(envelope.status)} · " +
                                                 formatRecordDate(envelope.startEpochMillis),
                                             selected = state.linkedId == envelope.id,
+                                            enabled = !state.isSaving && !state.saved,
                                             onClick = {
                                                 viewModel.update {
                                                     it.copy(linkedId = envelope.id)
@@ -545,6 +619,7 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
                                                     .joinToString(" · ")
                                             },
                                             selected = state.linkedId == incident.envelopeId,
+                                            enabled = !state.isSaving && !state.saved,
                                             onClick = {
                                                 viewModel.update {
                                                     it.copy(linkedId = incident.envelopeId)
@@ -706,10 +781,12 @@ private fun FormSection(
 private fun ChoiceChip(
     label: String,
     selected: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = RoundedCornerShape(50),
         color = if (selected) BentoTeal else BentoSurfaceMuted,
         contentColor = if (selected) BentoOnTile else BentoInk,
@@ -741,6 +818,7 @@ private fun LinkOption(
     title: String,
     subtitle: String?,
     selected: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     BentoColumnCard(
@@ -750,7 +828,7 @@ private fun LinkOption(
                 role = Role.RadioButton
                 this.selected = selected
             },
-        onClick = onClick,
+        onClick = if (enabled) onClick else null,
         containerColor = if (selected) BentoTealSoft else BentoSurfaceMuted,
         contentColor = BentoInk
     ) {
@@ -791,11 +869,13 @@ private fun VenueTextField(
     onValueChange: (String) -> Unit,
     label: String,
     placeholder: String,
-    singleLine: Boolean
+    singleLine: Boolean,
+    enabled: Boolean = true
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
+        enabled = enabled,
         label = { Text(label, color = TextMuted, fontSize = 14.sp) },
         placeholder = { Text(placeholder, color = TextFaint, fontSize = 14.sp) },
         singleLine = singleLine,

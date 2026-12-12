@@ -114,6 +114,8 @@ data class NearbyUiState(
     val discoverableBusy: Boolean = false,
     val searchState: NearbySearchState = NearbySearchState.IDLE,
     val results: List<NearbyAdvocates.NearbyResult> = emptyList(),
+    /** The fetch hit its cap; more advocates may be near than are shown. */
+    val searchMaybeMore: Boolean = false,
     val message: UiMessage? = null
 )
 
@@ -128,10 +130,14 @@ class NearbyViewModel(
     val state: StateFlow<NearbyUiState> = _state.asStateFlow()
 
     private var uid: String? = null
+    private var authName: String = ""
     private var profileName: String = ""
     private var practiceAreas: String = ""
     private var chamberArea: String = ""
     private var ownPhone: String = ""
+
+    /** Profile fields as last published, so a resume only republishes on change. */
+    private var lastPublishedKey: String? = null
 
     init {
         viewModelScope.launch {
@@ -141,27 +147,63 @@ class NearbyViewModel(
                 return@launch
             }
             uid = user.uid
-            val profile = userDao.getById(user.uid)
-            profileName = profile?.displayName?.trim().orEmpty()
-                .ifEmpty { user.displayName?.trim().orEmpty() }
-            practiceAreas = profile?.practiceAreas?.trim().orEmpty()
-            chamberArea = profile?.chamber?.trim().orEmpty()
-            ownPhone = profile?.phone?.trim().orEmpty()
-                .ifEmpty { settingsStore.ownPhone.trim() }
+            authName = user.displayName?.trim().orEmpty()
+            loadProfile()
             val on = settingsStore.isDiscoverable(user.uid)
             _state.update {
                 it.copy(
                     isLoading = false,
                     hasProfileName = profileName.isNotEmpty(),
                     discoverableOn = on,
-                    showPhone = settingsStore.discoverableShowPhone
+                    showPhone = settingsStore.discoverableShowPhone(user.uid)
                 )
             }
             // While discoverable, opening this screen refreshes the
             // listing's area and freshness. Silent: if the fix or the
             // write fails, the listing simply ages and stops showing
             // after a day — the switch state stays truthful either way.
-            if (on) publishListing(showPhone = settingsStore.discoverableShowPhone, silent = true)
+            if (on) publishListing(showPhone = _state.value.showPhone, silent = true)
+        }
+    }
+
+    /**
+     * Reloads the saved profile into the fields publishing uses. The
+     * phone falls back only to this account's own Settings number —
+     * never another account's. Called on resume and before every
+     * publish, so a profile edit is never published stale.
+     */
+    private suspend fun loadProfile() {
+        val userId = uid ?: return
+        val profile = userDao.getById(userId)
+        profileName = profile?.displayName?.trim().orEmpty().ifEmpty { authName }
+        practiceAreas = profile?.practiceAreas?.trim().orEmpty()
+        chamberArea = profile?.chamber?.trim().orEmpty()
+        ownPhone = profile?.phone?.trim().orEmpty()
+            .ifEmpty { settingsStore.ownPhone(userId).trim() }
+        _state.update { it.copy(hasProfileName = profileName.isNotEmpty()) }
+    }
+
+    private fun profileKey(showPhone: Boolean): String =
+        listOf(profileName, practiceAreas, chamberArea, if (showPhone) ownPhone else "")
+            .joinToString("\u0000")
+
+    /**
+     * The screen is visible again (for example back from Profile):
+     * reload the profile, and if it changed while discoverable,
+     * republish so the listing never shows stale details.
+     */
+    fun refreshProfile() {
+        if (uid == null || _state.value.isLoading || _state.value.discoverableBusy) return
+        viewModelScope.launch {
+            loadProfile()
+            val state = _state.value
+            if (state.discoverableOn &&
+                profileKey(state.showPhone) != lastPublishedKey
+            ) {
+                _state.update { it.copy(discoverableBusy = true) }
+                publishListing(showPhone = state.showPhone, silent = true)
+                _state.update { it.copy(discoverableBusy = false) }
+            }
         }
     }
 
@@ -169,31 +211,50 @@ class NearbyViewModel(
     fun setDiscoverable(on: Boolean) {
         val userId = uid ?: return
         if (_state.value.discoverableBusy) return
+        // Turning off is always allowed, whatever the profile holds;
+        // only turning on needs a name to publish.
         if (on && profileName.isEmpty()) return
         _state.update { it.copy(discoverableBusy = true, message = null) }
         viewModelScope.launch {
             if (on) {
-                val published = publishListing(showPhone = _state.value.showPhone, silent = false)
-                if (published) {
-                    settingsStore.setDiscoverable(userId, _state.value.showPhone)
-                    _state.update { it.copy(discoverableBusy = false, discoverableOn = true) }
-                } else {
-                    _state.update { it.copy(discoverableBusy = false, discoverableOn = false) }
+                when (val outcome = publishListing(
+                    showPhone = _state.value.showPhone, silent = false
+                )) {
+                    is PublishOutcome.Published -> {
+                        settingsStore.setDiscoverable(userId, outcome.showPhone)
+                        _state.update {
+                            it.copy(
+                                discoverableBusy = false,
+                                discoverableOn = true,
+                                showPhone = outcome.showPhone
+                            )
+                        }
+                    }
+                    is PublishOutcome.TimedOut -> reconcileAfterPublishTimeout(userId)
+                    is PublishOutcome.Failed ->
+                        _state.update {
+                            it.copy(discoverableBusy = false, discoverableOn = false)
+                        }
                 }
             } else {
                 when (val result = repository.remove(userId)) {
                     is Result.Ok -> {
                         settingsStore.setDiscoverable(null, showPhone = _state.value.showPhone)
+                        lastPublishedKey = null
                         _state.update { it.copy(discoverableBusy = false, discoverableOn = false) }
                     }
                     is Result.Failed -> {
-                        // Honest: still discoverable until the delete lands.
-                        _state.update {
-                            it.copy(
-                                discoverableBusy = false,
-                                discoverableOn = true,
-                                message = removeFailureMessage(result.error)
-                            )
+                        if (result.error == NearbyError.TIMED_OUT) {
+                            reconcileAfterRemoveTimeout(userId)
+                        } else {
+                            // Honest: still discoverable until the delete lands.
+                            _state.update {
+                                it.copy(
+                                    discoverableBusy = false,
+                                    discoverableOn = true,
+                                    message = removeFailureMessage(result.error)
+                                )
+                            }
                         }
                     }
                 }
@@ -202,23 +263,51 @@ class NearbyViewModel(
     }
 
     fun setShowPhone(show: Boolean) {
+        val userId = uid ?: return
         if (_state.value.discoverableBusy) return
         val previous = _state.value.showPhone
-        _state.update { it.copy(showPhone = show, message = null) }
-        settingsStore.discoverableShowPhone = show
-        if (!_state.value.discoverableOn) return
-        // Republish without/with the number right away. If that
-        // fails, the switch goes back: it must match the listing
-        // other advocates can actually see.
+        if (show == previous) return
         _state.update { it.copy(discoverableBusy = true) }
         viewModelScope.launch {
-            val published = publishListing(showPhone = show, silent = false)
-            if (published) {
-                uid?.let { settingsStore.setDiscoverable(it, show) }
+            // Fresh profile first: the number that would be published
+            // is the one saved now, not the one from screen open.
+            loadProfile()
+            if (show && NearbyAdvocates.dialablePhone(ownPhone) == null) {
+                // Nothing to show: the switch stays off and says why,
+                // instead of turning on over a blank number.
+                _state.update {
+                    it.copy(
+                        discoverableBusy = false,
+                        message = UiMessage.Res(R.string.nearby_show_phone_no_number)
+                    )
+                }
+                return@launch
+            }
+            _state.update { it.copy(showPhone = show, message = null) }
+            settingsStore.setDiscoverableShowPhone(userId, show)
+            if (!_state.value.discoverableOn) {
                 _state.update { it.copy(discoverableBusy = false) }
-            } else {
-                settingsStore.discoverableShowPhone = previous
-                _state.update { it.copy(discoverableBusy = false, showPhone = previous) }
+                return@launch
+            }
+            // Republish without/with the number right away. If that
+            // fails, the switch goes back: it must match the listing
+            // other advocates can actually see.
+            when (val outcome = publishListing(showPhone = show, silent = false)) {
+                is PublishOutcome.Published -> {
+                    settingsStore.setDiscoverable(userId, outcome.showPhone)
+                    _state.update {
+                        it.copy(discoverableBusy = false, showPhone = outcome.showPhone)
+                    }
+                }
+                is PublishOutcome.TimedOut -> reconcileAfterPhoneTimeout(
+                    userId, wantedShow = show, previous = previous
+                )
+                is PublishOutcome.Failed -> {
+                    settingsStore.setDiscoverableShowPhone(userId, previous)
+                    _state.update {
+                        it.copy(discoverableBusy = false, showPhone = previous)
+                    }
+                }
             }
         }
     }
@@ -239,17 +328,22 @@ class NearbyViewModel(
                 }
                 return@launch
             }
-            when (val result = repository.fetchListings()) {
+            val ownCell = NearbyAdvocates.coarseCell(fix.latitude, fix.longitude)
+            when (val result = repository.fetchListings(ownCell.latIndex)) {
                 is Result.Ok -> {
                     val nearby = NearbyAdvocates.nearbyResults(
-                        listings = result.value,
+                        listings = result.value.listings,
                         ownUid = userId,
                         ownLatitude = fix.latitude,
                         ownLongitude = fix.longitude,
                         nowEpochMillis = System.currentTimeMillis()
                     )
                     _state.update {
-                        it.copy(searchState = NearbySearchState.DONE, results = nearby)
+                        it.copy(
+                            searchState = NearbySearchState.DONE,
+                            results = nearby,
+                            searchMaybeMore = result.value.maybeMore
+                        )
                     }
                 }
                 is Result.Failed -> {
@@ -264,43 +358,237 @@ class NearbyViewModel(
         }
     }
 
+    /** What one publish attempt actually did, timeouts kept distinct. */
+    private sealed interface PublishOutcome {
+        /** The write landed; [showPhone] is what the listing now carries. */
+        data class Published(val showPhone: Boolean) : PublishOutcome
+
+        /** No answer in time: the write may or may not have landed. */
+        data object TimedOut : PublishOutcome
+
+        data object Failed : PublishOutcome
+    }
+
     /**
-     * Publishes the listing from a fresh fix. Returns true only when
-     * the write landed; on failure (unless [silent]) the message says
-     * why and the caller leaves the switch as it was.
+     * Publishes the listing from a fresh fix and the fresh saved
+     * profile. On failure (unless [silent]) the message says why and
+     * the caller leaves the switch as it was. A timeout is reported
+     * as [PublishOutcome.TimedOut] for the caller to reconcile
+     * against the server — never guessed at.
      */
-    private suspend fun publishListing(showPhone: Boolean, silent: Boolean): Boolean {
-        val userId = uid ?: return false
+    private suspend fun publishListing(showPhone: Boolean, silent: Boolean): PublishOutcome {
+        val userId = uid ?: return PublishOutcome.Failed
+        loadProfile()
+        if (profileName.isEmpty()) {
+            if (!silent) {
+                _state.update {
+                    it.copy(message = UiMessage.Res(R.string.nearby_needs_profile_name))
+                }
+            }
+            return PublishOutcome.Failed
+        }
+        val tooLong = NearbyAdvocates.tooLongField(profileName, practiceAreas, chamberArea)
+        if (tooLong != null) {
+            // Named plainly, even on a silent refresh: the listing is
+            // not updating, and unpublished rules are not the reason.
+            _state.update {
+                it.copy(
+                    message = UiMessage.Res(
+                        when (tooLong) {
+                            NearbyAdvocates.FIELD_NAME -> R.string.nearby_name_too_long
+                            NearbyAdvocates.FIELD_CHAMBER_AREA ->
+                                R.string.nearby_chamber_too_long
+                            else -> R.string.nearby_practice_too_long
+                        }
+                    )
+                )
+            }
+            return PublishOutcome.Failed
+        }
+        // Showing a number needs a number: publish without it rather
+        // than claiming it is shown, and say so.
+        val effectiveShowPhone = showPhone && NearbyAdvocates.dialablePhone(ownPhone) != null
+        if (showPhone && !effectiveShowPhone) {
+            // The switch and the saved choice follow reality: no
+            // number on the listing, no "show my number" left on.
+            settingsStore.setDiscoverableShowPhone(userId, false)
+            _state.update {
+                it.copy(
+                    showPhone = false,
+                    message = UiMessage.Res(R.string.nearby_show_phone_no_number)
+                )
+            }
+        }
         val fix = repository.currentFix()
         if (fix == null) {
             if (!silent) {
                 _state.update { it.copy(message = UiMessage.Res(R.string.nearby_no_fix)) }
             }
-            return false
+            return PublishOutcome.Failed
         }
         val payload = NearbyAdvocates.listingPayload(
             name = profileName,
             practiceAreas = practiceAreas,
             chamberArea = chamberArea,
             cell = NearbyAdvocates.coarseCell(fix.latitude, fix.longitude),
-            phone = if (showPhone) ownPhone else null,
+            phone = if (effectiveShowPhone) ownPhone else null,
             updatedAtEpochMillis = System.currentTimeMillis()
         )
         return when (val result = repository.publish(userId, payload)) {
-            is Result.Ok -> true
+            is Result.Ok -> {
+                lastPublishedKey = profileKey(effectiveShowPhone)
+                PublishOutcome.Published(effectiveShowPhone)
+            }
             is Result.Failed -> {
-                if (!silent) {
+                if (result.error == NearbyError.TIMED_OUT) {
+                    if (!silent) {
+                        _state.update {
+                            it.copy(
+                                message = UiMessage.Res(R.string.nearby_timeout_checking)
+                            )
+                        }
+                    }
+                    PublishOutcome.TimedOut
+                } else {
+                    if (!silent) {
+                        _state.update {
+                            it.copy(
+                                message = when (result.error) {
+                                    NearbyError.FAILED ->
+                                        UiMessage.Res(R.string.nearby_publish_failed)
+                                    NearbyError.INVALID_LISTING ->
+                                        UiMessage.Res(R.string.nearby_publish_invalid)
+                                    else -> errorMessage(result.error)
+                                }
+                            )
+                        }
+                    }
+                    PublishOutcome.Failed
+                }
+            }
+        }
+    }
+
+    /**
+     * A publish timed out while turning discoverability on. The
+     * server decides: a listing there means it did turn on; none
+     * means it did not; no answer means the screen says it could not
+     * confirm and that it may still turn on.
+     */
+    private suspend fun reconcileAfterPublishTimeout(userId: String) {
+        when (val own = repository.fetchOwn(userId)) {
+            is Result.Ok -> {
+                if (own.value.exists) {
+                    val shown = own.value.listing?.phone != null
+                    settingsStore.setDiscoverable(userId, shown)
                     _state.update {
                         it.copy(
-                            message = if (result.error == NearbyError.FAILED) {
-                                UiMessage.Res(R.string.nearby_publish_failed)
-                            } else {
-                                errorMessage(result.error)
-                            }
+                            discoverableBusy = false,
+                            discoverableOn = true,
+                            showPhone = shown,
+                            message = UiMessage.Res(R.string.nearby_timeout_applied)
+                        )
+                    }
+                } else {
+                    _state.update {
+                        it.copy(
+                            discoverableBusy = false,
+                            discoverableOn = false,
+                            message = UiMessage.Res(R.string.nearby_timeout_not_applied)
                         )
                     }
                 }
-                false
+            }
+            is Result.Failed -> _state.update {
+                it.copy(
+                    discoverableBusy = false,
+                    discoverableOn = false,
+                    message = UiMessage.Res(R.string.nearby_timeout_unknown_on)
+                )
+            }
+        }
+    }
+
+    /** A delete timed out while turning discoverability off. */
+    private suspend fun reconcileAfterRemoveTimeout(userId: String) {
+        when (val own = repository.fetchOwn(userId)) {
+            is Result.Ok -> {
+                if (own.value.exists) {
+                    _state.update {
+                        it.copy(
+                            discoverableBusy = false,
+                            discoverableOn = true,
+                            message = UiMessage.Res(R.string.nearby_remove_timeout_still_on)
+                        )
+                    }
+                } else {
+                    settingsStore.setDiscoverable(null, showPhone = _state.value.showPhone)
+                    lastPublishedKey = null
+                    _state.update {
+                        it.copy(
+                            discoverableBusy = false,
+                            discoverableOn = false,
+                            message = UiMessage.Res(R.string.nearby_timeout_applied)
+                        )
+                    }
+                }
+            }
+            is Result.Failed -> _state.update {
+                it.copy(
+                    discoverableBusy = false,
+                    discoverableOn = true,
+                    message = UiMessage.Res(R.string.nearby_timeout_unknown_off)
+                )
+            }
+        }
+    }
+
+    /**
+     * A republish timed out while flipping show-phone. The listing on
+     * the server decides the switch. If that cannot be read and the
+     * flip was off, the switch goes back on with a plain warning: the
+     * number may still be exposed, and that is never left silent.
+     */
+    private suspend fun reconcileAfterPhoneTimeout(
+        userId: String,
+        wantedShow: Boolean,
+        previous: Boolean
+    ) {
+        when (val own = repository.fetchOwn(userId)) {
+            is Result.Ok -> {
+                val shown = own.value.listing?.phone != null
+                settingsStore.setDiscoverableShowPhone(userId, shown)
+                if (own.value.exists) settingsStore.setDiscoverable(userId, shown)
+                _state.update {
+                    it.copy(
+                        discoverableBusy = false,
+                        discoverableOn = own.value.exists,
+                        showPhone = shown,
+                        message = UiMessage.Res(
+                            if (shown == wantedShow) {
+                                R.string.nearby_timeout_applied
+                            } else {
+                                R.string.nearby_timeout_not_applied
+                            }
+                        )
+                    )
+                }
+            }
+            is Result.Failed -> {
+                settingsStore.setDiscoverableShowPhone(userId, previous)
+                _state.update {
+                    it.copy(
+                        discoverableBusy = false,
+                        showPhone = previous,
+                        message = UiMessage.Res(
+                            if (wantedShow) {
+                                R.string.nearby_timeout_unknown_phone_on
+                            } else {
+                                R.string.nearby_timeout_unknown_phone_off
+                            }
+                        )
+                    )
+                }
             }
         }
     }
@@ -316,6 +604,7 @@ class NearbyViewModel(
         when (error) {
             NearbyError.NOT_CONFIGURED -> R.string.nearby_error_not_configured
             NearbyError.RULES_NOT_PUBLISHED -> R.string.nearby_error_rules
+            NearbyError.INVALID_LISTING -> R.string.nearby_publish_invalid
             NearbyError.TIMED_OUT -> R.string.nearby_error_timeout
             NearbyError.FAILED -> R.string.nearby_error_failed
         }
@@ -352,7 +641,9 @@ fun NearbyScreen(
     val state by viewModel.state.collectAsState()
 
     var expandedUid by remember { mutableStateOf<String?>(null) }
-    var dialFailed by remember { mutableStateOf(false) }
+    // A failed call/message is reported inside the tile that was
+    // tapped, not in a banner at the top of a scrolled list.
+    var contactFailure by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var pendingAction by remember { mutableStateOf<PendingAction?>(null) }
     var showRationale by remember { mutableStateOf(false) }
     var permissionDenied by remember { mutableStateOf(false) }
@@ -405,8 +696,11 @@ fun NearbyScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && hasLocationPermission()) {
-                permissionDenied = false
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (hasLocationPermission()) permissionDenied = false
+                // Back from Profile (or anywhere): never publish or
+                // gate on a stale copy of the profile.
+                viewModel.refreshProfile()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -564,22 +858,6 @@ fun NearbyScreen(
                     }
                 }
 
-                if (dialFailed) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    BentoColumnCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = BentoMustardSoft
-                    ) {
-                        Text(
-                            stringResource(R.string.nearby_no_dialler),
-                            color = BentoInk,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
                 if (state.searchState == NearbySearchState.DONE) {
                     if (approximateOnly) {
                         Spacer(modifier = Modifier.height(10.dp))
@@ -608,7 +886,13 @@ fun NearbyScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                stringResource(R.string.nearby_empty_body),
+                                stringResource(
+                                    if (state.searchMaybeMore) {
+                                        R.string.nearby_empty_body_capped
+                                    } else {
+                                        R.string.nearby_empty_body
+                                    }
+                                ),
                                 color = TextSecondary,
                                 fontSize = 13.5.sp,
                                 lineHeight = 19.sp
@@ -625,25 +909,40 @@ fun NearbyScreen(
                                         if (expandedUid == result.listing.uid) null
                                         else result.listing.uid
                                 },
+                                contactFailure = contactFailure
+                                    ?.takeIf { it.first == result.listing.uid }
+                                    ?.second,
                                 onCall = { phone ->
                                     // ACTION_DIAL opens the dialler; never calls by itself.
-                                    val intent = Intent(
-                                        Intent.ACTION_DIAL,
-                                        Uri.parse("tel:$phone")
-                                    )
-                                    dialFailed = runCatching {
-                                        context.startActivity(intent)
+                                    // Only a sanitised number reaches the URI.
+                                    val dialable = NearbyAdvocates.dialablePhone(phone)
+                                    val failed = dialable == null || runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_DIAL, Uri.parse("tel:$dialable"))
+                                        )
                                     }.isFailure
+                                    contactFailure =
+                                        if (failed) result.listing.uid to false else null
                                 },
                                 onMessage = { phone ->
-                                    val intent = Intent(
-                                        Intent.ACTION_SENDTO,
-                                        Uri.parse("smsto:$phone")
-                                    )
-                                    dialFailed = runCatching {
-                                        context.startActivity(intent)
+                                    val dialable = NearbyAdvocates.dialablePhone(phone)
+                                    val failed = dialable == null || runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$dialable"))
+                                        )
                                     }.isFailure
+                                    contactFailure =
+                                        if (failed) result.listing.uid to true else null
                                 }
+                            )
+                        }
+                        if (state.searchMaybeMore) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                stringResource(R.string.nearby_results_capped),
+                                color = TextMuted,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp
                             )
                         }
                     }
@@ -681,7 +980,8 @@ private fun DiscoverableCard(
             Switch(
                 checked = on,
                 onCheckedChange = onToggle,
-                enabled = !state.discoverableBusy && !state.isLoading && state.hasProfileName,
+                enabled = !state.discoverableBusy && !state.isLoading &&
+                    (on || state.hasProfileName),
                 modifier = Modifier.semantics { contentDescription = switchLabel },
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = BentoOnTile,
@@ -703,7 +1003,7 @@ private fun DiscoverableCard(
             fontSize = 13.5.sp,
             lineHeight = 19.sp
         )
-        if (!state.hasProfileName && !state.isLoading) {
+        if (!on && !state.hasProfileName && !state.isLoading) {
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 stringResource(R.string.nearby_needs_profile_name),
@@ -716,7 +1016,7 @@ private fun DiscoverableCard(
                 Text(stringResource(R.string.nearby_open_profile))
             }
         }
-        if (on) {
+        run {
             Spacer(modifier = Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -760,6 +1060,8 @@ private fun NearbyTile(
     result: NearbyAdvocates.NearbyResult,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
+    /** Null, or true for a failed message / false for a failed call. */
+    contactFailure: Boolean?,
     onCall: (String) -> Unit,
     onMessage: (String) -> Unit
 ) {
@@ -849,6 +1151,19 @@ private fun NearbyTile(
                         modifier = Modifier.weight(1f),
                         containerColor = BentoSurface,
                         contentColor = BentoInk
+                    )
+                }
+                if (contactFailure != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        stringResource(
+                            if (contactFailure) R.string.nearby_no_sms_app
+                            else R.string.nearby_no_dialler
+                        ),
+                        color = BentoBrick,
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             } else {

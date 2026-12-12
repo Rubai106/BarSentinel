@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.R
+import com.barsentinel.domain.profile.ProfileValidation
 import com.barsentinel.domain.qr.QrCard
 import com.barsentinel.domain.qr.QrCardPayload
 import com.barsentinel.ui.components.BentoButton
@@ -73,22 +74,28 @@ fun QrCardScreen(
     )
     val state by viewModel.state.collectAsState()
 
+    // Strictly the saved profile: no auth-name or Settings-phone
+    // fallback, so the card only ever carries what was saved here.
     val card = remember(
-        state.displayName,
-        state.phone,
-        state.chamber,
-        state.practiceAreas,
-        state.enrolmentYear
+        state.savedName,
+        state.savedPhone,
+        state.savedChamber,
+        state.savedPracticeAreas,
+        state.savedEnrolmentYear
     ) {
         QrCard(
-            name = state.displayName.trim(),
-            phone = state.phone.trim(),
-            chamber = state.chamber.trim(),
-            practiceAreas = state.practiceAreas.trim(),
-            enrolmentYear = state.enrolmentYear.trim()
+            name = state.savedName.trim(),
+            phone = state.savedPhone.trim(),
+            chamber = state.savedChamber.trim(),
+            practiceAreas = state.savedPracticeAreas.trim(),
+            enrolmentYear = state.savedEnrolmentYear.trim()
         )
     }
-    val hasCard = card.name.isNotBlank() && card.phone.isNotBlank()
+    // A saved phone that no longer validates (older data, another
+    // path) never becomes a QR code someone else scans in.
+    val phoneValid = card.phone.isNotBlank() &&
+        ProfileValidation.validatePhone(card.phone) == null
+    val hasCard = card.name.isNotBlank() && phoneValid
     val qrBitmap = remember(card, hasCard) {
         if (hasCard) qrBitmap(QrCardPayload.encode(card)) else null
     }
@@ -158,7 +165,13 @@ fun QrCardScreen(
                         contentColor = BentoMustardInk
                     ) {
                         Text(
-                            stringResource(R.string.qr_missing_details),
+                            stringResource(
+                                if (card.name.isNotBlank() && card.phone.isNotBlank()) {
+                                    R.string.qr_phone_invalid
+                                } else {
+                                    R.string.qr_missing_details
+                                }
+                            ),
                             color = BentoMustardInk,
                             fontSize = 14.sp,
                             lineHeight = 20.sp

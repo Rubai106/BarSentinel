@@ -34,10 +34,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -103,7 +104,8 @@ data class EvidenceDetailUiState(
     /** null until opened; true = hash matches capture, false = mismatch. */
     val hashVerified: Boolean? = null,
     val noteText: String? = null,
-    val photoBytes: ByteArray? = null,
+    /** Decrypted temp file for photo render (sampled decode, EXIF-aware). */
+    val photoFile: File? = null,
     /** Decrypted temp file for audio/video open-with. */
     val openWithFile: File? = null,
     val message: UiMessage? = null,
@@ -125,10 +127,9 @@ class EvidenceDetailViewModel(
 
     init {
         viewModelScope.launch {
-            val found = evidenceDao.getById(evidenceId)
-            // Owner check: another account's item reads as not found.
+            // Owner-checked read: another account's item reads as not found.
             val uid = authRepository?.currentUser()?.uid
-            val owned = found?.takeIf { uid != null && it.ownerId == uid }
+            val owned = uid?.let { evidenceDao.getByIdOwned(evidenceId, it) }
             _state.update { it.copy(item = owned, isLoading = false) }
             val dao = envelopeDao
             if (owned != null && dao != null && uid != null) {
@@ -141,8 +142,12 @@ class EvidenceDetailViewModel(
     }
 
     /**
-     * Decrypts (BSV1/BSV2 via [EvidenceStore.readBytes]), verifies the
-     * SHA-256 against the capture hash, and prepares the content.
+     * Decrypts and verifies the SHA-256 against the capture hash, and
+     * prepares the content. Audio/video/photo stream-decrypt to the
+     * evidence-open cache (never whole-file in memory); notes are
+     * size-bounded before reading. Any previous decrypted cache is
+     * cleared first, and [clearOpenCache] runs when leaving the
+     * screen, so decrypted plaintext does not persist indefinitely.
      * The access log is appended only here — an actual open — never
      * merely for viewing this screen.
      */
@@ -154,42 +159,56 @@ class EvidenceDetailViewModel(
         viewModelScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
+                    clearOpenCacheFiles()
                     val file = File(dir, item.fileReference)
-                    val bytes = EvidenceStore.readBytes(file)
-                    val verified = EvidenceHash.sha256Hex(bytes)
-                        .equals(item.sha256, ignoreCase = true)
-                    Triple(bytes, verified, file)
+                    when (item.type) {
+                        "AUDIO", "VIDEO", "PHOTO" -> {
+                            val ext = item.fileReference.substringAfterLast('.', "bin")
+                            val openDir = File(cacheDir, "evidence-open").apply { mkdirs() }
+                            val out = File(openDir, "evidence-open-${item.id}.$ext")
+                            val hash = EvidenceStore.decryptToFile(file, out)
+                            OpenedItem(
+                                verified = hash.equals(item.sha256, ignoreCase = true),
+                                noteText = null,
+                                photoFile = if (item.type == "PHOTO") out else null,
+                                openWithFile = if (item.type == "PHOTO") null else out
+                            )
+                        }
+                        else -> {
+                            check(file.length() <= MAX_NOTE_BYTES) { "Note too large" }
+                            val bytes = EvidenceStore.readBytes(file)
+                            OpenedItem(
+                                verified = EvidenceHash.sha256Hex(bytes)
+                                    .equals(item.sha256, ignoreCase = true),
+                                noteText = bytes.toString(Charsets.UTF_8),
+                                photoFile = null,
+                                openWithFile = null
+                            )
+                        }
+                    }
                 }
-            }.onSuccess { (bytes, verified, _) ->
+            }.onSuccess { opened ->
                 val now = System.currentTimeMillis()
                 val updatedLog = item.accessLogReference
                     ?.takeIf { it.isNotBlank() }
                     ?.let { "$it; Viewed ${context?.let { ctx -> formatTime(ctx, now) } ?: now}" }
                     ?: "Viewed ${context?.let { ctx -> formatTime(ctx, now) } ?: now}"
-                runCatching { evidenceDao.updateAccessLog(evidenceId, updatedLog) }
-                val tempFile = if (item.type == "AUDIO" || item.type == "VIDEO") {
-                    runCatching {
-                        withContext(Dispatchers.IO) {
-                            val ext = item.fileReference.substringAfterLast('.', "bin")
-                            val openDir = File(cacheDir, "evidence-open").apply { mkdirs() }
-                            val out = File(openDir, "evidence-open-${item.id}.$ext")
-                            out.writeBytes(bytes)
-                            out
-                        }
-                    }.getOrNull()
-                } else null
+                runCatching {
+                    val uid = authRepository?.currentUser()?.uid
+                    if (uid != null && uid == item.ownerId) {
+                        evidenceDao.updateAccessLogOwned(evidenceId, uid, updatedLog)
+                    }
+                }
                 _state.update {
                     it.copy(
                         isOpening = false,
                         item = item.copy(accessLogReference = updatedLog),
-                        hashVerified = verified,
-                        noteText = if (item.type == "NOTE") {
-                            bytes.toString(Charsets.UTF_8)
-                        } else null,
-                        photoBytes = if (item.type == "PHOTO") bytes else null,
-                        openWithFile = tempFile,
+                        hashVerified = opened.verified,
+                        noteText = opened.noteText,
+                        photoFile = opened.photoFile,
+                        openWithFile = opened.openWithFile,
                         message = UiMessage.Res(
-                            if (verified) R.string.flows_evidence_verified
+                            if (opened.verified) R.string.flows_evidence_verified
                             else R.string.flows_evidence_mismatch
                         )
                     )
@@ -204,6 +223,35 @@ class EvidenceDetailViewModel(
                 }
             }
         }
+    }
+
+    private data class OpenedItem(
+        val verified: Boolean,
+        val noteText: String?,
+        val photoFile: File?,
+        val openWithFile: File?
+    )
+
+    /** Deletes decrypted evidence-open cache files. Safe to call anytime. */
+    fun clearOpenCache() {
+        viewModelScope.launch(Dispatchers.IO) { clearOpenCacheFiles() }
+        _state.update { it.copy(photoFile = null, openWithFile = null) }
+    }
+
+    private fun clearOpenCacheFiles() {
+        val openDir = cacheDir?.let { File(it, "evidence-open") } ?: return
+        openDir.listFiles()?.forEach { it.delete() }
+    }
+
+    override fun onCleared() {
+        // Best effort synchronous clear: decrypted plaintext must not
+        // outlive the screen that opened it.
+        runCatching { clearOpenCacheFiles() }
+        super.onCleared()
+    }
+
+    companion object {
+        private const val MAX_NOTE_BYTES = 5L * 1024 * 1024
     }
 
     /** Re-attach to another of the advocate's envelopes, or unfile it. */
@@ -271,6 +319,11 @@ fun EvidenceDetailScreen(
     val state by viewModel.state.collectAsState()
     val item = state.item
 
+    // Leaving the detail clears the decrypted cache.
+    DisposableEffect(Unit) {
+        onDispose { viewModel.clearOpenCache() }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -282,7 +335,9 @@ fun EvidenceDetailScreen(
         }
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                // weight, not fillMaxSize: see IncidentFormScreen —
+                // the bottom must be reachable by scrolling.
+                .weight(1f)
                 .widthIn(max = 560.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
@@ -415,9 +470,9 @@ fun EvidenceDetailScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(message.resolve(), color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp)
                         }
-                        state.photoBytes?.let { bytes ->
-                            val bitmap = androidx.compose.runtime.remember(bytes) {
-                                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        state.photoFile?.let { photoFile ->
+                            val bitmap = remember(photoFile) {
+                                decodeSampledPhoto(photoFile)
                             }
                             if (bitmap != null) {
                                 Spacer(modifier = Modifier.height(12.dp))
@@ -521,3 +576,47 @@ private fun DetailRow(label: String, value: String) {
     Text(value, color = BentoInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     Spacer(modifier = Modifier.height(14.dp))
 }
+
+/**
+ * Sampled, EXIF-rotation-aware photo decode: bounds first, then a
+ * power-of-two sample so a full-resolution photo never loads whole
+ * into memory, then the EXIF orientation is applied.
+ */
+private fun decodeSampledPhoto(file: File): android.graphics.Bitmap? {
+    val bounds = android.graphics.BitmapFactory.Options().apply {
+        inJustDecodeBounds = true
+    }
+    android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= MAX_PHOTO_DIMENSION ||
+        bounds.outHeight / (sample * 2) >= MAX_PHOTO_DIMENSION
+    ) {
+        sample *= 2
+    }
+    val decoded = android.graphics.BitmapFactory.decodeFile(
+        file.path,
+        android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+    ) ?: return null
+    val orientation = runCatching {
+        android.media.ExifInterface(file.path).getAttributeInt(
+            android.media.ExifInterface.TAG_ORIENTATION,
+            android.media.ExifInterface.ORIENTATION_NORMAL
+        )
+    }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
+    val degrees = when (orientation) {
+        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+        else -> 0f
+    }
+    if (degrees == 0f) return decoded
+    val matrix = android.graphics.Matrix().apply { postRotate(degrees) }
+    val rotated = android.graphics.Bitmap.createBitmap(
+        decoded, 0, 0, decoded.width, decoded.height, matrix, true
+    )
+    if (rotated !== decoded) decoded.recycle()
+    return rotated
+}
+
+private const val MAX_PHOTO_DIMENSION = 1600

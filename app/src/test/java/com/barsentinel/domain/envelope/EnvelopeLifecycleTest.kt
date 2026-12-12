@@ -41,8 +41,10 @@ class EnvelopeLifecycleTest {
     }
 
     @Test
-    fun draftCannotClose() {
-        assertFalse(EnvelopeLifecycle.canTransition("DRAFT", "CLOSED_SAFE"))
+    fun draftCanCloseSafe() {
+        // A draft the advocate no longer needs can be closed before
+        // it is ever proposed; the detail screen offers Close on DRAFT.
+        assertTrue(EnvelopeLifecycle.canTransition("DRAFT", "CLOSED_SAFE"))
     }
 
     @Test
@@ -58,6 +60,46 @@ class EnvelopeLifecycleTest {
     @Test
     fun proposedCannotGoBackToDraft() {
         assertFalse(EnvelopeLifecycle.canTransition("PROPOSED", "DRAFT"))
+    }
+
+    @Test
+    fun liveCanExpire() {
+        assertTrue(EnvelopeLifecycle.canTransition("LIVE", "EXPIRED"))
+    }
+
+    @Test
+    fun onlyLiveCanExpire() {
+        listOf("DRAFT", "PROPOSED", "ESCALATING", "CLOSED_SAFE", "CLOSED_SOS")
+            .forEach { from ->
+                assertFalse(
+                    "$from -> EXPIRED must be forbidden",
+                    EnvelopeLifecycle.canTransition(from, "EXPIRED")
+                )
+            }
+    }
+
+    @Test
+    fun pastEndAndGraceOnlyForLive() {
+        val end = 1_000_000L
+        // Exactly at end + grace is not yet past it; one ms later is.
+        assertFalse(
+            EnvelopeLifecycle.isPastEndAndGrace("LIVE", end, 30, end + 30 * 60_000L)
+        )
+        assertTrue(
+            EnvelopeLifecycle.isPastEndAndGrace("LIVE", end, 30, end + 30 * 60_000L + 1)
+        )
+        // A negative grace never shortens the window below the end.
+        assertFalse(EnvelopeLifecycle.isPastEndAndGrace("LIVE", end, -5, end))
+        assertTrue(EnvelopeLifecycle.isPastEndAndGrace("LIVE", end, -5, end + 1))
+        listOf("DRAFT", "PROPOSED", "ESCALATING", "CLOSED_SAFE", "EXPIRED")
+            .forEach { status ->
+                assertFalse(
+                    "$status past end + grace must not read as expirable",
+                    EnvelopeLifecycle.isPastEndAndGrace(
+                        status, end, 30, end + 31 * 60_000L
+                    )
+                )
+            }
     }
 
     @Test
@@ -151,7 +193,8 @@ class EnvelopeLifecycleTest {
     // Close guard
 
     @Test
-    fun closeAllowedFromProposedAndLive() {
+    fun closeAllowedFromDraftProposedAndLive() {
+        assertTrue(EnvelopeLifecycle.canClose("DRAFT"))
         assertTrue(EnvelopeLifecycle.canClose("PROPOSED"))
         assertTrue(EnvelopeLifecycle.canClose("LIVE"))
     }
@@ -168,8 +211,7 @@ class EnvelopeLifecycleTest {
     }
 
     @Test
-    fun closeForbiddenOnDraftAndExpired() {
-        assertFalse(EnvelopeLifecycle.canClose("DRAFT"))
+    fun closeForbiddenOnExpired() {
         assertFalse(EnvelopeLifecycle.canClose("EXPIRED"))
     }
 

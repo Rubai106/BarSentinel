@@ -66,7 +66,10 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
     val viewModel: TimelineVerifyViewModel = viewModel(
-        factory = TimelineVerifyViewModelFactory(app.container.timelineDao, envelopeId, app.container.chainHeadAnchor)
+        factory = TimelineVerifyViewModelFactory(
+            app.container.timelineDao, envelopeId, app.container.chainHeadAnchor,
+            app.container.envelopeDao, app.container.authRepository
+        )
     )
     val state by viewModel.state.collectAsState()
 
@@ -105,6 +108,18 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
                 fontSize = 14.sp
             )
             Spacer(modifier = Modifier.height(16.dp))
+
+            if (state.notFound) {
+                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        stringResource(R.string.timeline_not_found),
+                        color = TextSecondary,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
+                    )
+                }
+                return@Column
+            }
 
             // Verdict focal tile: teal when the chain is intact, slate when
             // empty, brick-soft when something is wrong. Re-verify is the

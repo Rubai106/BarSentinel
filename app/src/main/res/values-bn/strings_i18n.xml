@@ -72,7 +72,4 @@
     <string name="access_captured_sos_audio">তোলা হয়েছে %1$s — এসওএস অডিও</string>
     <string name="access_captured_sos_video">তোলা হয়েছে %1$s — এসওএস ভিডিও</string>
 
-    <!-- Scenario tester case labels, mapped by case ID. -->
-
-    <!-- Scenario tester failure details, mapped from problem codes. -->
 </resources>

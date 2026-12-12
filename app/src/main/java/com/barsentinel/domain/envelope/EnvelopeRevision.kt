@@ -37,34 +37,44 @@ data class EnvelopeVersionData(
 /**
  * Builds the next version of an envelope from a revised compile.
  * Versions are never overwritten: the new version is [previous] with
- * version + 1 and status PROPOSED, the compiled fields (type, venue,
- * tier, interval, ruleset) taken from the new compile, and the
- * schedule, area, grace, buddy, second contact and owner carried over
- * unchanged. The new version is created now, so [now] becomes its
- * created-at time. A revised plan always needs re-acceptance: the
- * buddy accepted the previous version, not this one — that is recorded
- * as pending only (there is no server yet, so no buddy is notified).
+ * version + 1, the compiled fields (type, venue, tier, interval,
+ * ruleset) taken from the new compile, and grace, buddy and owner
+ * carried over unchanged. Area, schedule and second contact default
+ * to the previous version's and are overridden only when the revision
+ * actually edited them.
+ *
+ * [status] is the caller's materiality decision, not always PROPOSED:
+ * a DRAFT revision stays DRAFT, a non-material LIVE revision stays
+ * LIVE (the buddy's accepted terms did not move), and only a material
+ * revision of a PROPOSED/LIVE plan returns to PROPOSED for
+ * re-acceptance. The new version is created now, so [now] becomes its
+ * created-at time.
  */
 fun nextVersion(
     previous: EnvelopeVersionData,
     input: CompilerInput,
     result: CompileResult,
-    now: Long
+    now: Long,
+    status: String = "PROPOSED",
+    areaLabel: String = previous.areaLabel,
+    startEpochMillis: Long = previous.startEpochMillis,
+    expectedEndEpochMillis: Long = previous.expectedEndEpochMillis,
+    secondContactId: String? = previous.secondContactId
 ): EnvelopeVersionData = EnvelopeVersionData(
     id = previous.id,
     ownerId = previous.ownerId,
     version = previous.version + 1,
-    status = "PROPOSED",
+    status = status,
     type = input.engagementType.name,
     venueCategory = input.venueFamiliarity.name,
-    areaLabel = previous.areaLabel,
-    startEpochMillis = previous.startEpochMillis,
-    expectedEndEpochMillis = previous.expectedEndEpochMillis,
+    areaLabel = areaLabel,
+    startEpochMillis = startEpochMillis,
+    expectedEndEpochMillis = expectedEndEpochMillis,
     intervalMinutes = result.intervalMinutes,
     graceMinutes = previous.graceMinutes,
     tier = result.tier.name,
     rulesetVersion = result.rulesetVersion,
     buddyId = previous.buddyId,
-    secondContactId = previous.secondContactId,
+    secondContactId = secondContactId,
     createdAtEpochMillis = now
 )

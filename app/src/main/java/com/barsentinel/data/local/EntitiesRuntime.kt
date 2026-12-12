@@ -1,5 +1,6 @@
 package com.barsentinel.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 
@@ -17,9 +18,9 @@ data class CheckInEntity(
     @androidx.room.PrimaryKey(autoGenerate = true) val id: Long = 0,
     val envelopeId: String,
     val timestampEpochMillis: Long,
-    /** APP, NOTIFICATION */
+    /** APP (the only source written today). */
     val source: String,
-    /** Delivery state machine, shared with all messages. */
+    /** RECORDED: a local record, not a sent message — nothing was delivered. */
     val deliveryState: String
 )
 
@@ -33,11 +34,13 @@ data class OutboxMessageEntity(
     val envelopeId: String,
     val kind: String,
     /** E.164 phone number this message goes to (item 7: added for the offline SMS queue). */
+    @ColumnInfo(defaultValue = "''")
     val recipientPhone: String,
     /** The exact text to send (item 7: added for the offline SMS queue). */
+    @ColumnInfo(defaultValue = "''")
     val body: String,
     val channelAttempts: Int,
-    /** QUEUED, SENT, DELIVERED, FAILED */
+    /** QUEUED, SENDING (claimed, lease in nextRetryAt), SENT, DELIVERED, FAILED. */
     val state: String,
     val nextRetryAtEpochMillis: Long?
 )

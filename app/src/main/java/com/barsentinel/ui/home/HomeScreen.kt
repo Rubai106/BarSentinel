@@ -37,18 +37,27 @@ import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -99,7 +108,7 @@ fun HomeScreen(
     onOpenVenues: () -> Unit,
     onOpenSosHistory: () -> Unit,
     onOpenTimeline: (String) -> Unit,
-    onOpenPlans: () -> Unit
+    onOpenSos: (String) -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BarSentinelApp
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModelFactory(app.container))
@@ -109,6 +118,19 @@ fun HomeScreen(
     val recentEvents by viewModel.recentEvents.collectAsState()
     val latestEnvelopeId by viewModel.latestEnvelopeId.collectAsState()
     val justCheckedIn by viewModel.justCheckedIn.collectAsState()
+    val checkInFailed by viewModel.checkInFailed.collectAsState()
+    var showTimelineNoPlan by remember { mutableStateOf(false) }
+
+    // Tab ViewModels are kept, so re-read the greeting and the buddy
+    // acceptance every time Home comes back to the front.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.onResume()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Box(
         modifier = Modifier
@@ -191,6 +213,7 @@ fun HomeScreen(
                     LiveHero(
                         current = current,
                         justCheckedIn = justCheckedIn,
+                        checkInFailed = checkInFailed,
                         onCheckIn = { viewModel.checkIn() },
                         onOpenEnvelope = { onOpenEnvelope(current.envelope.id) }
                     )
@@ -198,22 +221,23 @@ fun HomeScreen(
                     BuddyCard(
                         buddyName = current.buddyName,
                         buddyPhone = current.buddyPhone,
-                        watching = true,
-                        declined = false,
+                        watching = current.acceptance == "ACCEPTED",
+                        declined = current.acceptance == "DECLINED",
                         onOpenBuddyTab = onOpenBuddyTab
                     )
                 }
                 is HomeUiState.Escalating -> {
                     EscalatingHero(
                         current = current,
-                        onOpenEnvelope = { onOpenEnvelope(current.envelope.id) }
+                        onOpenEnvelope = { onOpenEnvelope(current.envelope.id) },
+                        onOpenSos = { onOpenSos(current.envelope.id) }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     BuddyCard(
                         buddyName = current.buddyName,
                         buddyPhone = current.buddyPhone,
-                        watching = true,
-                        declined = false,
+                        watching = current.acceptance == "ACCEPTED",
+                        declined = current.acceptance == "DECLINED",
                         onOpenBuddyTab = onOpenBuddyTab
                     )
                 }
@@ -228,7 +252,9 @@ fun HomeScreen(
                 onOpenSosHistory = onOpenSosHistory,
                 onOpenTimeline = {
                     val id = latestEnvelopeId
-                    if (id != null) onOpenTimeline(id) else onOpenPlans()
+                    // No plan yet: say so instead of silently landing
+                    // on the Plans tab.
+                    if (id != null) onOpenTimeline(id) else showTimelineNoPlan = true
                 }
             )
 
@@ -240,6 +266,27 @@ fun HomeScreen(
                 )
             }
         }
+    }
+
+    if (showTimelineNoPlan) {
+        AlertDialog(
+            onDismissRequest = { showTimelineNoPlan = false },
+            containerColor = BentoSurface,
+            title = {
+                Text(stringResource(R.string.home_quick_timeline), color = TextPrimary)
+            },
+            text = {
+                Text(
+                    stringResource(R.string.home_timeline_no_plan),
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showTimelineNoPlan = false }) {
+                    Text(stringResource(R.string.common_dismiss), color = BentoTeal)
+                }
+            }
+        )
     }
 }
 
@@ -334,6 +381,7 @@ private fun ProposedHero(current: HomeUiState.Proposed, onOpenEnvelope: () -> Un
 private fun LiveHero(
     current: HomeUiState.Live,
     justCheckedIn: Boolean,
+    checkInFailed: Boolean,
     onCheckIn: () -> Unit,
     onOpenEnvelope: () -> Unit
 ) {
@@ -358,11 +406,18 @@ private fun LiveHero(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = stringResource(
-                R.string.home_next_checkin,
-                current.nextCheckInMinutes,
-                formatAppDateTime(envelope.expectedEndEpochMillis, "h:mm a")
-            ),
+            text = if (current.nextCheckInOverdue) {
+                stringResource(
+                    R.string.home_checkin_overdue,
+                    formatAppDateTime(envelope.expectedEndEpochMillis, "h:mm a")
+                )
+            } else {
+                stringResource(
+                    R.string.home_next_checkin,
+                    current.nextCheckInMinutes,
+                    formatAppDateTime(envelope.expectedEndEpochMillis, "h:mm a")
+                )
+            },
             color = BentoOnTileMuted,
             fontSize = 14.sp
         )
@@ -379,6 +434,16 @@ private fun LiveHero(
             containerColor = BentoSurface,
             contentColor = BentoTeal
         )
+        if (checkInFailed) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.home_checkin_failed),
+                color = BentoOnTile,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
         Spacer(modifier = Modifier.height(10.dp))
         BentoButton(
             text = stringResource(R.string.home_open_envelope),
@@ -390,7 +455,11 @@ private fun LiveHero(
 }
 
 @Composable
-private fun EscalatingHero(current: HomeUiState.Escalating, onOpenEnvelope: () -> Unit) {
+private fun EscalatingHero(
+    current: HomeUiState.Escalating,
+    onOpenEnvelope: () -> Unit,
+    onOpenSos: () -> Unit
+) {
     val envelope = current.envelope
     BentoColumnCard(
         modifier = Modifier.fillMaxWidth(),
@@ -419,10 +488,17 @@ private fun EscalatingHero(current: HomeUiState.Escalating, onOpenEnvelope: () -
         )
         Spacer(modifier = Modifier.height(18.dp))
         BentoButton(
-            text = stringResource(R.string.home_open_envelope),
-            onClick = onOpenEnvelope,
+            text = stringResource(R.string.home_open_sos),
+            onClick = onOpenSos,
             containerColor = BentoSurface,
             contentColor = BentoSos
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        BentoButton(
+            text = stringResource(R.string.home_open_envelope),
+            onClick = onOpenEnvelope,
+            containerColor = BentoSos,
+            contentColor = BentoOnTile
         )
     }
 }
@@ -430,15 +506,23 @@ private fun EscalatingHero(current: HomeUiState.Escalating, onOpenEnvelope: () -
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CheckInDots(total: Int, current: Int) {
-    // FlowRow, not Row: the dot count is duration / interval and unbounded.
+    // Capped: a long plan at a short interval would render hundreds of
+    // dots. Past the cap the dots show progress as a proportion.
+    val shownTotal = total.coerceAtMost(MAX_CHECKIN_DOTS)
+    val shownCurrent = if (total <= MAX_CHECKIN_DOTS) {
+        current
+    } else {
+        (current.toLong() * shownTotal / total.coerceAtLeast(1)).toInt()
+            .coerceIn(if (current > 0) 1 else 0, shownTotal)
+    }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        repeat(total) { index ->
+        repeat(shownTotal) { index ->
             val color = when {
-                index < current - 1 -> BentoOnTile
-                index == current - 1 -> BentoMustard
+                index < shownCurrent - 1 -> BentoOnTile
+                index == shownCurrent - 1 -> BentoMustard
                 else -> BentoOnTile.copy(alpha = 0.3f)
             }
             Box(
@@ -488,7 +572,7 @@ private fun BuddyCard(
                 text = when {
                     declined -> stringResource(R.string.home_buddy_declined)
                     watching -> stringResource(R.string.home_buddy_alerted)
-                    else -> stringResource(R.string.home_buddy_waiting)
+                    else -> stringResource(R.string.home_buddy_not_accepted)
                 },
                 color = TextMuted,
                 fontSize = 13.sp,
@@ -712,3 +796,5 @@ private fun RecentActivity(
 private fun formatSchedule(envelope: EnvelopeEntity): String =
     "${formatAppDateTime(envelope.startEpochMillis, "d MMM, h:mm a")} – " +
         formatAppDateTime(envelope.expectedEndEpochMillis, "d MMM, h:mm a")
+
+private const val MAX_CHECKIN_DOTS = 24

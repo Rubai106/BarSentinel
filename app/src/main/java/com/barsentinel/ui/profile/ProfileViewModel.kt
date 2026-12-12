@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.barsentinel.BarSentinelApp
 import com.barsentinel.R
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.buddy.BuddyResult
@@ -51,8 +50,17 @@ data class ProfileUiState(
     val message: UiMessage? = null,
     val messageIsError: Boolean = false,
     val notSignedIn: Boolean = false,
-    /** Settings own-phone, exposed so the QR card can fall back to it. */
-    val settingsPhone: String = ""
+    /**
+     * The profile exactly as saved in Room, with no auth-name or
+     * Settings-phone fallback. The QR card is built from these only,
+     * so it can never carry a name or number the advocate has not
+     * saved into their profile.
+     */
+    val savedName: String = "",
+    val savedPhone: String = "",
+    val savedChamber: String = "",
+    val savedPracticeAreas: String = "",
+    val savedEnrolmentYear: String = ""
 )
 
 class ProfileViewModel(
@@ -64,11 +72,18 @@ class ProfileViewModel(
 ) : ViewModel() {
 
     /**
-     * Photo file replaced/removed in the UI but not yet saved. It is
-     * deleted only after a successful save, so abandoning the edit
-     * (or a failed save) never destroys the current photo.
+     * Every photo file superseded during this edit — the saved photo
+     * and each unsaved replacement in turn. All of them are deleted
+     * once a save lands on a different photo, so replacing twice (or
+     * replacing then removing) never orphans the middle file.
      */
-    private var pendingPhotoDelete: String = ""
+    private val pendingPhotoDeletes = mutableSetOf<String>()
+
+    /** Photo files created this edit that no save has adopted yet. */
+    private val unsavedPhotoFiles = mutableSetOf<String>()
+
+    /** The photo path Room currently points at. */
+    private var savedPhotoPath: String = ""
 
     private val profileDir = File(context.filesDir, "profile")
 
@@ -83,19 +98,26 @@ class ProfileViewModel(
                 return@launch
             }
             val existing = userDao.getById(user.uid)
-            val settingsPhone = settingsStore?.ownPhone.orEmpty()
+            // This account's own Settings number only — never a
+            // number another account left on this phone.
+            val settingsPhone = settingsStore?.ownPhone(user.uid).orEmpty()
+            savedPhotoPath = existing?.photoPath ?: ""
             _state.update {
                 it.copy(
                     displayName = existing?.displayName ?: user.displayName ?: "",
-                    // Single source of truth: profile row, falling back
-                    // to the Settings own-phone when the row has none.
+                    // Form prefill: profile row, falling back to this
+                    // account's Settings own-phone when the row has none.
                     phone = existing?.phone?.takeIf { phone -> phone.isNotBlank() } ?: settingsPhone,
-                    settingsPhone = settingsPhone,
                     email = existing?.email ?: user.email,
                     chamber = existing?.chamber ?: "",
                     practiceAreas = existing?.practiceAreas ?: "",
                     enrolmentYear = existing?.enrolmentYear ?: "",
                     photoPath = existing?.photoPath ?: "",
+                    savedName = existing?.displayName ?: "",
+                    savedPhone = existing?.phone ?: "",
+                    savedChamber = existing?.chamber ?: "",
+                    savedPracticeAreas = existing?.practiceAreas ?: "",
+                    savedEnrolmentYear = existing?.enrolmentYear ?: "",
                     isLoading = false
                 )
             }
@@ -112,13 +134,45 @@ class ProfileViewModel(
         return File(profileDir, "photo-${UUID.randomUUID()}.jpg")
     }
 
-    /** Called when the camera reports success: keep the file, drop the old photo. */
+    /**
+     * Called when the camera reports success. The file is checked
+     * exactly like a gallery pick — present, non-empty, within the
+     * size bound, really JPEG/PNG by magic bytes — before it becomes
+     * the profile photo; a bad file is deleted, never kept.
+     */
     fun onPhotoCaptured(file: File) {
-        if (!file.exists()) {
-            showMessage(UiMessage.Res(R.string.profile_photo_not_saved), isError = true)
-            return
+        viewModelScope.launch {
+            val problem = withContext(Dispatchers.IO) {
+                when {
+                    !file.exists() || file.length() == 0L ->
+                        R.string.profile_photo_not_saved
+                    file.length() > MAX_PHOTO_BYTES ->
+                        R.string.flows_profile_photo_too_large
+                    !hasImageMagic(file) -> R.string.flows_profile_photo_type
+                    else -> null
+                }
+            }
+            if (problem != null) {
+                withContext(Dispatchers.IO) { deleteQuietly(file.absolutePath) }
+                showMessage(UiMessage.Res(problem), isError = true)
+                return@launch
+            }
+            replacePhoto(file.absolutePath)
         }
-        replacePhoto(file.absolutePath)
+    }
+
+    /** JPEG/PNG magic bytes, the same check the gallery path makes. */
+    private fun hasImageMagic(file: File): Boolean = try {
+        val head = ByteArray(4)
+        val read = file.inputStream().use { it.read(head) }
+        val isPng = read >= 4 &&
+            head[0] == 0x89.toByte() && head[1] == 0x50.toByte() &&
+            head[2] == 0x4E.toByte() && head[3] == 0x47.toByte()
+        val isJpeg = read >= 3 &&
+            head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte() && head[2] == 0xFF.toByte()
+        isPng || isJpeg
+    } catch (_: Exception) {
+        false
     }
 
     /**
@@ -171,6 +225,7 @@ class ProfileViewModel(
             try {
                 withContext(Dispatchers.IO) { file.writeBytes(bytes) }
             } catch (_: Exception) {
+                deleteQuietly(file.absolutePath)
                 showMessage(UiMessage.Res(R.string.profile_photo_not_saved), isError = true)
                 return@launch
             }
@@ -181,15 +236,33 @@ class ProfileViewModel(
     fun removePhoto() {
         val oldPath = _state.value.photoPath
         _state.update { it.copy(photoPath = "") }
-        if (oldPath.isNotBlank()) pendingPhotoDelete = oldPath
+        if (oldPath.isNotBlank()) {
+            pendingPhotoDeletes += oldPath
+        }
     }
 
     private fun replacePhoto(newPath: String) {
         val oldPath = _state.value.photoPath
         _state.update { it.copy(photoPath = newPath) }
-        // Old file deleted only after the save that points at the new
-        // one succeeds (see save()).
-        if (oldPath.isNotBlank() && oldPath != newPath) pendingPhotoDelete = oldPath
+        unsavedPhotoFiles += newPath
+        // Every superseded file — saved photo and earlier unsaved
+        // replacements alike — is tracked, and deleted only after
+        // the save that points at the new one succeeds (see save()).
+        if (oldPath.isNotBlank() && oldPath != newPath) {
+            pendingPhotoDeletes += oldPath
+        }
+    }
+
+    override fun onCleared() {
+        // Abandoning the edit: unsaved replacement files are orphans
+        // (Room still points at the saved photo), so they go. The
+        // saved photo itself is never touched here.
+        if (!_state.value.isSaving) {
+            for (path in unsavedPhotoFiles) {
+                if (path != savedPhotoPath) deleteQuietly(path)
+            }
+        }
+        super.onCleared()
     }
 
     private fun deleteQuietly(path: String) {
@@ -209,6 +282,7 @@ class ProfileViewModel(
         practiceAreas: String,
         enrolmentYear: String
     ) {
+        if (_state.value.isSaving) return
         // Dynamic cap: enrolment year may not be in the future. (The
         // fixed 2026 cap inside ProfileValidation is the i18n fixer's
         // file; this check keeps the rule correct every year.)
@@ -259,28 +333,32 @@ class ProfileViewModel(
                 )
                 userDao.insert(entity)
                 // Keep Settings in sync: one own-phone value everywhere.
-                settingsStore?.ownPhone = normalizedPhone
+                settingsStore?.setOwnPhone(user.uid, normalizedPhone)
                 // Mirror name + phone for buddy lookups. A failure here
                 // never loses the local save — the screen says so plainly.
                 val remote = buddyRepository?.saveUserRecord(user.uid, trimmedName, normalizedPhone)
                 remote as? BuddyResult.Failed
             }.onSuccess { remoteFailure ->
-                // Save landed: the replaced/removed photo file can go.
-                if (pendingPhotoDelete.isNotBlank() &&
-                    pendingPhotoDelete != _state.value.photoPath
-                ) {
-                    deleteQuietly(pendingPhotoDelete)
+                // Save landed: every superseded photo file can go.
+                for (path in pendingPhotoDeletes) {
+                    if (path != _state.value.photoPath) deleteQuietly(path)
                 }
-                pendingPhotoDelete = ""
+                pendingPhotoDeletes.clear()
+                savedPhotoPath = _state.value.photoPath
+                unsavedPhotoFiles.remove(savedPhotoPath)
                 _state.update {
                     it.copy(
                         isSaving = false,
                         displayName = trimmedName,
                         phone = normalizedPhone,
-                        settingsPhone = normalizedPhone,
                         chamber = chamber.trim(),
                         practiceAreas = practiceAreas.trim(),
                         enrolmentYear = enrolmentYear.trim(),
+                        savedName = trimmedName,
+                        savedPhone = normalizedPhone,
+                        savedChamber = chamber.trim(),
+                        savedPracticeAreas = practiceAreas.trim(),
+                        savedEnrolmentYear = enrolmentYear.trim(),
                         message = if (remoteFailure != null) {
                             UiMessage.Res(
                                 R.string.profile_saved_local_only,
