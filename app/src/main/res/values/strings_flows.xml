@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Wave 2 feature-flow strings. EN/BN parity is exact with values-bn. -->
-    <string name="flows_schedule_area_label">Area (broad label only)</string>
-    <string name="flows_schedule_area_hint">e.g. Court area, Dhanmondi — never a client address</string>
+    <string name="flows_schedule_area_label">Area</string>
+    <string name="flows_schedule_area_hint">e.g. Dhanmondi</string>
     <string name="flows_schedule_start">Starts</string>
     <string name="flows_schedule_end">Expected end</string>
     <string name="flows_schedule_pick_start">Pick start date and time</string>
@@ -36,7 +36,5 @@
     <string name="flows_profile_year_future">Enrolment year cannot be in the future.</string>
     <string name="flows_profile_photo_too_large">That photo is too large. Pick a smaller one.</string>
     <string name="flows_profile_photo_type">That file is not a JPEG or PNG photo. Pick a photo instead.</string>
-    <string name="flows_delete_copy">This deletes every plan, timeline, vault item, report, venue note and contact on this phone, the vault and profile files, cached exports, and your BarSentinel account. Your cloud copies — buddy requests, mirrors, phone record and discoverability listing — are deleted first; if that cannot land, nothing is deleted and you can try again. This cannot be undone.</string>
-    <string name="flows_export_copy">Downloads everything on this phone for your account — every plan version, timeline, reports, venue notes, check-ins, acceptances, profile and vault list — as one file. Photos are listed by name and hash only; the photos themselves are not included. Queued SOS texts, timeline chain anchors and wizard drafts are not included either. Nothing is sent anywhere until you share it.</string>
     <string name="venues_error_invalid_link">Pick the record this note links to, or choose no link.</string>
 </resources>

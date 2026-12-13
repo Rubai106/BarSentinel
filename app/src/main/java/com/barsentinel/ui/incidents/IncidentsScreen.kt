@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
+import com.barsentinel.ui.components.EyebrowLabel
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +26,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.FollowTheSigns
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Mic
@@ -96,6 +106,11 @@ import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
+import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.FactRow
+import com.barsentinel.ui.components.EmptyState
+import com.barsentinel.ui.components.DisclosureRow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -250,7 +265,7 @@ fun IncidentsScreen(
             .background(BentoBackground),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
+        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start).padding(start = 10.dp)) {
             Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }
         Column(
@@ -275,26 +290,10 @@ fun IncidentsScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             if (showPicker) {
-                Text(
-                    stringResource(R.string.incidents_choose),
-                    color = BentoInk,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+                EyebrowLabel(stringResource(R.string.incidents_choose))
+                Spacer(modifier = Modifier.height(8.dp))
                 if (state.envelopes.isEmpty()) {
-                    BentoColumnCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = BentoMustardSoft,
-                        contentColor = BentoMustardInk
-                    ) {
-                        Text(
-                            stringResource(R.string.incidents_no_envelopes),
-                            color = BentoMustardInk,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp
-                        )
-                    }
+                    EmptyState(icon = Icons.Filled.Report, title = stringResource(R.string.incidents_no_envelopes))
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         state.envelopes.forEach { envelope ->
@@ -330,7 +329,7 @@ fun IncidentsScreen(
                                         tint = secondaryColor
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(12.dp))
                                 Text(
                                     engagementLabel(envelope.type),
                                     color = primaryColor,
@@ -338,22 +337,27 @@ fun IncidentsScreen(
                                     lineHeight = 23.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
-                                Spacer(modifier = Modifier.height(3.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     envelope.areaLabel,
                                     color = secondaryColor,
-                                    fontSize = 13.sp
+                                    fontSize = 13.sp, lineHeight = 17.sp
                                 )
                             }
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                TextButton(onClick = { showPicker = false }) {
+                Spacer(modifier = Modifier.height(12.dp))
+                TextButton(
+                    onClick = { showPicker = false },
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text(
                         stringResource(R.string.common_cancel),
                         color = TextMuted,
                         fontSize = 14.sp,
+                        lineHeight = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -370,33 +374,9 @@ fun IncidentsScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             if (state.isLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = BentoTeal)
-                }
+                LoadingRow(stringResource(R.string.common_loading), modifier = Modifier.padding(vertical = 48.dp))
             } else if (state.records.isEmpty()) {
-                BentoColumnCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = BentoMustardSoft,
-                    contentColor = BentoMustardInk
-                ) {
-                    BentoIconChip(
-                        icon = Icons.Filled.Report,
-                        containerColor = BentoSurface,
-                        contentColor = BentoMustardInk
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        stringResource(R.string.incidents_none),
-                        color = BentoMustardInk,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp
-                    )
-                }
+                EmptyState(icon = Icons.Filled.Report, title = stringResource(R.string.incidents_none))
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     state.records.forEach { record ->
@@ -425,7 +405,7 @@ fun IncidentsScreen(
                                     containerColor = if (isClosed) BentoSurface else BentoBrickSoft,
                                     contentColor = if (isClosed) BentoSlate else BentoBrick
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         incidentCategoryLabel(record.category),
@@ -434,7 +414,7 @@ fun IncidentsScreen(
                                         lineHeight = 21.sp,
                                         fontWeight = FontWeight.ExtraBold
                                     )
-                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         if (recordEnvelope != null) {
                                             "${engagementLabel(recordEnvelope.type)} · ${recordEnvelope.areaLabel}"
@@ -443,13 +423,13 @@ fun IncidentsScreen(
                                         },
                                         color = secondaryColor,
                                         fontSize = 13.sp,
-                                        lineHeight = 18.sp
+                                        lineHeight = 17.sp
                                     )
                                 }
                                 Icon(
                                     Icons.Filled.ChevronRight,
                                     contentDescription = null,
-                                    tint = secondaryColor
+                                    tint = if (isClosed) secondaryColor else TextFaint
                                 )
                             }
                             if (recordEnvelope != null) {
@@ -472,19 +452,12 @@ fun IncidentsScreen(
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
-            BentoColumnCard(
-                modifier = Modifier.fillMaxWidth(),
+            DisclosureRow(
+                icon = Icons.Filled.Lock,
+                text = stringResource(R.string.incidents_recorded_local),
                 containerColor = BentoSlate,
                 contentColor = BentoOnTile
-            ) {
-                Text(
-                    stringResource(R.string.incidents_recorded_local),
-                    color = BentoOnTile,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            )
         }
     }
 }
@@ -528,7 +501,7 @@ fun IncidentDetailScreen(
             .background(BentoBackground),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
+        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start).padding(start = 10.dp)) {
             Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }
         Column(
@@ -544,20 +517,11 @@ fun IncidentDetailScreen(
                 .padding(bottom = 32.dp)
         ) {
             if (state.isLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = BentoTeal)
-                }
+                LoadingRow(stringResource(R.string.common_loading), modifier = Modifier.padding(vertical = 48.dp))
                 return@Column
             }
             if (record == null) {
-                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.incidents_no_report), color = TextSecondary, fontSize = 14.sp)
-                }
+                MessageRow(icon = Icons.Filled.Report, title = stringResource(R.string.incidents_no_report))
                 return@Column
             }
             // Focal slate tile: what kind of incident, and where.
@@ -576,16 +540,16 @@ fun IncidentDetailScreen(
                     incidentCategoryLabel(record.category),
                     color = BentoOnTile,
                     fontSize = 26.sp,
-                    lineHeight = 31.sp,
+                    lineHeight = 32.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 if (state.envelopeType.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(5.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}",
                         color = BentoOnTileMuted,
                         fontSize = 14.sp,
-                        lineHeight = 19.sp
+                        lineHeight = 20.sp
                     )
                 }
             }
@@ -593,24 +557,21 @@ fun IncidentDetailScreen(
             // Stored narrative is JSON (legacy: labelled text).
             val fields = parseNarrativeFields(record.narrative)
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                val rows = listOf(
-                    R.string.incident_form_when_label to fields[IncidentNarrativeKeys.TIME],
-                    R.string.incident_form_where_label to fields[IncidentNarrativeKeys.LOCATION],
-                    R.string.incident_form_impact_other_label to fields[IncidentNarrativeKeys.IMPACT],
-                    null to fields[IncidentNarrativeKeys.DESCRIPTION]
-                )
-                rows.forEach { (labelRes, value) ->
-                    if (!value.isNullOrBlank()) {
-                        if (labelRes != null) {
-                            Text(
-                                stringResource(labelRes),
-                                color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                        }
-                        Text(value, color = BentoInk, fontSize = 15.sp, lineHeight = 22.sp)
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
+                val whenText = fields[IncidentNarrativeKeys.TIME]
+                val whereText = fields[IncidentNarrativeKeys.LOCATION]
+                val impactText = fields[IncidentNarrativeKeys.IMPACT]
+                val descriptionText = fields[IncidentNarrativeKeys.DESCRIPTION]
+                if (!whenText.isNullOrBlank()) {
+                    FactRow(Icons.Filled.Schedule, stringResource(R.string.incident_form_when_label), subtitle = whenText, showDivider = true)
+                }
+                if (!whereText.isNullOrBlank()) {
+                    FactRow(Icons.Filled.Place, stringResource(R.string.incident_form_where_label), subtitle = whereText, showDivider = true)
+                }
+                if (!impactText.isNullOrBlank()) {
+                    FactRow(Icons.Filled.WarningAmber, stringResource(R.string.incident_form_impact_other_label), subtitle = impactText, showDivider = true)
+                }
+                if (!descriptionText.isNullOrBlank()) {
+                    FactRow(Icons.Filled.Description, stringResource(R.string.incident_form_what_happened), subtitle = descriptionText)
                 }
             }
             // Legacy records may carry follow-up only in the narrative.
@@ -618,37 +579,16 @@ fun IncidentDetailScreen(
                 ?: fields[IncidentNarrativeKeys.FOLLOW_UP]?.takeIf { it.isNotBlank() }
             if (followUpText != null) {
                 Spacer(modifier = Modifier.height(12.dp))
-                BentoColumnCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = BentoMustardSoft,
-                    contentColor = BentoMustardInk
-                ) {
-                    Text(
-                        stringResource(R.string.incidents_follow_up),
-                        color = BentoMustardInk,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        followUpText,
-                        color = BentoMustardInk,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp
-                    )
-                }
+                MessageRow(
+                    icon = Icons.Filled.FollowTheSigns,
+                    title = stringResource(R.string.incidents_follow_up),
+                    body = followUpText
+                )
             }
             Spacer(modifier = Modifier.height(20.dp))
-            Text(
-                stringResource(R.string.incidents_attached),
-                color = BentoInk,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            if (attachedIds.isEmpty()) {
-                Text(stringResource(R.string.incidents_none_attached), color = TextSecondary, fontSize = 14.sp)
-            } else {
+            EyebrowLabel(stringResource(R.string.incidents_attached))
+            Spacer(modifier = Modifier.height(8.dp))
+            if (attachedIds.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     attachedItems.forEach { item ->
                         val containerColor = when (item.type) {
@@ -690,54 +630,44 @@ fun IncidentDetailScreen(
                                     evidenceTypeLabel(item.type),
                                     color = primaryColor,
                                     fontSize = 15.sp,
+                                    lineHeight = 20.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 Text(
                                     item.fileReference,
                                     color = secondaryColor,
-                                    fontSize = 13.sp
+                                    fontSize = 13.sp, lineHeight = 17.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Icon(
                                 Icons.Filled.ChevronRight,
                                 contentDescription = null,
-                                tint = secondaryColor
+                                tint = if (item.type == "PHOTO") TextFaint else secondaryColor
                             )
                         }
                     }
                     unknownIds.forEach { _ ->
                         // Attached item no longer on this envelope:
                         // say so plainly, never show a raw id.
-                        BentoColumnCard(
-                            modifier = Modifier.fillMaxWidth(),
+                        MessageRow(
+                            icon = Icons.Filled.AttachFile,
+                            title = stringResource(R.string.incidents_attachment_unavailable),
                             containerColor = BentoSlate,
                             contentColor = BentoOnTile
-                        ) {
-                            Text(
-                                stringResource(R.string.incidents_attachment_unavailable),
-                                color = BentoOnTile,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        )
                     }
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
             // The honesty line, once, on its own slate tile.
-            BentoColumnCard(
-                modifier = Modifier.fillMaxWidth(),
+            DisclosureRow(
+                icon = Icons.Filled.Lock,
+                text = stringResource(R.string.incidents_recorded_local),
                 containerColor = BentoSlate,
                 contentColor = BentoOnTile
-            ) {
-                Text(
-                    stringResource(R.string.incidents_recorded_local),
-                    color = BentoOnTile,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            )
             Spacer(modifier = Modifier.height(16.dp))
             // PDF labels: the helpers are composable (they read
             // strings), so resolve them here in the composable body.
@@ -825,18 +755,7 @@ fun IncidentDetailScreen(
             )
             if (pdfFailed) {
                 Spacer(modifier = Modifier.height(12.dp))
-                BentoColumnCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = BentoBrickSoft,
-                    contentColor = BentoBrick
-                ) {
-                    Text(
-                        stringResource(R.string.incident_pdf_failed),
-                        color = BentoBrick,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                MessageRow(icon = Icons.Filled.WarningAmber, title = stringResource(R.string.incident_pdf_failed), containerColor = BentoBrickSoft, contentColor = BentoBrick)
             }
         }
     }

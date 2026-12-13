@@ -1,13 +1,11 @@
 package com.barsentinel.ui.profile
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
-import android.media.ExifInterface
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,8 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.PersonOff
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -45,9 +47,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +54,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
@@ -66,6 +66,11 @@ import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.resolve
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.style.TextOverflow
+import com.barsentinel.ui.components.ProfileAvatar
+import com.barsentinel.ui.theme.BentoBorder
+import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.Danger
 import com.barsentinel.ui.theme.BarSentinelShapes
 import com.barsentinel.ui.theme.BentoBrickSoft
@@ -83,6 +88,9 @@ import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
+import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.BentoPill
 import java.io.File
 
 /**
@@ -113,6 +121,8 @@ fun ProfileScreen(
     var areasText by remember(state.practiceAreas, state.isLoading) { mutableStateOf(state.practiceAreas) }
     var yearText by remember(state.enrolmentYear, state.isLoading) { mutableStateOf(state.enrolmentYear) }
 
+    var galleryInFlight by remember { mutableStateOf(false) }
+
     val takePictureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { success ->
@@ -131,20 +141,87 @@ fun ProfileScreen(
         }
     }
 
+    // A launch that never reaches another app must not strand the
+    // pending file or crash: clear it and say so plainly.
+    fun failPhotoCapture(messageRes: Int) {
+        pendingPhotoPath?.let { path -> runCatching { File(path).delete() } }
+        pendingPhotoPath = null
+        viewModel.showMessage(UiMessage.Res(messageRes), isError = true)
+    }
+
+    fun launchTakePicture() {
+        val pendingPath = pendingPhotoPath ?: return
+        try {
+            val uri = FileProvider.getUriForFile(
+                context, "com.barsentinel.fileprovider", File(pendingPath)
+            )
+            takePictureLauncher.launch(uri)
+        } catch (_: ActivityNotFoundException) {
+            failPhotoCapture(R.string.profile_photo_not_taken)
+        } catch (_: SecurityException) {
+            failPhotoCapture(R.string.vault_camera_off)
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchTakePicture()
+        } else {
+            failPhotoCapture(R.string.vault_camera_off)
+        }
+    }
+
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
+        galleryInFlight = false
         if (uri != null) viewModel.onGalleryUri(context.contentResolver, uri)
     }
 
     fun startPhotoCapture() {
-        // TakePicture delegates to the camera app, which holds its
-        // own permission — this app needs no CAMERA permission for it,
-        // so there is no permission gate to refuse a willing user.
+        // The manifest declares CAMERA, so Android requires the
+        // runtime permission before TakePicture may launch — without
+        // it the launch throws SecurityException. Ask first, the
+        // same way the vault does. A capture already in flight keeps
+        // its pending file: a double tap must not overwrite it.
+        if (pendingPhotoPath != null) return
         val file = viewModel.newPhotoFile()
-        val uri = FileProvider.getUriForFile(context, "com.barsentinel.fileprovider", file)
         pendingPhotoPath = file.absolutePath
-        takePictureLauncher.launch(uri)
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            launchTakePicture()
+        } else {
+            try {
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            } catch (_: ActivityNotFoundException) {
+                failPhotoCapture(R.string.profile_photo_not_taken)
+            } catch (_: SecurityException) {
+                failPhotoCapture(R.string.vault_camera_off)
+            }
+        }
+    }
+
+    fun startGalleryPick() {
+        if (galleryInFlight) return
+        galleryInFlight = true
+        try {
+            galleryLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } catch (_: ActivityNotFoundException) {
+            galleryInFlight = false
+            viewModel.showMessage(
+                UiMessage.Res(R.string.profile_photo_not_taken), isError = true
+            )
+        } catch (_: SecurityException) {
+            galleryInFlight = false
+            viewModel.showMessage(
+                UiMessage.Res(R.string.profile_photo_not_taken), isError = true
+            )
+        }
     }
 
     // The QR card shows the saved profile only; warn before opening
@@ -168,7 +245,7 @@ fun ProfileScreen(
             modifier = Modifier
                 .fillMaxSize()
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = onBack, modifier = Modifier.padding(start = 10.dp)) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
             }
             Column(
@@ -186,33 +263,29 @@ fun ProfileScreen(
                     stringResource(R.string.profile_title),
                     color = TextPrimary,
                     fontSize = 30.sp,
+                    lineHeight = 34.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.profile_subtitle),
-                    color = TextSecondary,
-                    fontSize = 13.sp
-                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Shield, contentDescription = null, tint = BentoTeal, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    BentoPill(
+                        text = stringResource(R.string.profile_subtitle),
+                        containerColor = BentoTealSoft,
+                        contentColor = BentoTeal,
+                        showDot = false
+                    )
+                }
                 Spacer(modifier = Modifier.height(16.dp))
 
                 if (state.isLoading) {
-                    Text(stringResource(R.string.common_loading), color = TextMuted, fontSize = 14.sp)
+                    LoadingRow(stringResource(R.string.common_loading))
                     return@Column
                 }
 
                 if (state.notSignedIn) {
-                    BentoColumnCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = BentoMustardSoft,
-                        contentColor = BentoMustardInk
-                    ) {
-                        Text(
-                            stringResource(R.string.profile_not_signed_in),
-                            color = BentoMustardInk,
-                            fontSize = 14.sp
-                        )
-                    }
+                    MessageRow(icon = Icons.Filled.PersonOff, title = stringResource(R.string.profile_not_signed_in))
                     return@Column
                 }
 
@@ -224,99 +297,69 @@ fun ProfileScreen(
                     contentColor = BentoOnTile
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(BentoMustard),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            val photoPath = state.photoPath
-                            val bitmap = remember(photoPath) {
-                                if (photoPath.isBlank()) null
-                                else decodeProfilePhoto(photoPath)
-                            }
-                            if (bitmap != null) {
-                                Image(
-                                    bitmap = bitmap.asImageBitmap(),
-                                    contentDescription = stringResource(R.string.profile_photo),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                val initials = profileInitials(nameText.ifBlank { state.email })
-                                if (initials.isNotEmpty()) {
-                                    Text(
-                                        initials,
-                                        color = BentoMustardInk,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                } else {
-                                    Icon(
-                                        Icons.Filled.Person,
-                                        contentDescription = null,
-                                        tint = BentoMustardInk,
-                                        modifier = Modifier.size(36.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(16.dp))
+                        ProfileAvatar(
+                            name = nameText.ifBlank { state.email },
+                            photoPath = state.photoPath,
+                            size = 72.dp
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 nameText.ifBlank { state.email },
                                 color = BentoOnTile,
                                 fontSize = 22.sp,
                                 lineHeight = 27.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             if (nameText.isNotBlank() && state.email.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(3.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     state.email,
                                     color = BentoOnTileMuted,
-                                    fontSize = 13.sp
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        stringResource(R.string.profile_photo),
-                        color = BentoOnTile,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        stringResource(R.string.profile_photo_hint),
-                        color = BentoOnTileMuted,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
-                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Lock, contentDescription = null, tint = BentoMustard, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.profile_photo_hint),
+                            color = BentoOnTileMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     BentoButton(
                         text = stringResource(R.string.profile_take_photo),
                         onClick = ::startPhotoCapture,
-                        enabled = !state.isSaving,
+                        enabled = !state.isSaving && pendingPhotoPath == null,
                         containerColor = BentoOnTile,
                         contentColor = BentoTeal
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     TextButton(
-                        onClick = {
-                            galleryLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        enabled = !state.isSaving,
-                        modifier = Modifier.fillMaxWidth()
+                        onClick = ::startGalleryPick,
+                        enabled = !state.isSaving && !galleryInFlight,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(50)
                     ) {
                         Text(
                             stringResource(R.string.profile_choose_gallery),
                             color = BentoOnTile,
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -324,12 +367,17 @@ fun ProfileScreen(
                         TextButton(
                             onClick = { viewModel.removePhoto() },
                             enabled = !state.isSaving,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp),
+                            shape = RoundedCornerShape(50)
                         ) {
                             Text(
                                 stringResource(R.string.profile_remove_photo),
                                 color = BentoOnTileMuted,
-                                fontSize = 14.sp
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
@@ -343,12 +391,13 @@ fun ProfileScreen(
                     onClick = { openQrCard() }
                 ) {
                     BentoIconChip(icon = Icons.Filled.QrCode)
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.qr_title),
                             color = TextPrimary,
                             fontSize = 16.sp,
+                            lineHeight = 21.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -356,13 +405,13 @@ fun ProfileScreen(
                             stringResource(R.string.qr_profile_tile_sub),
                             color = TextMuted,
                             fontSize = 13.sp,
-                            lineHeight = 18.sp
+                            lineHeight = 17.sp
                         )
                     }
                     Icon(
                         Icons.Filled.ChevronRight,
                         contentDescription = null,
-                        tint = TextMuted
+                        tint = TextFaint
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
@@ -376,7 +425,7 @@ fun ProfileScreen(
                         placeholder = stringResource(R.string.profile_name_placeholder),
                         enabled = !state.isSaving
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     ProfileTextField(
                         value = phoneText,
                         onValueChange = { phoneText = it },
@@ -389,23 +438,11 @@ fun ProfileScreen(
                     Text(
                         stringResource(R.string.profile_phone_hint),
                         color = TextMuted,
-                        fontSize = 12.5.sp
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(start = 16.dp)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    ProfileTextField(
-                        value = state.email,
-                        onValueChange = {},
-                        label = stringResource(R.string.profile_email_label),
-                        placeholder = "",
-                        enabled = false
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        stringResource(R.string.profile_email_hint),
-                        color = TextMuted,
-                        fontSize = 12.5.sp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     ProfileTextField(
                         value = chamberText,
                         onValueChange = { chamberText = it },
@@ -413,7 +450,7 @@ fun ProfileScreen(
                         placeholder = stringResource(R.string.profile_chamber_placeholder),
                         enabled = !state.isSaving
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     ProfileTextField(
                         value = areasText,
                         onValueChange = { areasText = it },
@@ -421,7 +458,7 @@ fun ProfileScreen(
                         placeholder = stringResource(R.string.profile_areas_placeholder),
                         enabled = !state.isSaving
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     ProfileTextField(
                         value = yearText,
                         onValueChange = { yearText = it },
@@ -444,26 +481,14 @@ fun ProfileScreen(
 
                 state.message?.let { message ->
                     Spacer(modifier = Modifier.height(12.dp))
-                    BentoColumnCard(
-                        modifier = Modifier.fillMaxWidth(),
+                    MessageRow(
+                        icon = if (state.messageIsError) Icons.Filled.WarningAmber else Icons.Filled.CheckCircle,
+                        title = message.resolve(),
+                        actionLabel = stringResource(R.string.common_dismiss),
+                        onAction = { viewModel.clearFeedback() },
                         containerColor = if (state.messageIsError) BentoBrickSoft else BentoTealSoft,
                         contentColor = if (state.messageIsError) Danger else BentoTealDeep
-                    ) {
-                        Text(
-                            message.resolve(),
-                            color = if (state.messageIsError) Danger else BentoTealDeep,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        TextButton(onClick = { viewModel.clearFeedback() }) {
-                            Text(
-                                stringResource(R.string.common_dismiss),
-                                color = if (state.messageIsError) Danger else BentoTealDeep,
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -472,66 +497,25 @@ fun ProfileScreen(
     if (showUnsavedQrWarning) {
         AlertDialog(
             onDismissRequest = { showUnsavedQrWarning = false },
-            title = { Text(stringResource(R.string.profile_qr_unsaved_title)) },
-            text = { Text(stringResource(R.string.profile_qr_unsaved_body)) },
+            containerColor = BentoSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.profile_qr_unsaved_title), color = TextPrimary) },
+            text = { Text(stringResource(R.string.profile_qr_unsaved_body), color = TextSecondary) },
             confirmButton = {
                 TextButton(onClick = {
                     showUnsavedQrWarning = false
                     onOpenQrCard()
-                }) { Text(stringResource(R.string.profile_qr_unsaved_open)) }
+                }) { Text(stringResource(R.string.profile_qr_unsaved_open), color = BentoTeal, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showUnsavedQrWarning = false }) {
-                    Text(stringResource(R.string.profile_qr_unsaved_stay))
+                    Text(stringResource(R.string.profile_qr_unsaved_stay), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         )
     }
 }
 
-/**
- * The profile photo decoded for a small avatar tile: sampled down
- * instead of loading a full camera image into memory, and rotated
- * upright per its EXIF orientation.
- */
-private fun decodeProfilePhoto(path: String): Bitmap? = runCatching {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(path, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-    var sample = 1
-    while (bounds.outWidth / (sample * 2) >= AVATAR_DECODE_PX &&
-        bounds.outHeight / (sample * 2) >= AVATAR_DECODE_PX
-    ) {
-        sample *= 2
-    }
-    val decoded = BitmapFactory.decodeFile(
-        path,
-        BitmapFactory.Options().apply { inSampleSize = sample }
-    ) ?: return@runCatching null
-    val orientation = runCatching {
-        ExifInterface(path).getAttributeInt(
-            ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
-        )
-    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-    val matrix = Matrix()
-    when (orientation) {
-        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
-        ExifInterface.ORIENTATION_TRANSPOSE -> {
-            matrix.postRotate(90f); matrix.postScale(-1f, 1f)
-        }
-        ExifInterface.ORIENTATION_TRANSVERSE -> {
-            matrix.postRotate(270f); matrix.postScale(-1f, 1f)
-        }
-        else -> return@runCatching decoded
-    }
-    Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-}.getOrNull()
-
-private const val AVATAR_DECODE_PX = 512
 
 @Composable
 private fun ProfileTextField(
@@ -545,8 +529,8 @@ private fun ProfileTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label, color = TextMuted, fontSize = 14.sp) },
-        placeholder = { Text(placeholder, color = TextMuted, fontSize = 14.sp) },
+        label = { Text(label, color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp) },
+        placeholder = { Text(placeholder, color = TextFaint, fontSize = 14.sp, lineHeight = 20.sp) },
         singleLine = true,
         enabled = enabled,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
@@ -554,11 +538,11 @@ private fun ProfileTextField(
             focusedTextColor = BentoInk,
             unfocusedTextColor = BentoInk,
             disabledTextColor = TextSecondary,
-            focusedContainerColor = BentoSurfaceMuted,
+            focusedContainerColor = BentoSurface,
             unfocusedContainerColor = BentoSurfaceMuted,
             disabledContainerColor = BentoSurfaceMuted,
             focusedBorderColor = BentoTeal,
-            unfocusedBorderColor = TextMuted,
+            unfocusedBorderColor = BentoBorder,
             focusedLabelColor = BentoTeal,
             unfocusedLabelColor = TextMuted,
             cursorColor = BentoTeal
@@ -568,10 +552,3 @@ private fun ProfileTextField(
     )
 }
 
-/** Up to two initials for the mustard avatar tile; empty when unknown. */
-private fun profileInitials(name: String): String =
-    name.trim()
-        .split(Regex("\\s+"))
-        .filter { it.isNotEmpty() }
-        .take(2)
-        .joinToString("") { it.first().uppercaseChar().toString() }

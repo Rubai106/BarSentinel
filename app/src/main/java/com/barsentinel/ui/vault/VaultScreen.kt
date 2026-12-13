@@ -9,6 +9,7 @@ import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.PackageManager
@@ -21,6 +22,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
+import com.barsentinel.ui.theme.BarSentinelShapes
+import com.barsentinel.ui.components.EyebrowLabel
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +41,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
@@ -50,6 +57,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +79,7 @@ import com.barsentinel.data.local.EvidenceItemEntity
 import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.evidence.EvidenceHash
 import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoCard
@@ -92,6 +101,8 @@ import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextSecondary
+import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.MessageRow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -99,7 +110,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 
@@ -192,13 +202,13 @@ class VaultViewModel(
                 }
                 // The camera wrote the JPEG straight to disk, bypassing the
                 // vault: re-save it through EvidenceStore so the stored file
-                // is the encrypted envelope. The hash is computed from the
-                // plaintext bytes first, so it is unaffected.
-                val bytes = withContext(Dispatchers.IO) { EvidenceStore.readBytes(file) }
-                withContext(Dispatchers.IO) {
-                    EvidenceStore.saveEvidenceFile(evidenceDir, id, bytes, "jpg")
+                // is the encrypted envelope. Streaming copy + hash, so a
+                // full-size photo is never held whole in memory; the hash
+                // is over the plaintext, exactly as before.
+                val (storedFile, hash) = withContext(Dispatchers.IO) {
+                    EvidenceStore.saveEvidenceFileStreaming(evidenceDir, id, file, "jpg")
                 }
-                insertItem(id, "PHOTO", file.name, bytes)
+                insertItem(id, "PHOTO", storedFile.name, hash)
             } catch (_: Exception) {
                 // Never strand the camera plaintext or crash on a save.
                 file.delete()
@@ -212,50 +222,60 @@ class VaultViewModel(
         file.delete()
     }
 
-    /** Called with a gallery Uri: copy its bytes into internal storage, then store the row. */
+    /** Called with a gallery Uri: stream it into internal storage, then store the row. */
     fun onGalleryUri(resolver: ContentResolver, uri: Uri) {
         viewModelScope.launch {
-            // Bounded read: a huge gallery image must not OOM the vault.
+            // Bounded streaming copy to a temp file first: a huge
+            // gallery image must not OOM the vault, and the size cap
+            // is enforced while copying, never after loading it whole.
+            val id = UUID.randomUUID().toString()
+            val tempFile = File(context.cacheDir, "vault-gallery-$id.tmp")
             var tooLarge = false
-            val bytes = try {
+            val copied = try {
                 withContext(Dispatchers.IO) {
                     resolver.openInputStream(uri)?.use { input ->
-                        val out = ByteArrayOutputStream()
-                        val buffer = ByteArray(64 * 1024)
-                        var total = 0L
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            total += read
-                            if (total > MAX_PHOTO_BYTES) {
-                                tooLarge = true
-                                break
+                        tempFile.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                total += read
+                                if (total > MAX_PHOTO_BYTES) {
+                                    tooLarge = true
+                                    break
+                                }
+                                output.write(buffer, 0, read)
                             }
-                            out.write(buffer, 0, read)
                         }
-                        if (tooLarge) null else out.toByteArray()
-                    }
+                        !tooLarge && tempFile.length() > 0L
+                    } ?: false
                 }
             } catch (_: Exception) {
-                null
-            }
-            if (tooLarge) {
-                showMessage(UiMessage.Res(R.string.vault_photo_too_large))
-                return@launch
-            }
-            if (bytes == null || bytes.isEmpty()) {
-                showMessage(UiMessage.Res(R.string.vault_gallery_read_failed))
-                return@launch
+                false
             }
             try {
-                val extension = if (resolver.getType(uri) == "image/png") "png" else "jpg"
-                val id = UUID.randomUUID().toString()
-                val file = withContext(Dispatchers.IO) {
-                    EvidenceStore.saveEvidenceFile(evidenceDir, id, bytes, extension)
+                if (tooLarge) {
+                    showMessage(UiMessage.Res(R.string.vault_photo_too_large))
+                    return@launch
                 }
-                insertItem(id, "PHOTO", file.name, bytes)
-            } catch (_: Exception) {
-                showMessage(UiMessage.Res(R.string.vault_save_failed))
+                if (!copied) {
+                    showMessage(UiMessage.Res(R.string.vault_gallery_read_failed))
+                    return@launch
+                }
+                try {
+                    val extension = if (resolver.getType(uri) == "image/png") "png" else "jpg"
+                    val (file, hash) = withContext(Dispatchers.IO) {
+                        EvidenceStore.saveEvidenceFileStreaming(
+                            evidenceDir, id, tempFile, extension
+                        )
+                    }
+                    insertItem(id, "PHOTO", file.name, hash)
+                } catch (_: Exception) {
+                    showMessage(UiMessage.Res(R.string.vault_save_failed))
+                }
+            } finally {
+                tempFile.delete()
             }
         }
     }
@@ -282,7 +302,7 @@ class VaultViewModel(
                 val file = withContext(Dispatchers.IO) {
                     EvidenceStore.saveEvidenceFile(evidenceDir, id, bytes, "txt")
                 }
-                if (insertItem(id, "NOTE", file.name, bytes)) onSaved()
+                if (insertItem(id, "NOTE", file.name, EvidenceHash.sha256Hex(bytes))) onSaved()
             } catch (_: Exception) {
                 showMessage(UiMessage.Res(R.string.vault_save_failed))
             }
@@ -295,7 +315,7 @@ class VaultViewModel(
 
     /** True when the row landed; on failure the stored file is removed. */
     private suspend fun insertItem(
-        id: String, type: String, fileName: String, bytes: ByteArray
+        id: String, type: String, fileName: String, sha256: String
     ): Boolean {
         _state.update { it.copy(isSaving = true) }
         return try {
@@ -313,7 +333,7 @@ class VaultViewModel(
                     envelopeId = envelopeId,
                     type = type,
                     fileReference = fileName,
-                    sha256 = EvidenceHash.sha256Hex(bytes),
+                    sha256 = sha256,
                     capturedAtEpochMillis = now,
                     accessLogReference = "Captured ${formatTime(context, now)}",
                     ownerId = authRepository.currentUser()?.uid
@@ -348,8 +368,6 @@ class VaultViewModelFactory(
     }
 }
 
-private data class PendingPhoto(val id: String, val file: File, val uri: Uri)
-
 @Composable
 fun VaultScreen(
     onOpenEvidence: (String) -> Unit,
@@ -362,18 +380,48 @@ fun VaultScreen(
     )
     val state by viewModel.state.collectAsState()
     var noteText by remember { mutableStateOf("") }
-    var pendingPhoto by remember { mutableStateOf<PendingPhoto?>(null) }
+    // Saveable id + path, so rotating (or the process dying) while
+    // the camera app is open does not lose which file the photo
+    // lands in; the File and Uri are rebuilt from the path.
+    var pendingPhotoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingPhotoPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var galleryInFlight by remember { mutableStateOf(false) }
 
     val takePictureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { success ->
-        val pending = pendingPhoto
-        pendingPhoto = null
-        if (success && pending != null) {
-            viewModel.onPhotoCaptured(pending.id, pending.file)
+        val pendingId = pendingPhotoId
+        val pendingPath = pendingPhotoPath
+        pendingPhotoId = null
+        pendingPhotoPath = null
+        if (success && pendingId != null && pendingPath != null) {
+            viewModel.onPhotoCaptured(pendingId, File(pendingPath))
         } else if (!success) {
-            pending?.let { viewModel.onPhotoCaptureAbandoned(it.file) }
+            pendingPath?.let { viewModel.onPhotoCaptureAbandoned(File(it)) }
             viewModel.showMessage(UiMessage.Res(R.string.vault_photo_not_taken))
+        }
+    }
+
+    // A launch that never reaches another app must not strand the
+    // pending plaintext file or crash: clear it and say so plainly.
+    fun failPhotoCapture(messageRes: Int) {
+        pendingPhotoPath?.let { viewModel.onPhotoCaptureAbandoned(File(it)) }
+        pendingPhotoId = null
+        pendingPhotoPath = null
+        viewModel.showMessage(UiMessage.Res(messageRes))
+    }
+
+    fun launchTakePicture() {
+        val pendingPath = pendingPhotoPath ?: return
+        try {
+            val uri = FileProvider.getUriForFile(
+                context, "com.barsentinel.fileprovider", File(pendingPath)
+            )
+            takePictureLauncher.launch(uri)
+        } catch (_: ActivityNotFoundException) {
+            failPhotoCapture(R.string.vault_photo_not_taken)
+        } catch (_: SecurityException) {
+            failPhotoCapture(R.string.vault_camera_off)
         }
     }
 
@@ -381,30 +429,54 @@ fun VaultScreen(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            pendingPhoto?.let { takePictureLauncher.launch(it.uri) }
+            launchTakePicture()
         } else {
-            pendingPhoto?.let { viewModel.onPhotoCaptureAbandoned(it.file) }
-            pendingPhoto = null
-            viewModel.showMessage(UiMessage.Res(R.string.vault_camera_off))
+            failPhotoCapture(R.string.vault_camera_off)
         }
     }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
+        galleryInFlight = false
         if (uri != null) viewModel.onGalleryUri(context.contentResolver, uri)
     }
 
     fun startPhotoCapture() {
+        // A capture already in flight keeps its pending file: a
+        // double tap must not overwrite it and orphan the first.
+        if (pendingPhotoPath != null) return
         val (id, file) = viewModel.newPhotoFile()
-        val uri = FileProvider.getUriForFile(context, "com.barsentinel.fileprovider", file)
-        pendingPhoto = PendingPhoto(id, file, uri)
+        pendingPhotoId = id
+        pendingPhotoPath = file.absolutePath
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
         ) {
-            takePictureLauncher.launch(uri)
+            launchTakePicture()
         } else {
-            permissionLauncher.launch(Manifest.permission.CAMERA)
+            try {
+                permissionLauncher.launch(Manifest.permission.CAMERA)
+            } catch (_: ActivityNotFoundException) {
+                failPhotoCapture(R.string.vault_photo_not_taken)
+            } catch (_: SecurityException) {
+                failPhotoCapture(R.string.vault_camera_off)
+            }
+        }
+    }
+
+    fun startGalleryPick() {
+        if (galleryInFlight) return
+        galleryInFlight = true
+        try {
+            galleryLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } catch (_: ActivityNotFoundException) {
+            galleryInFlight = false
+            viewModel.showMessage(UiMessage.Res(R.string.vault_gallery_read_failed))
+        } catch (_: SecurityException) {
+            galleryInFlight = false
+            viewModel.showMessage(UiMessage.Res(R.string.vault_gallery_read_failed))
         }
     }
 
@@ -430,7 +502,7 @@ fun VaultScreen(
                     .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp)
-                    .padding(top = 14.dp, bottom = 32.dp)
+                    .padding(top = 14.dp, bottom = 24.dp)
             ) {
                 Text(
                     stringResource(R.string.home_vault_title),
@@ -439,14 +511,12 @@ fun VaultScreen(
                     lineHeight = 34.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.vault_subtitle),
-                    color = TextSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
-                )
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BentoPill(text = stringResource(R.string.vault_pill_on_phone), containerColor = BentoTealSoft, contentColor = BentoTeal, showDot = false)
+                    BentoPill(text = stringResource(R.string.vault_pill_hash), containerColor = BentoMustardSoft, contentColor = BentoMustardInk, showDot = false)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Incident reports live with the records they attach to.
                 BentoCard(
@@ -464,12 +534,8 @@ fun VaultScreen(
                             stringResource(R.string.vault_incidents),
                             color = BentoInk,
                             fontSize = 15.sp,
+                            lineHeight = 20.sp,
                             fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            stringResource(R.string.vault_incidents_sub),
-                            color = TextMuted,
-                            fontSize = 13.sp
                         )
                     }
                     Icon(
@@ -484,19 +550,15 @@ fun VaultScreen(
                 BentoButton(
                     text = stringResource(R.string.vault_take_photo),
                     onClick = ::startPhotoCapture,
-                    enabled = !state.isSaving,
+                    enabled = !state.isSaving && pendingPhotoPath == null,
                     containerColor = BentoTeal,
                     contentColor = BentoOnTile
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 BentoButton(
                     text = stringResource(R.string.vault_choose_gallery),
-                    onClick = {
-                        galleryLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                    enabled = !state.isSaving,
+                    onClick = ::startGalleryPick,
+                    enabled = !state.isSaving && !galleryInFlight,
                     containerColor = BentoSurface,
                     contentColor = BentoTeal
                 )
@@ -505,11 +567,11 @@ fun VaultScreen(
                     OutlinedTextField(
                         value = noteText,
                         onValueChange = { noteText = it },
-                        label = { Text(stringResource(R.string.vault_add_note), color = TextMuted) },
+                        label = { Text(stringResource(R.string.vault_add_note), color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp) },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !state.isSaving,
                         minLines = 2,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = BarSentinelShapes.medium,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = BentoInk,
                             unfocusedTextColor = BentoInk,
@@ -517,78 +579,54 @@ fun VaultScreen(
                             unfocusedContainerColor = BentoSurfaceMuted,
                             focusedBorderColor = BentoTeal,
                             unfocusedBorderColor = BentoBorder,
+                            focusedLabelColor = BentoTeal,
+                            unfocusedLabelColor = TextMuted,
                             cursorColor = BentoTeal
                         )
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     TextButton(
                         onClick = {
                             // Cleared only when the save succeeds.
                             viewModel.addNote(noteText) { noteText = "" }
                         },
                         enabled = !state.isSaving,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(50)
                     ) {
                         Text(
                             stringResource(R.string.vault_save_note),
                             color = BentoTeal,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
 
                 if (state.isSaving) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text(stringResource(R.string.common_saving), color = TextMuted, fontSize = 13.sp)
+                    LoadingRow(stringResource(R.string.common_saving))
                 }
 
                 state.message?.let { message ->
                     Spacer(modifier = Modifier.height(12.dp))
-                    BentoColumnCard(
-                        modifier = Modifier.fillMaxWidth(),
+                    MessageRow(
+                        icon = if (state.messageIsError) Icons.Filled.WarningAmber else Icons.Filled.CheckCircle,
+                        title = message.resolve(),
                         containerColor = if (state.messageIsError) BentoBrickSoft else BentoTealSoft,
                         contentColor = if (state.messageIsError) BentoBrick else BentoTeal
-                    ) {
-                        Text(
-                            message.resolve(),
-                            color = if (state.messageIsError) BentoBrick else BentoTeal,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(22.dp))
-                Text(
-                    stringResource(R.string.vault_saved_items, state.items.size),
-                    color = BentoInk,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(20.dp))
+                EyebrowLabel(stringResource(R.string.vault_saved_items, state.items.size))
+                Spacer(modifier = Modifier.height(8.dp))
                 if (state.isLoading) {
-                    Text(stringResource(R.string.common_loading), color = TextMuted, fontSize = 14.sp)
-                } else if (state.items.isEmpty()) {
-                    BentoColumnCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = BentoMustardSoft,
-                        contentColor = BentoMustardInk
-                    ) {
-                        BentoIconChip(
-                            icon = Icons.Filled.Lock,
-                            containerColor = BentoSurface,
-                            contentColor = BentoMustardInk
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            stringResource(R.string.vault_empty),
-                            color = BentoMustardInk,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp
-                        )
-                    }
-                } else {
+                    LoadingRow(stringResource(R.string.common_loading))
+                } else if (state.items.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         state.items.forEach { item ->
                             EvidenceTile(
@@ -659,7 +697,7 @@ private fun EvidenceTile(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(64.dp)
                     .background(blockColor, RoundedCornerShape(18.dp)),
                 contentAlignment = Alignment.Center
             ) {
@@ -667,7 +705,7 @@ private fun EvidenceTile(
                     blockIcon,
                     contentDescription = null,
                     tint = blockIconTint,
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.size(28.dp)
                 )
             }
             Spacer(modifier = Modifier.width(14.dp))
@@ -683,31 +721,34 @@ private fun EvidenceTile(
                     lineHeight = 21.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     envelopeLabel,
                     color = secondaryColor,
-                    fontSize = 12.5.sp,
-                    lineHeight = 17.sp
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
                 )
             }
         }
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.vault_hash_short, EvidenceHash.shortHash(item.sha256)),
                 color = primaryColor,
-                fontSize = 12.5.sp,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             if (lastAccess != null) {
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     accessLogLabel(lastAccess),
                     color = secondaryColor,
-                    fontSize = 12.sp
+                    fontSize = 12.sp, lineHeight = 16.sp
                 )
             }
         }

@@ -16,6 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Emergency
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -46,6 +48,9 @@ import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
+import com.barsentinel.ui.components.DisclosureRow
+import com.barsentinel.ui.components.EmptyState
+import com.barsentinel.ui.components.LoadingRow
 
 /**
  * SOS history (completion build, job-list #17). Read-only list of SOS
@@ -71,7 +76,7 @@ fun SosHistoryScreen(onBack: () -> Unit) {
             .background(BentoBackground),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
+        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start).padding(start = 10.dp)) {
             Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }
         Column(
@@ -87,34 +92,24 @@ fun SosHistoryScreen(onBack: () -> Unit) {
             Text(
                 stringResource(R.string.soshistory_title),
                 color = TextPrimary,
-                fontSize = 28.sp,
+                fontSize = 30.sp,
+                lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 stringResource(R.string.soshistory_intro),
                 color = TextMuted,
-                fontSize = 14.sp
+                fontSize = 14.sp, lineHeight = 20.sp
             )
             Spacer(modifier = Modifier.height(16.dp))
 
             if (state.isLoading) {
-                Text(
-                    stringResource(R.string.common_loading),
-                    color = TextSecondary,
-                    fontSize = 14.sp
-                )
+                LoadingRow(stringResource(R.string.common_loading))
             } else if (state.entries.isEmpty()) {
-                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        stringResource(R.string.soshistory_empty),
-                        color = TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                EmptyState(icon = Icons.Filled.Emergency, title = stringResource(R.string.soshistory_empty))
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     state.entries.forEach { entry ->
                         BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                             Row(verticalAlignment = Alignment.Top) {
@@ -123,13 +118,14 @@ fun SosHistoryScreen(onBack: () -> Unit) {
                                         sosCategoryLabel(entry.category),
                                         color = TextPrimary,
                                         fontSize = 15.sp,
+                                        lineHeight = 20.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         formatLocalTime(entry.timestampEpochMillis),
                                         color = TextSecondary,
-                                        fontSize = 13.sp
+                                        fontSize = 13.sp, lineHeight = 17.sp
                                     )
                                 }
                                 val outcomeColors = sosOutcomeColors(entry.outcome)
@@ -147,17 +143,12 @@ fun SosHistoryScreen(onBack: () -> Unit) {
             }
             if (!state.isLoading) {
                 Spacer(modifier = Modifier.height(16.dp))
-                BentoColumnCard(
-                    modifier = Modifier.fillMaxWidth(),
+                DisclosureRow(
+                    icon = Icons.Filled.Info,
+                    text = stringResource(R.string.soshistory_note),
                     containerColor = BentoSlate,
                     contentColor = BentoOnTile
-                ) {
-                    Text(
-                        stringResource(R.string.soshistory_note),
-                        color = BentoOnTile,
-                        fontSize = 13.sp
-                    )
-                }
+                )
             }
         }
     }

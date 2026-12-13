@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -27,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Place
@@ -102,6 +106,11 @@ import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 import com.barsentinel.ui.theme.BarSentinelShapes
+import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.FactRow
+import com.barsentinel.ui.components.DisclosureRow
+import com.barsentinel.ui.components.BentoPill
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -380,7 +389,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
             .background(BentoBackground),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
+        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start).padding(start = 10.dp)) {
             Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }
         Column(
@@ -403,40 +412,43 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             // Focal slate tile: which envelope, and the replace rule.
             BentoColumnCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = BentoSlate,
                 contentColor = BentoOnTile
             ) {
-                if (state.envelopeType.isNotEmpty()) {
-                    Text(
-                        "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}",
-                        color = BentoOnTile,
-                        fontSize = 16.sp,
-                        lineHeight = 21.sp,
-                        fontWeight = FontWeight.ExtraBold
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BentoIconChip(
+                        icon = Icons.Filled.Report,
+                        containerColor = BentoSurface,
+                        contentColor = BentoSlate
                     )
-                    Spacer(modifier = Modifier.height(5.dp))
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        if (state.envelopeType.isNotEmpty()) {
+                            Text(
+                                "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}",
+                                color = BentoOnTile,
+                                fontSize = 16.sp,
+                                lineHeight = 21.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
+                        Text(
+                            stringResource(R.string.incident_form_replace),
+                            color = BentoOnTileMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp
+                        )
+                    }
                 }
-                Text(
-                    stringResource(R.string.incident_form_replace),
-                    color = BentoOnTileMuted,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
-                )
             }
 
             if (state.isLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = BentoTeal)
-                }
+                LoadingRow(stringResource(R.string.common_loading), modifier = Modifier.padding(vertical = 48.dp))
             } else {
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -446,7 +458,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 chipColor = BentoBrickSoft,
                 chipContentColor = BentoBrick
             ) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     incidentTypes.forEach { (option, optionRes) ->
                         ChoiceChip(
                             label = stringResource(optionRes),
@@ -460,7 +472,6 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                     IncidentTextField(
                         value = state.typeOther,
                         onValueChange = { value -> viewModel.update { it.copy(typeOther = value) } },
-                        label = stringResource(R.string.incident_form_type_other_label),
                         placeholder = stringResource(R.string.incident_form_type_other_placeholder),
                         singleLine = true
                     )
@@ -477,7 +488,6 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 IncidentTextField(
                     value = state.timeText,
                     onValueChange = { value -> viewModel.update { it.copy(timeText = value) } },
-                    label = stringResource(R.string.incident_form_when_label),
                     placeholder = stringResource(R.string.incident_form_when_placeholder),
                     singleLine = true
                 )
@@ -493,15 +503,15 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 IncidentTextField(
                     value = state.location,
                     onValueChange = { value -> viewModel.update { it.copy(location = value) } },
-                    label = stringResource(R.string.incident_form_where_label),
                     placeholder = stringResource(R.string.incident_form_where_placeholder),
                     singleLine = true
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    stringResource(R.string.incident_form_area_only),
-                    color = TextMuted,
-                    fontSize = 13.sp
+                BentoPill(
+                    text = stringResource(R.string.incident_form_area_only),
+                    containerColor = BentoMustardSoft,
+                    contentColor = BentoMustardInk,
+                    showDot = false
                 )
             }
 
@@ -512,7 +522,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 chipColor = BentoMustardSoft,
                 chipContentColor = BentoMustardInk
             ) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     impactOptions.forEach { (option, optionRes) ->
                         ChoiceChip(
                             label = stringResource(optionRes),
@@ -528,7 +538,6 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                     IncidentTextField(
                         value = state.impactOther,
                         onValueChange = { value -> viewModel.update { it.copy(impactOther = value) } },
-                        label = stringResource(R.string.incident_form_impact_other_label),
                         placeholder = stringResource(R.string.incident_form_type_other_placeholder),
                         singleLine = true
                     )
@@ -545,7 +554,6 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 IncidentTextField(
                     value = state.description,
                     onValueChange = { value -> viewModel.update { it.copy(description = value) } },
-                    label = stringResource(R.string.incident_form_what_happened),
                     placeholder = stringResource(R.string.incident_form_what_happened_placeholder),
                     singleLine = false
                 )
@@ -559,12 +567,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 chipContentColor = BentoInk
             ) {
                 if (state.evidenceItems.isEmpty()) {
-                    Text(
-                        stringResource(R.string.incident_form_no_vault),
-                        color = TextSecondary,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp
-                    )
+                    FactRow(icon = Icons.Filled.AttachFile, title = stringResource(R.string.incident_form_no_vault))
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         state.evidenceItems.forEach { item ->
@@ -591,17 +594,21 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                                             evidenceTypeLabel(item.type),
                                             color = BentoInk,
                                             fontSize = 15.sp,
+                                            lineHeight = 20.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             item.fileReference,
                                             color = TextSecondary,
-                                            fontSize = 13.sp
+                                            fontSize = 13.sp,
+                                            lineHeight = 17.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             formatLocalTime(item.capturedAtEpochMillis),
                                             color = TextMuted,
-                                            fontSize = 12.sp
+                                            fontSize = 12.sp, lineHeight = 16.sp
                                         )
                                     }
                                 }
@@ -621,7 +628,6 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                 IncidentTextField(
                     value = state.followUp,
                     onValueChange = { value -> viewModel.update { it.copy(followUp = value) } },
-                    label = stringResource(R.string.incident_form_follow_up_label),
                     placeholder = stringResource(R.string.incident_form_follow_up_placeholder),
                     singleLine = false
                 )
@@ -629,54 +635,31 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
 
             if (state.errors.isNotEmpty() || state.saveFailed) {
                 Spacer(modifier = Modifier.height(12.dp))
-                BentoColumnCard(
-                    modifier = Modifier.fillMaxWidth(),
+                var errorText = ""
+                if (state.saveFailed) {
+                    errorText += stringResource(R.string.flows_incident_save_failed)
+                }
+                for (error in state.errors) {
+                    if (errorText.isNotEmpty()) errorText += "\n"
+                    errorText += stringResource(
+                        when (error) {
+                            IncidentError.TYPE_REQUIRED -> R.string.flows_incident_error_type
+                            IncidentError.TIME_REQUIRED -> R.string.flows_incident_error_time
+                            IncidentError.DESCRIPTION_REQUIRED -> R.string.flows_incident_error_description
+                            IncidentError.ENVELOPE_NOT_FOUND -> R.string.flows_incident_error_envelope
+                            IncidentError.EVIDENCE_NOT_ON_ENVELOPE -> R.string.flows_incident_error_evidence
+                        }
+                    )
+                }
+                MessageRow(
+                    icon = Icons.Filled.WarningAmber,
+                    title = errorText,
                     containerColor = BentoBrickSoft,
                     contentColor = BentoBrick
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        BentoIconChip(
-                            icon = Icons.Filled.WarningAmber,
-                            containerColor = BentoSurface,
-                            contentColor = BentoBrick
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (state.saveFailed) {
-                                Text(
-                                    stringResource(R.string.flows_incident_save_failed),
-                                    color = BentoBrick,
-                                    fontSize = 14.sp,
-                                    lineHeight = 19.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            state.errors.forEach { error ->
-                                Text(
-                                    stringResource(
-                                        when (error) {
-                                            IncidentError.TYPE_REQUIRED -> R.string.flows_incident_error_type
-                                            IncidentError.TIME_REQUIRED -> R.string.flows_incident_error_time
-                                            IncidentError.DESCRIPTION_REQUIRED -> R.string.flows_incident_error_description
-                                            IncidentError.ENVELOPE_NOT_FOUND -> R.string.flows_incident_error_envelope
-                                            IncidentError.EVIDENCE_NOT_ON_ENVELOPE -> R.string.flows_incident_error_evidence
-                                        }
-                                    ),
-                                    color = BentoBrick,
-                                    fontSize = 14.sp,
-                                    lineHeight = 19.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
+                )
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             // The one obvious action.
             BentoButton(
                 text = stringResource(R.string.incident_form_save),
@@ -687,33 +670,15 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
             )
             if (state.saved) {
                 Spacer(modifier = Modifier.height(12.dp))
-                BentoColumnCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = BentoTealSoft,
-                    contentColor = BentoTeal
-                ) {
-                    Text(
-                        stringResource(R.string.incident_form_saved),
-                        color = BentoTeal,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
+                MessageRow(icon = Icons.Filled.CheckCircle, title = stringResource(R.string.incident_form_saved), containerColor = BentoTealSoft, contentColor = BentoTeal)
             }
             Spacer(modifier = Modifier.height(12.dp))
-            BentoColumnCard(
-                modifier = Modifier.fillMaxWidth(),
+            DisclosureRow(
+                icon = Icons.Filled.Lock,
+                text = stringResource(R.string.incidents_recorded_local),
                 containerColor = BentoSlate,
                 contentColor = BentoOnTile
-            ) {
-                Text(
-                    stringResource(R.string.incidents_recorded_local),
-                    color = BentoOnTile,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            )
             }
         }
     }
@@ -765,13 +730,22 @@ private fun ChoiceChip(
         contentColor = if (selected) selectedContentColor else BentoInk,
         border = BorderStroke(1.dp, if (selected) selectedColor else BentoBorder)
     ) {
-        Text(
-            label,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-            color = if (selected) selectedContentColor else BentoInk,
-            fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Normal
-        )
+        Box(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                label,
+                color = if (selected) selectedContentColor else BentoInk,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -779,15 +753,13 @@ private fun ChoiceChip(
 private fun IncidentTextField(
     value: String,
     onValueChange: (String) -> Unit,
-    label: String,
     placeholder: String,
     singleLine: Boolean
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label, color = TextMuted, fontSize = 14.sp) },
-        placeholder = { Text(placeholder, color = TextFaint, fontSize = 14.sp) },
+        placeholder = { Text(placeholder, color = TextFaint, fontSize = 14.sp, lineHeight = 20.sp) },
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 4,
         colors = OutlinedTextFieldDefaults.colors(

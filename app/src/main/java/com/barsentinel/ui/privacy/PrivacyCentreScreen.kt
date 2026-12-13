@@ -22,6 +22,22 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Emergency
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Message
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PersonOff
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -35,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.components.FactRow
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoBrick
@@ -63,7 +80,7 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
             .fillMaxSize()
             .background(BentoBackground)
     ) {
-        IconButton(onClick = onBack) {
+        IconButton(onClick = onBack, modifier = Modifier.padding(start = 10.dp)) {
             Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }
         Column(
@@ -88,48 +105,34 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
                 lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold
             )
-            Spacer(modifier = Modifier.height(14.dp))
-            // The plain-language promise, once, on the focal tile.
-            BentoColumnCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = BentoTeal,
-                contentColor = BentoOnTile
-            ) {
-                BentoIconChip(
-                    icon = Icons.Filled.Shield,
-                    containerColor = BentoSurface,
-                    contentColor = BentoTeal
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    stringResource(R.string.privacy_intro),
-                    color = BentoOnTile,
-                    fontSize = 17.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
+            Spacer(modifier = Modifier.height(16.dp))
             Section(
                 title = stringResource(R.string.privacy_who),
                 icon = Icons.Filled.Visibility,
                 chipColor = BentoTealSoft,
                 chipContentColor = BentoTeal
             ) {
-                Body(stringResource(R.string.privacy_who_1))
-                Body(stringResource(R.string.privacy_who_2))
-                Body(stringResource(R.string.privacy_who_3))
-                Body(stringResource(R.string.privacy_who_4))
-                Body(stringResource(R.string.privacy_who_5))
+                FactRow(Icons.Filled.Smartphone, stringResource(R.string.privacy_row_phone_t), subtitle = stringResource(R.string.privacy_row_phone_b), showDivider = true)
+                FactRow(Icons.Filled.Group, stringResource(R.string.privacy_row_proposal_t), subtitle = stringResource(R.string.privacy_row_proposal_b), showDivider = true)
+                FactRow(Icons.Filled.Sync, stringResource(R.string.privacy_row_mirror_t), subtitle = stringResource(R.string.privacy_row_mirror_b), showDivider = true)
+                FactRow(Icons.Filled.VpnKey, stringResource(R.string.privacy_row_signin_t), subtitle = stringResource(R.string.privacy_row_signin_b), showDivider = true)
+                FactRow(Icons.Filled.LocationOn, stringResource(R.string.privacy_row_location_t), subtitle = stringResource(R.string.privacy_row_location_b), showDivider = true)
+                FactRow(Icons.Filled.Message, stringResource(R.string.privacy_row_sos_t), subtitle = stringResource(R.string.privacy_row_sos_b), showDivider = true)
+                FactRow(Icons.Filled.Share, stringResource(R.string.privacy_row_exports_t), subtitle = stringResource(R.string.privacy_row_exports_b))
             }
+            Spacer(modifier = Modifier.height(20.dp))
             Section(
                 title = stringResource(R.string.privacy_location),
                 icon = Icons.Filled.LocationOn,
                 chipColor = BentoMustardSoft,
                 chipContentColor = BentoMustardInk
             ) {
-                Body(stringResource(R.string.privacy_location_body))
+                FactRow(Icons.Filled.Sync, stringResource(R.string.privacy_loc_live_t), subtitle = stringResource(R.string.privacy_loc_live_b), showDivider = true)
+                FactRow(Icons.Filled.Emergency, stringResource(R.string.privacy_loc_sos_t), subtitle = stringResource(R.string.privacy_loc_sos_b), showDivider = true)
+                FactRow(Icons.Filled.Group, stringResource(R.string.privacy_loc_nearby_t), subtitle = stringResource(R.string.privacy_loc_nearby_b), showDivider = true)
+                FactRow(Icons.Filled.Schedule, stringResource(R.string.privacy_loc_howlong_t), subtitle = stringResource(R.string.privacy_loc_howlong_b))
             }
+            Spacer(modifier = Modifier.height(20.dp))
             Section(
                 title = stringResource(R.string.privacy_cannot),
                 icon = Icons.Filled.Block,
@@ -137,37 +140,35 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
                 chipContentColor = BentoBrick,
                 containerColor = BentoBrickSoft
             ) {
-                Body(stringResource(R.string.privacy_cannot_1))
-                Body(stringResource(R.string.privacy_cannot_2))
-                Body(stringResource(R.string.privacy_cannot_3))
-                Body(stringResource(R.string.privacy_cannot_4))
+                FactRow(Icons.Filled.Emergency, stringResource(R.string.privacy_cannot_response_t), subtitle = stringResource(R.string.privacy_cannot_response_b), showDivider = true)
+                FactRow(Icons.Filled.WifiOff, stringResource(R.string.privacy_cannot_signal_t), subtitle = stringResource(R.string.privacy_cannot_signal_b), showDivider = true)
+                FactRow(Icons.Filled.Link, stringResource(R.string.privacy_cannot_chain_t), subtitle = stringResource(R.string.privacy_cannot_chain_b), showDivider = true)
+                FactRow(Icons.Filled.PersonOff, stringResource(R.string.privacy_cannot_identity_t), subtitle = stringResource(R.string.privacy_cannot_identity_b))
             }
+            Spacer(modifier = Modifier.height(20.dp))
             Section(
                 title = stringResource(R.string.privacy_permissions),
                 icon = Icons.Filled.VpnKey,
                 chipColor = BentoTealSoft,
                 chipContentColor = BentoTeal
             ) {
-                Body(stringResource(R.string.privacy_permissions_body))
+                FactRow(Icons.Filled.PhotoCamera, stringResource(R.string.privacy_perm_camera_t), subtitle = stringResource(R.string.privacy_perm_camera_b), showDivider = true)
+                FactRow(Icons.Filled.Mic, stringResource(R.string.privacy_perm_mic_t), subtitle = stringResource(R.string.privacy_perm_mic_b), showDivider = true)
+                FactRow(Icons.Filled.LocationOn, stringResource(R.string.privacy_perm_location_t), subtitle = stringResource(R.string.privacy_perm_location_b), showDivider = true)
+                FactRow(Icons.Filled.Sms, stringResource(R.string.privacy_perm_sms_t), subtitle = stringResource(R.string.privacy_perm_sms_b), showDivider = true)
+                FactRow(Icons.Filled.Notifications, stringResource(R.string.privacy_perm_notify_t), subtitle = stringResource(R.string.privacy_perm_notify_b))
             }
+            Spacer(modifier = Modifier.height(20.dp))
             Section(
                 title = stringResource(R.string.privacy_data),
                 icon = Icons.Filled.Folder,
                 chipColor = BentoSurfaceMuted,
                 chipContentColor = BentoInk
             ) {
-                Body(stringResource(R.string.privacy_data_1))
-                Body(stringResource(R.string.privacy_data_2))
-                Body(stringResource(R.string.privacy_data_3))
-                Body(stringResource(R.string.privacy_data_4))
+                FactRow(Icons.Filled.Folder, stringResource(R.string.privacy_data_client_t), subtitle = stringResource(R.string.privacy_data_client_b), showDivider = true)
+                FactRow(Icons.Filled.CloudOff, stringResource(R.string.privacy_data_backup_t), subtitle = stringResource(R.string.privacy_data_backup_b), showDivider = true)
+                FactRow(Icons.Filled.Delete, stringResource(R.string.privacy_data_delete_t), subtitle = stringResource(R.string.privacy_data_delete_b))
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                stringResource(R.string.privacy_footer),
-                color = TextMuted,
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp
-            )
         }
     }
 }
@@ -181,7 +182,6 @@ private fun Section(
     containerColor: Color = BentoSurface,
     content: @Composable () -> Unit
 ) {
-    Spacer(modifier = Modifier.height(12.dp))
     BentoColumnCard(modifier = Modifier.fillMaxWidth(), containerColor = containerColor) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BentoIconChip(
@@ -199,18 +199,7 @@ private fun Section(
                 modifier = Modifier.weight(1f)
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         content()
     }
-}
-
-@Composable
-private fun Body(text: String) {
-    Text(
-        text,
-        color = TextSecondary,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        modifier = Modifier.padding(bottom = 8.dp)
-    )
 }

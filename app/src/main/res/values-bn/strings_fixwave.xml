@@ -20,11 +20,10 @@
     <string name="missed_checkin_body">%1$s-এর চেক-ইন মিস হয়েছে — অবস্থা দেখতে অ্যাপ খুলুন</string>
     <string name="missed_checkin_channel_name">মিস হওয়া চেক-ইন</string>
     <string name="missed_checkin_channel_description">আপনি যে এনভেলপ দেখছেন তার চেক-ইন মিস হলে সতর্কবার্তা</string>
-    <string name="sos_intro_tap">টেক্সট করে আপনার বাডি ও বিশ্বস্ত যোগাযোগদের সতর্ক করতে ট্যাপ করুন। SMS পৌঁছানোর নিশ্চয়তা নেই।</string>
     <string name="sos_sms_template">BarSentinel SOS: %1$s-এর সাহায্য দরকার। %2$s। %3$s। অবস্থান: %4$s। স্বয়ংক্রিয় সতর্কবার্তা; পৌঁছানোর নিশ্চয়তা নেই।</string>
     <string name="sos_sms_location_unavailable">পাওয়া যায়নি</string>
     <string name="sos_no_recipients_title">টেক্সট পাঠানোর কেউ নেই</string>
-    <string name="sos_no_recipients_body">আগে একজন বাডি বা বিশ্বস্ত যোগাযোগ যোগ করুন — SOS পাঠানোর কোনো নম্বর নেই। নিচে ৯৯৯-এ কল করতে পারবেন।</string>
+    <string name="sos_no_recipients_body">আগে একজন বাডি বা বিশ্বস্ত যোগাযোগ যোগ করুন — SOS পাঠানোর কোনো নম্বর নেই।</string>
     <string name="sos_location_permission_title">SOS টেক্সটের জন্য অবস্থান</string>
     <string name="sos_location_permission_body">SOS টেক্সটে আপনার অবস্থান থাকতে পারে। অনুমতি ছাড়াও টেক্সট যাবে এবং অবস্থান পাওয়া যায়নি বলা থাকবে। আনুমানিক অবস্থানও চলবে।</string>
     <string name="sos_location_allow">অবস্থানের অনুমতি দিন</string>
@@ -70,8 +69,7 @@
     <string name="schedule_derived">আপনার সময় থেকে: %1$d মিনিট, শেষ হবে %2$s।</string>
     <string name="schedule_after_dark">সন্ধ্যার পর</string>
     <string name="schedule_before_dark">সন্ধ্যার আগে</string>
-    <string name="schedule_pick_times_first">শুরু ও শেষের সময় বেছে নিন — সময়কাল ও সন্ধ্যার পর কি না তা থেকে হিসাব করা হবে।</string>
-    <string name="second_contact_title">দ্বিতীয় যোগাযোগ (বাধ্যতামূলক)</string>
+    <string name="second_contact_title">দ্বিতীয় যোগাযোগ</string>
     <string name="second_contact_hint">এই পরিকল্পনার সতর্কতায় বাডির পাশাপাশি দ্বিতীয় একজন যোগাযোগ দরকার। একজন বিশ্বস্ত যোগাযোগ বেছে নিন; তাদের স্বয়ংক্রিয়ভাবে কিছু জানানো হয় না।</string>
     <string name="second_contact_none">আগে একজন বিশ্বস্ত যোগাযোগ যোগ করুন, তারপর এই পরিকল্পনা সংরক্ষণ করতে ফিরে আসুন।</string>
     <string name="second_contact_selected">দ্বিতীয় যোগাযোগ: %1$s</string>

@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,6 +54,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.barsentinel.ui.components.EyebrowLabel
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -108,7 +112,8 @@ fun HomeScreen(
     onOpenVenues: () -> Unit,
     onOpenSosHistory: () -> Unit,
     onOpenTimeline: (String) -> Unit,
-    onOpenSos: (String) -> Unit
+    onOpenSos: (String) -> Unit,
+    onOpenPlans: () -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BarSentinelApp
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModelFactory(app.container))
@@ -156,6 +161,7 @@ fun HomeScreen(
                         text = greetingLabel(),
                         color = TextMuted,
                         fontSize = 13.sp,
+                        lineHeight = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
@@ -164,8 +170,10 @@ fun HomeScreen(
                         },
                         color = BentoInk,
                         fontSize = 26.sp,
-                        lineHeight = 31.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        lineHeight = 32.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Surface(
@@ -182,7 +190,7 @@ fun HomeScreen(
                 HomeUiState.Loading -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 64.dp),
+                        .padding(vertical = 48.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator(color = BentoTeal)
@@ -190,7 +198,12 @@ fun HomeScreen(
                 is HomeUiState.NoEnvelope -> {
                     NoEnvelopeHero(
                         draftCount = current.draftCount,
-                        onStartEnvelope = onStartEnvelope
+                        onStartEnvelope = onStartEnvelope,
+                        onOpenDraft = {
+                            val draftId = current.draftId
+                            if (draftId != null) onOpenEnvelope(draftId)
+                            else onOpenPlans()
+                        }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     BuddySetupCard(onOpenBuddyTab = onOpenBuddyTab)
@@ -201,13 +214,21 @@ fun HomeScreen(
                         onOpenEnvelope = { onOpenEnvelope(current.envelope.id) }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    BuddyCard(
-                        buddyName = current.buddyName,
-                        buddyPhone = current.buddyPhone,
-                        watching = current.acceptance == "ACCEPTED",
-                        declined = current.acceptance == "DECLINED",
-                        onOpenBuddyTab = onOpenBuddyTab
-                    )
+                    if (current.buddyName.isNullOrBlank()) {
+                        // Proposed but never sent: the setup card is
+                        // the send door, straight to the plan.
+                        SendPlanToBuddyCard(
+                            onClick = { onOpenEnvelope(current.envelope.id) }
+                        )
+                    } else {
+                        BuddyCard(
+                            buddyName = current.buddyName,
+                            buddyPhone = current.buddyPhone,
+                            watching = current.acceptance == "ACCEPTED",
+                            declined = current.acceptance == "DECLINED",
+                            onOpenBuddyTab = onOpenBuddyTab
+                        )
+                    }
                 }
                 is HomeUiState.Live -> {
                     LiveHero(
@@ -243,7 +264,7 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             QuickActions(
                 onOpenDirectory = onOpenDirectory,
                 onOpenNearby = onOpenNearby,
@@ -259,7 +280,7 @@ fun HomeScreen(
             )
 
             if (recentEvents.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(20.dp))
                 RecentActivity(
                     events = recentEvents,
                     onOpenTimeline = onOpenTimeline
@@ -272,6 +293,7 @@ fun HomeScreen(
         AlertDialog(
             onDismissRequest = { showTimelineNoPlan = false },
             containerColor = BentoSurface,
+            shape = RoundedCornerShape(24.dp),
             title = {
                 Text(stringResource(R.string.home_quick_timeline), color = TextPrimary)
             },
@@ -283,7 +305,7 @@ fun HomeScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showTimelineNoPlan = false }) {
-                    Text(stringResource(R.string.common_dismiss), color = BentoTeal)
+                    Text(stringResource(R.string.common_dismiss), color = BentoTeal, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -298,14 +320,18 @@ private fun greetingLabel(): String = when (LocalTime.now().hour) {
 }
 
 @Composable
-private fun NoEnvelopeHero(draftCount: Int, onStartEnvelope: () -> Unit) {
+private fun NoEnvelopeHero(
+    draftCount: Int,
+    onStartEnvelope: () -> Unit,
+    onOpenDraft: () -> Unit
+) {
     BentoColumnCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = BentoTeal,
         contentColor = BentoOnTile
     ) {
         BentoPill(
-            text = stringResource(R.string.home_no_live).uppercase(),
+            text = stringResource(R.string.home_no_live),
             containerColor = BentoMustard,
             contentColor = BentoMustardInk
         )
@@ -318,7 +344,7 @@ private fun NoEnvelopeHero(draftCount: Int, onStartEnvelope: () -> Unit) {
             fontWeight = FontWeight.ExtraBold
         )
         if (draftCount > 0) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = if (draftCount == 1) {
                     stringResource(R.string.home_draft_one)
@@ -327,16 +353,65 @@ private fun NoEnvelopeHero(draftCount: Int, onStartEnvelope: () -> Unit) {
                 },
                 color = BentoOnTileMuted,
                 fontSize = 13.sp,
+                lineHeight = 17.sp,
                 fontWeight = FontWeight.Bold
             )
         }
-        Spacer(modifier = Modifier.height(18.dp))
-        BentoButton(
-            text = stringResource(R.string.home_start_envelope),
-            onClick = onStartEnvelope,
-            containerColor = BentoSurface,
-            contentColor = BentoTeal
+        Spacer(modifier = Modifier.height(16.dp))
+        if (draftCount > 0) {
+            // An unsent draft is the next step, not a new plan.
+            BentoButton(
+                text = stringResource(R.string.home_open_draft_plan),
+                onClick = onOpenDraft,
+                containerColor = BentoSurface,
+                contentColor = BentoTeal
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            TextButton(
+                onClick = onStartEnvelope,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp),
+                shape = RoundedCornerShape(50)
+            ) {
+                Text(
+                    text = stringResource(R.string.home_start_envelope),
+                    color = BentoOnTile,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        } else {
+            BentoButton(
+                text = stringResource(R.string.home_start_envelope),
+                onClick = onStartEnvelope,
+                containerColor = BentoSurface,
+                contentColor = BentoTeal
+            )
+        }
+    }
+}
+
+/** Proposed plan with no buddy yet: send it from the plan itself. */
+@Composable
+private fun SendPlanToBuddyCard(onClick: () -> Unit) {
+    BentoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        BentoIconChip(
+            icon = Icons.Filled.Group,
+            containerColor = BentoMustardSoft,
+            contentColor = BentoMustardInk
         )
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = stringResource(R.string.home_send_plan_to_buddy),
+            color = TextPrimary,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = TextFaint)
     }
 }
 
@@ -365,9 +440,9 @@ private fun ProposedHero(current: HomeUiState.Proposed, onOpenEnvelope: () -> Un
         Text(
             text = formatSchedule(envelope),
             color = BentoOnTileMuted,
-            fontSize = 14.sp
+            fontSize = 14.sp, lineHeight = 20.sp
         )
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(16.dp))
         BentoButton(
             text = stringResource(R.string.home_open_envelope),
             onClick = onOpenEnvelope,
@@ -419,11 +494,11 @@ private fun LiveHero(
                 )
             },
             color = BentoOnTileMuted,
-            fontSize = 14.sp
+            fontSize = 14.sp, lineHeight = 20.sp
         )
         Spacer(modifier = Modifier.height(12.dp))
         CheckInDots(total = current.checkInTotal, current = current.checkInCurrent)
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(16.dp))
         BentoButton(
             text = if (justCheckedIn) {
                 stringResource(R.string.home_checked_in)
@@ -435,7 +510,7 @@ private fun LiveHero(
             contentColor = BentoTeal
         )
         if (checkInFailed) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = stringResource(R.string.home_checkin_failed),
                 color = BentoOnTile,
@@ -444,7 +519,7 @@ private fun LiveHero(
                 fontWeight = FontWeight.Bold
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         BentoButton(
             text = stringResource(R.string.home_open_envelope),
             onClick = onOpenEnvelope,
@@ -466,12 +541,6 @@ private fun EscalatingHero(
         containerColor = BentoSos,
         contentColor = BentoOnTile
     ) {
-        BentoPill(
-            text = stringResource(R.string.status_escalating),
-            containerColor = BentoSurface,
-            contentColor = BentoSos
-        )
-        Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
             color = BentoOnTile,
@@ -484,16 +553,16 @@ private fun EscalatingHero(
             text = stringResource(R.string.home_escalating_hint),
             color = BentoOnTileMuted,
             fontSize = 14.sp,
-            lineHeight = 19.sp
+            lineHeight = 20.sp
         )
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(16.dp))
         BentoButton(
             text = stringResource(R.string.home_open_sos),
             onClick = onOpenSos,
             containerColor = BentoSurface,
             contentColor = BentoSos
         )
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         BentoButton(
             text = stringResource(R.string.home_open_envelope),
             onClick = onOpenEnvelope,
@@ -516,8 +585,8 @@ private fun CheckInDots(total: Int, current: Int) {
             .coerceIn(if (current > 0) 1 else 0, shownTotal)
     }
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         repeat(shownTotal) { index ->
             val color = when {
@@ -551,7 +620,7 @@ private fun BuddyCard(
     BentoCard(modifier = Modifier.fillMaxWidth(), onClick = onOpenBuddyTab) {
         ProfileAvatar(
             name = buddyName,
-            size = 46.dp,
+            size = 48.dp,
             containerColor = BentoTealSoft,
             contentColor = BentoTeal
         )
@@ -646,6 +715,7 @@ private fun BuddySetupCard(onOpenBuddyTab: () -> Unit) {
                 text = stringResource(R.string.home_buddy_setup_title),
                 color = TextPrimary,
                 fontSize = 15.sp,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
@@ -674,39 +744,45 @@ private fun QuickActions(
     val venues = stringResource(R.string.home_quick_venues)
     val sosHistory = stringResource(R.string.home_quick_sos_history)
     val timeline = stringResource(R.string.home_quick_timeline)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             QuickAction(
                 icon = Icons.Filled.Call, label = emergency,
                 chipColor = BentoBrickSoft, chipContent = BentoBrick,
-                onClick = onOpenDirectory, modifier = Modifier.weight(1f)
+                onClick = onOpenDirectory, modifier = Modifier.weight(1f).fillMaxHeight()
             )
             QuickAction(
                 icon = Icons.Filled.Group, label = nearby,
                 chipColor = BentoTealSoft, chipContent = BentoTeal,
-                onClick = onOpenNearby, modifier = Modifier.weight(1f)
+                onClick = onOpenNearby, modifier = Modifier.weight(1f).fillMaxHeight()
             )
             QuickAction(
                 icon = Icons.Filled.ReportProblem, label = report,
                 chipColor = BentoMustardSoft, chipContent = BentoMustardInk,
-                onClick = onOpenIncidents, modifier = Modifier.weight(1f)
+                onClick = onOpenIncidents, modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             QuickAction(
                 icon = Icons.Filled.Place, label = venues,
                 chipColor = BentoTealSoft, chipContent = BentoTeal,
-                onClick = onOpenVenues, modifier = Modifier.weight(1f)
+                onClick = onOpenVenues, modifier = Modifier.weight(1f).fillMaxHeight()
             )
             QuickAction(
                 icon = Icons.Filled.Warning, label = sosHistory,
                 chipColor = BentoBrickSoft, chipContent = BentoBrick,
-                onClick = onOpenSosHistory, modifier = Modifier.weight(1f)
+                onClick = onOpenSosHistory, modifier = Modifier.weight(1f).fillMaxHeight()
             )
             QuickAction(
                 icon = Icons.Filled.History, label = timeline,
                 chipColor = BentoMustardSoft, chipContent = BentoMustardInk,
-                onClick = onOpenTimeline, modifier = Modifier.weight(1f)
+                onClick = onOpenTimeline, modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
     }
@@ -731,8 +807,11 @@ private fun QuickAction(
             text = label,
             color = TextPrimary,
             fontSize = 13.sp,
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.Bold
+            lineHeight = 17.sp,
+            fontWeight = FontWeight.Bold,
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -742,14 +821,8 @@ private fun RecentActivity(
     events: List<TimelineEventEntity>,
     onOpenTimeline: (String) -> Unit
 ) {
-    Text(
-        text = stringResource(R.string.home_recent_activity).uppercase(),
-        color = TextMuted,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = 0.8.sp
-    )
-    Spacer(modifier = Modifier.height(10.dp))
+    EyebrowLabel(stringResource(R.string.home_recent_activity))
+    Spacer(modifier = Modifier.height(8.dp))
     BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
         events.forEachIndexed { index, event ->
             val label = eventTypeLabel(event.type)
@@ -779,10 +852,13 @@ private fun RecentActivity(
                         text = label,
                         color = TextPrimary,
                         fontSize = 14.sp,
+                        lineHeight = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Text(text = time, color = TextFaint, fontSize = 12.sp)
+                    Text(text = time, color = TextFaint, fontSize = 12.sp, lineHeight = 16.sp)
                 }
             }
             if (index < events.lastIndex) {

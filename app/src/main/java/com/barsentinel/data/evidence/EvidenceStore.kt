@@ -11,6 +11,7 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import java.util.UUID
 
 /**
  * Evidence file storage (Feature 3). Files live in the app's internal
@@ -138,27 +139,57 @@ object EvidenceStore {
     ): Pair<File, String> {
         if (!dir.exists()) dir.mkdirs()
         val outFile = File(dir, "$id.$extension")
+        // The vault camera writes straight into the evidence file,
+        // so source and destination can be the same file: stream to
+        // a temp file first, then move it over the plaintext, rather
+        // than truncating the source before reading it.
+        val sameFile = runCatching {
+            source.canonicalPath == outFile.canonicalPath
+        }.getOrDefault(false)
+        val writeFile = if (sameFile) {
+            File(dir, "$id.$extension.tmp-${UUID.randomUUID()}")
+        } else {
+            outFile
+        }
         val digest = MessageDigest.getInstance("SHA-256")
         val provider = keyProvider
-        FileInputStream(source).use { input ->
-            DataOutputStream(FileOutputStream(outFile)).use { output ->
-                if (provider != null) output.write(CHUNKED_MAGIC)
-                val buffer = ByteArray(CHUNK_BYTES)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    if (read == 0) continue
-                    val chunk = buffer.copyOf(read)
-                    digest.update(chunk)
-                    if (provider != null) {
-                        val envelope = VaultEncryption.encrypt(chunk, provider())
-                        output.writeInt(envelope.size)
-                        output.write(envelope)
-                    } else {
-                        output.write(chunk)
+        try {
+            FileInputStream(source).use { input ->
+                DataOutputStream(FileOutputStream(writeFile)).use { output ->
+                    if (provider != null) output.write(CHUNKED_MAGIC)
+                    val buffer = ByteArray(CHUNK_BYTES)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (read == 0) continue
+                        val chunk = buffer.copyOf(read)
+                        digest.update(chunk)
+                        if (provider != null) {
+                            val envelope = VaultEncryption.encrypt(chunk, provider())
+                            output.writeInt(envelope.size)
+                            output.write(envelope)
+                        } else {
+                            output.write(chunk)
+                        }
                     }
                 }
             }
+            if (sameFile) {
+                source.delete()
+                if (!writeFile.renameTo(outFile)) {
+                    // Same-directory rename should not fail; copy as
+                    // a fallback so the encrypted file is not lost.
+                    writeFile.inputStream().use { input ->
+                        FileOutputStream(outFile).use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    writeFile.delete()
+                }
+            }
+        } catch (error: Exception) {
+            if (sameFile) writeFile.delete()
+            throw error
         }
         val hash = digest.digest().joinToString("") { "%02x".format(it) }
         return outFile to hash

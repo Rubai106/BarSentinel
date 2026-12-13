@@ -24,7 +24,6 @@
 
     <!-- Auth -->
     <string name="auth_checking_sign_in">Checking your sign-in…</string>
-    <string name="auth_intro">Sign in with your email and password. BarSentinel is for advocates — your account is how your envelopes know who they belong to.</string>
     <string name="auth_firebase_not_setup_title">Firebase isn’t set up on this build yet.</string>
     <string name="auth_firebase_not_setup_body">Add google-services.json from your Firebase project to the app folder, then rebuild. Registration and login cannot work until then.</string>
     <string name="auth_name_label">Your name</string>
@@ -41,7 +40,6 @@
     <string name="auth_sign_in">Sign in</string>
     <string name="auth_forgot_password">Forgot password?</string>
     <string name="auth_firebase_note">Sign-in is handled by Firebase (Google): your email and password are sent to Google to verify them, along with the connection and device details Firebase collects for sign-in (IP address, user-agent, app ID, and a Play Integrity or reCAPTCHA check when used). Firebase stores your password as a hash — the app never sees or stores it. BarSentinel does not share it with anyone else.</string>
-    <string name="auth_sign_out_note">Signing out is on the Home screen, at the bottom.</string>
     <string name="auth_register">Register</string>
     <string name="auth_login">Log in</string>
     <string name="auth_error_name">Enter your name (at least 2 letters).</string>
@@ -59,7 +57,6 @@
     <string name="home_start_envelope">Start an envelope →</string>
     <string name="home_draft_one">1 draft plan saved</string>
     <string name="home_drafts_many">%1$d draft plans saved</string>
-    <string name="home_no_buddy">No buddy assigned yet</string>
     <string name="home_open_envelope">Open envelope →</string>
 
     <!-- Engagement types -->
@@ -107,8 +104,6 @@
     <string name="tier_standard">Standard</string>
     <string name="tier_elevated">Elevated</string>
     <string name="tier_high">High</string>
-    <string name="tier_standard_desc">The standard precautions for this kind of engagement.</string>
-    <string name="tier_elevated_desc">Some answers raised the plan above the standard level.</string>
     <string name="tier_high_desc">The answers call for the strongest plan: buddy acceptance is strongly recommended, and escrow is on. You can still go live without it, with a warning.</string>
 
     <!-- Compile wizard -->
@@ -122,26 +117,22 @@
     <string name="compile_continue">Continue</string>
     <string name="compile_draft_autosaved">Draft autosaved. Nothing is sent or shared while you answer.</string>
     <string name="compile_type_title">What kind of engagement is this?</string>
-    <string name="compile_type_help">Start from a template if one fits — you can change every answer afterwards.</string>
     <string name="compile_start_template">Start from a template</string>
     <string name="compile_use">Use</string>
     <string name="compile_from_scratch">Or answer from scratch</string>
     <string name="compile_venue_title">How well do you know the place?</string>
-    <string name="compile_venue_help">First visits and other people’s premises change the plan.</string>
     <string name="compile_time_title">When does it finish, and how long?</string>
-    <string name="compile_time_help">Check-ins are planned around the finish time. After-dark finishes get shorter intervals.</string>
     <string name="compile_finish_time">Finish time</string>
     <string name="compile_before_dark">Finishes before dark</string>
     <string name="compile_after_dark">Finishes after dark</string>
     <string name="compile_duration">How long will it take?</string>
-    <string name="compile_people_title">Who will be with you, and who is the other side?</string>
-    <string name="compile_people_help">Being alone changes the plan. The second question is optional — “Prefer not to say” is a valid answer.</string>
+    <string name="compile_people_title">Who is involved?</string>
+    <string name="compile_people_help">Alone changes the plan</string>
     <string name="compile_with_whom">Who will be with you?</string>
     <string name="compile_other_side">Who is the other side?</string>
     <string name="compile_prefer_not_say">Prefer not to say</string>
     <string name="compile_plan_without_answer">The plan is compiled without this answer.</string>
-    <string name="compile_travel_title">How are you getting there, and what is the signal like?</string>
-    <string name="compile_travel_help">Travel arranged by the other side, and poor signal, both change the plan.</string>
+    <string name="compile_travel_title">Getting there</string>
     <string name="compile_travel">Travel</string>
     <string name="compile_signal">Phone signal at the venue</string>
 
@@ -159,22 +150,18 @@
     <string name="precautions_none">No precautions for this plan.</string>
     <string name="precautions_none_hint">Nothing in your answers triggered a rule. The standard check-in schedule still applies.</string>
     <string name="precautions_required">Required</string>
-    <string name="precautions_required_note">Required by the plan — going live without them is recorded.</string>
+    <string name="precautions_required_note">Skipping is recorded</string>
     <string name="precautions_recommended">Recommended</string>
-    <string name="precautions_recommended_note">Strongly advised. You can dismiss one with a reason — the dismissal is recorded.</string>
+    <string name="precautions_recommended_note">Dismissal is recorded</string>
     <string name="precautions_consider">Consider</string>
-    <string name="precautions_consider_note">Worth thinking about for this kind of engagement.</string>
-    <string name="precautions_ruleset">Ruleset %1$s. Every precaution states its reason and rule ID, so the plan can be checked.</string>
     <string name="precautions_revised_saved">Revised plan saved as version %1$d.</string>
     <string name="precautions_reacceptance_pending">Re-acceptance pending — the buddy must accept the revised plan. No buddy is notified; recorded as pending only.</string>
     <string name="precautions_draft_saved">Plan saved as a draft.</string>
-    <string name="precautions_draft_saved_hint">It is stored on this device only. Find it in Envelopes to propose it to a buddy.</string>
     <string name="precautions_back_home">Back to Home</string>
     <string name="precautions_save_plan">Save plan</string>
     <string name="precautions_save_failed">Saving failed. Nothing was stored — try again.</string>
     <string name="precautions_change_answers">Change my answers</string>
     <string name="precautions_risk_tier">Risk tier: %1$s</string>
-    <string name="precautions_checkin_every">Check-in every %1$d min. The tier summarises your precautions — it is not a prediction, and it never calls anything safe.</string>
     <string name="precautions_because">Because: %1$s</string>
     <string name="precautions_dismissed">Dismissed: %1$s</string>
     <string name="precautions_undo_dismissal">Undo dismissal</string>
@@ -182,7 +169,7 @@
     <string name="precautions_keep_it">Keep it</string>
     <string name="precautions_dismiss_with_reason">Dismiss with a reason</string>
     <string name="precautions_what_would_change">What would change this plan?</string>
-    <string name="precautions_what_would_change_hint">Try the two most common changes. This is a preview only — your answers stay as they are.</string>
+    <string name="precautions_what_would_change_hint">Try the two most common changes. Your answers stay as they are.</string>
     <string name="precautions_preview_alone">Going alone</string>
     <string name="precautions_preview_no_change">No precaution would change, but the tier or check-in interval might: tier %1$s, every %2$d minutes.</string>
     <string name="precautions_would_add">Would be added:</string>
@@ -213,29 +200,22 @@
     <string name="envelope_detail_buddy">Buddy</string>
     <string name="envelope_detail_checkins_done">Check-ins done</string>
     <string name="envelope_detail_next_checkin">Next check-in</string>
-    <string name="envelope_detail_timeline">Timeline</string>
     <string name="envelope_detail_view_timeline">View full timeline →</string>
-    <string name="envelope_detail_propose">Propose to buddy</string>
     <string name="envelope_detail_mark_live">Mark live</string>
     <string name="envelope_detail_close">Close</string>
     <string name="envelope_detail_waiting">Waiting for %1$s to accept</string>
-    <string name="envelope_detail_waiting_hint">They see the plan and can accept or decline it.</string>
-    <string name="envelope_detail_resend">Resend request</string>
-    <string name="envelope_detail_declined">Buddy declined</string>
-    <string name="envelope_detail_declined_hint">You can send the request to someone else.</string>
-    <string name="envelope_detail_send_again">Send again</string>
-    <string name="envelope_detail_accepted">Buddy accepted — %1$s is watching this envelope.</string>
+    <string name="envelope_detail_declined">%1$s declined</string>
+    <string name="envelope_detail_accepted">%1$s is watching</string>
     <string name="envelope_detail_send_to_buddy">Send to buddy</string>
     <string name="envelope_detail_check_in">Check in now</string>
     <string name="envelope_detail_extend">Extend +30 min</string>
     <string name="envelope_detail_sos">SOS — I need help</string>
     <string name="envelope_detail_report_change">Report a change</string>
     <string name="envelope_detail_report_incident">Report an incident</string>
-    <string name="envelope_detail_no_contacts">No trusted contacts yet. Add a buddy in Settings first.</string>
+    <string name="envelope_detail_no_contacts">No trusted contacts yet.</string>
     <string name="envelope_detail_your_buddy">your buddy</string>
     <string name="envelope_detail_error_sign_in">Sign in again to send a buddy request.</string>
     <string name="envelope_detail_request_sent">Request sent to %1$s</string>
-    <string name="envelope_detail_plan_proposed">Plan proposed</string>
     <string name="envelope_detail_live">Envelope is live</string>
     <string name="envelope_detail_checked_in">Checked in</string>
     <string name="envelope_detail_extended">Extended by 30 minutes</string>
@@ -248,7 +228,7 @@
     <string name="buddy_incoming_declined">Declined</string>
     <string name="buddy_incoming_save_phone">Save your phone number in Settings first</string>
     <string name="buddy_incoming_save_phone_hint">Buddy requests find you by the phone number in your profile.</string>
-    <string name="buddy_incoming_none">No buddy requests right now.</string>
+    <string name="buddy_incoming_none">None right now.</string>
     <string name="buddy_incoming_privacy">While all is well you only see the status — no map. If a check-in is missed, you get an alert and an SMS.</string>
     <string name="buddy_incoming_working">Working…</string>
     <string name="buddy_incoming_accept">Accept</string>
@@ -256,15 +236,13 @@
 
     <!-- Buddy watching -->
     <string name="buddy_watching_sign_in">Sign in again to see the envelopes you watch.</string>
-    <string name="buddy_watching_none">You are not watching any envelopes yet.</string>
-    <string name="buddy_watching_none_hint">Accept a buddy request and it will show up here.</string>
+    <string name="buddy_watching_none">None yet.</string>
     <string name="buddy_watching_last_checkin">Last check-in</string>
     <string name="buddy_watching_next_due">Next check-in due</string>
     <string name="buddy_watching_not_yet">Not yet</string>
     <string name="buddy_watching_sos">SOS — %1$s needs help.</string>
     <string name="buddy_watching_missed">Check-in missed — the next check-in is overdue.</string>
-    <string name="buddy_watching_no_map">No map — location stays hidden while all is well</string>
-    <string name="buddy_watching_last_location">Last known location: %1$s, %2$s</string>
+    <string name="buddy_watching_no_map">No map while all is well</string>
     <string name="buddy_watching_open_maps">Open in Maps</string>
     <string name="buddy_watching_location_unavailable">Last known location unavailable</string>
     <string name="buddy_watching_status_sos">SOS</string>
@@ -280,7 +258,6 @@
     <string name="sos_cancelled">SOS cancelled. Nothing was sent.</string>
     <string name="sos_no_permission">SOS cannot text without permission. Call 999 if you need help now.</string>
     <string name="sos_no_contacts">No contacts to text — call 999 if you need help now.</string>
-    <string name="sos_buddy">Buddy: %1$s</string>
     <string name="sos_start_envelope">Start an envelope</string>
     <string name="sos_alert_sent_one">Alert sent to 1 contact.</string>
     <string name="sos_alert_sent_many">Alert sent to %1$d contacts.</string>
@@ -290,17 +267,15 @@
     <string name="sos_confirm_title">Confirm it’s you</string>
     <string name="sos_confirm_subtitle">SOS texts your buddy and trusted contacts.</string>
     <string name="sos_title">SOS</string>
-    <string name="sos_intro">Hold to alert your buddy and trusted contacts by text. SMS delivery is not guaranteed.</string>
     <string name="sos_no_live">No live envelope. Start one first.</string>
     <string name="sos_no_live_hint">SOS only works while an envelope is live, so your buddy knows what to watch for.</string>
-    <string name="sos_live_envelope">Live envelope: %1$s · %2$s</string>
     <string name="sos_lock_title">Set a screen lock first</string>
     <string name="sos_lock_body">SOS needs a screen lock (PIN, pattern, or fingerprint) so only you can fire it. Without one, SOS cannot arm.</string>
     <string name="sos_open_security">Open security settings</string>
     <string name="sos_auth_unavailable_title">Device authentication is not available</string>
-    <string name="sos_auth_unavailable_body">SOS needs device authentication to confirm it’s you before sending, and this phone cannot offer it. You can still call 999 below.</string>
+    <string name="sos_auth_unavailable_body">SOS needs device authentication to confirm it’s you before sending, and this phone cannot offer it.</string>
     <string name="sos_sms_title">SOS cannot text without permission</string>
-    <string name="sos_sms_body_off">Texting permission is off, so SOS cannot text your buddy. You can still call 999 below.</string>
+    <string name="sos_sms_body_off">Texting permission is off, so SOS cannot text your buddy.</string>
     <string name="sos_sms_body_first">SOS sends one text to your buddy and trusted contacts from this phone. Location is read when SOS fires, or while you have live sharing switched on for a live envelope.</string>
     <string name="sos_sending_in">Sending in %1$d sec</string>
     <string name="sos_sending_hint">Your buddy and trusted contacts will be texted. Cancel now and nothing is sent.</string>
@@ -325,7 +300,6 @@
     <string name="settings_phone_label">Phone number</string>
     <string name="settings_phone_placeholder">01XXXXXXXXX</string>
     <string name="settings_contacts">Trusted contacts</string>
-    <string name="settings_contacts_hint">These are the people you can pick as a buddy, and who get your SOS message.</string>
     <string name="settings_no_contacts">No trusted contacts yet. Add one below — someone you trust to watch over you.</string>
     <string name="settings_edit_contact">Edit %1$s</string>
     <string name="settings_remove_contact">Remove %1$s</string>
@@ -372,13 +346,11 @@
     <string name="settings_file_size_mb">%1$d MB</string>
 
     <!-- Vault -->
-    <string name="vault_subtitle">Stored on this phone only. Hashes show if a file changed since capture.</string>
     <string name="vault_take_photo">Take photo</string>
     <string name="vault_choose_gallery">Choose from gallery</string>
     <string name="vault_add_note">Add a note</string>
     <string name="vault_save_note">Save note</string>
     <string name="vault_saved_items">Saved items · %1$d</string>
-    <string name="vault_empty">Take a photo or add a note to keep your first piece of evidence here.</string>
     <string name="vault_photo">Photo</string>
     <string name="vault_note">Note</string>
     <string name="vault_item_title">%1$s · %2$s</string>
@@ -410,7 +382,6 @@
     <string name="incidents_no_report">No report for this envelope yet.</string>
     <string name="incidents_follow_up">Follow-up</string>
     <string name="incidents_attached">Attached evidence</string>
-    <string name="incidents_none_attached">None attached.</string>
     <string name="incidents_recorded_local">Recorded on this phone — not submitted anywhere.</string>
     <string name="incident_intimidation">Intimidation</string>
     <string name="incident_threat">Threat</string>
@@ -427,7 +398,6 @@
     <string name="incident_form_title">Report an incident</string>
     <string name="incident_form_replace">One report per envelope — saving again replaces the earlier report for this envelope.</string>
     <string name="incident_form_type">Type</string>
-    <string name="incident_form_type_other_label">What kind of incident?</string>
     <string name="incident_form_type_other_placeholder">Describe it in your own words</string>
     <string name="incident_form_when">When</string>
     <string name="incident_form_when_label">When did it happen?</string>
@@ -435,14 +405,13 @@
     <string name="incident_form_where">Where</string>
     <string name="incident_form_where_label">Broad location</string>
     <string name="incident_form_where_placeholder">e.g. Bar area, Dhaka</string>
-    <string name="incident_form_area_only">Area only — never a precise address.</string>
+    <string name="incident_form_area_only">Area only, never exact</string>
     <string name="incident_form_impact">Impact</string>
     <string name="incident_form_impact_other_label">Impact</string>
     <string name="incident_form_what_happened">What happened?</string>
     <string name="incident_form_what_happened_placeholder">Write what happened, in your own words</string>
     <string name="incident_form_supporting">Supporting material</string>
     <string name="incident_form_no_vault">No vault items for this envelope yet.</string>
-    <string name="incident_form_follow_up_label">Follow-up needs</string>
     <string name="incident_form_follow_up_placeholder">e.g. Talk it through with my buddy, keep a copy for later</string>
     <string name="incident_form_save">Save report</string>
     <string name="incident_form_saved">Report saved on this phone</string>
@@ -452,12 +421,10 @@
     <string name="invalidation_version">Version %1$d</string>
     <string name="invalidation_loading">Loading the saved plan…</string>
     <string name="invalidation_load_failed">Could not load this plan. Go back and try again.</string>
-    <string name="invalidation_go_back">Go back</string>
     <string name="invalidation_edit_hint">Edit an answer to see the impact. Nothing is saved yet.</string>
     <string name="invalidation_engagement">Engagement</string>
     <string name="invalidation_venue">Venue</string>
     <string name="invalidation_impact">Impact</string>
-    <string name="invalidation_nothing_changed">Nothing changed yet — edit a field to see the impact.</string>
     <string name="invalidation_changed">Changed: %1$s</string>
     <string name="invalidation_tier">Risk tier: %1$s → %2$s</string>
     <string name="invalidation_interval">Check-in interval: %1$d min → %2$d min</string>
@@ -466,7 +433,6 @@
     <string name="invalidation_no_longer">No longer applies</string>
     <string name="invalidation_newly_required">Newly required</string>
     <string name="invalidation_revise">Revise plan</string>
-    <string name="invalidation_revise_hint">Revising saves a new version.</string>
     <string name="invalidation_status_not_revisable">This plan can no longer be revised. Only a draft, proposed or live plan can be changed.</string>
     <string name="field_engagement_type">engagement type</string>
     <string name="field_venue">venue</string>
@@ -480,31 +446,13 @@
 
     <!-- More -->
     <string name="vault_incidents">Incident reports</string>
-    <string name="vault_incidents_sub">Kept on this phone, never sent</string>
 
     <!-- Privacy centre -->
-    <string name="privacy_intro">BarSentinel is built so you can check what it does. This screen states what the app does with your information today.</string>
     <string name="privacy_who">Who sees what</string>
-    <string name="privacy_who_1">Your drafts, timelines, vault and incident reports stay on this phone. When you send a plan to a buddy, a proposal copy goes to Firestore (Google’s cloud database) so they can answer it: your name, your buddy’s phone number, the engagement type and area, start and expected end times, check-in interval and grace, risk tier and status. Your buddy sees that proposal before they accept or decline it — that is how they decide. After acceptance, a status mirror in Firestore carries the envelope status, last and next check-in times, grace, SOS time and category if SOS fires, your location only while sharing or after SOS, and your phone number, so your buddy can reach you. A trusted contact’s number is not put on the mirror. Your buddy never sees your drafts, your full timeline, your vault or your reports.</string>
-    <string name="privacy_who_2">Sign-in also leaves the phone. Your email and password are sent to Firebase (Google) to verify them and prevent abuse — along with the connection and device details Firebase collects automatically for sign-in: your IP address, user-agent and device information, and the Firebase app ID. Depending on the flow, a Play Integrity or reCAPTCHA token is also collected to check the sign-in is genuine. Firebase stores your password as a hash — the app never sees or stores it. If you save your own phone number for buddy requests, your name and that number are also stored in Firestore so a request can find this phone; clearing the number removes it from that lookup.</string>
-    <string name="privacy_who_3">While things are on schedule your buddy sees the status and check-in times — for example, “Checked in 12 minutes ago, on schedule”. Your location reaches your buddy only in two cases: you switched live location sharing on for that live envelope, or SOS fires. A missed check-in alerts your buddy, but shows them a location only if you were already sharing one. Separately, if you turn on discoverability in Nearby advocates, other signed-in advocates can see your name, practice areas, chamber area and approximate area (about 1 km, never your exact position), plus your phone number only if you choose to show it. It is off unless you turn it on. Turning it off or signing out asks for the listing to be deleted — that is best effort: if the phone is offline the listing can remain until the deletion lands, and in any case it stops being shown about 24 hours after it was last updated.</string>
-    <string name="privacy_who_4">When SOS fires, a text message goes by SMS from this phone to your buddy and trusted contacts: your name, the SOS category, the time, and a location link — marked approximate when the fix is coarse — or a note that location was unavailable. Your mobile carrier carries that text and each recipient keeps their copy; the app cannot take it back. A text that cannot be confirmed sent stays queued on this phone until it sends or is marked failed.</string>
-    <string name="privacy_who_5">Sharing is yours to start. An exported data file contains your plans, timeline, incident reports, evidence details (file names and hashes, not the files), contacts and settings; an incident PDF contains that report and its attached evidence file names. Whoever you send either file to — through whatever app you choose — can read and keep it. Your QR identity card shows whoever scans it your name and phone number, and your chamber, practice areas and enrolment year if you filled them in; it is self-declared and checked against no register.</string>
     <string name="privacy_location">Location</string>
-    <string name="privacy_location_body">Your location is collected only in three cases: while a live envelope is running and you have switched live location sharing on, when SOS fires, or when you use Nearby advocates — to sort advocates near you on this phone, and, only while discoverability is on, to publish your approximate area (a grid cell of about 1 km; your exact position is never published). Only the latest shared fix is kept in the mirror — no location history is built there — but it stays there until sharing is switched off, the envelope closes, or you sign out, and each of those deletions is best effort: offline, the last fix can remain visible to your buddy until the deletion reaches Firestore. An SOS location also goes in the SOS text itself, and that copy stays in your recipients’ messages. The SOS timeline event records whether a location went with it, not the coordinates. A discoverability listing stops being shown about 24 hours after it was last updated.</string>
     <string name="privacy_cannot">What BarSentinel cannot do</string>
-    <string name="privacy_cannot_1">It cannot guarantee an emergency-service response. SOS sends a text to your buddy and trusted contacts. It does not call 999 and does not open the dialler by itself — the Call 999 button opens the dialler only when you tap it, and you still press call yourself. The response is theirs, not the app’s. Text delivery is not guaranteed.</string>
-    <string name="privacy_cannot_2">With no cellular service, delivery cannot be guaranteed. If a text cannot be confirmed sent when SOS fires, the app keeps it on this phone and tries again — up to 5 tries in total, waiting about 1, 2, 4 and then 8 minutes between tries. If it still cannot send, the message is marked failed and the screen says so.</string>
-    <string name="privacy_cannot_3">The timeline’s hash chain shows the stored events link together unchanged, and a separate record of the last event’s hash — kept apart from the database — catches events cut off the end. It does not show the events themselves were true, it does not establish court admissibility, and it cannot rule out someone rewriting the database and that separate record together.</string>
-    <string name="privacy_cannot_4">No identity is verified. BarSentinel does not check Bar Council membership or any professional credential.</string>
     <string name="privacy_permissions">Permissions, when they are asked</string>
-    <string name="privacy_permissions_body">Camera permission is asked only when you use the camera: taking a photo for the vault, taking a profile photo, scanning a QR card, or recording SOS video. Microphone permission is asked for SOS audio recording. Location is asked only when you switch live location sharing on, on the SOS screen, or when you use Nearby advocates. Text-message permission is asked on the SOS screen before anything is sent. Notifications are asked when you open the buddy screens, so missed-check-in alerts can reach you. Each request says what happens if you say no.</string>
     <string name="privacy_data">Your data</string>
-    <string name="privacy_data_1">No client names, case numbers or matter details are required by any screen, and the app discourages entering them.</string>
-    <string name="privacy_data_2">Your plans, timeline, vault and reports live in the app’s on-device database, and the app does not back them up anywhere: Android backup is off. The copies that do leave the phone are the ones named above — sign-in, the buddy proposal and status mirror, your name and phone number if you save it for buddy requests, and your discoverability listing if you turn it on.</string>
-    <string name="privacy_data_3">You can export your data, sign out and delete your data from the You tab, with the consequences stated before you confirm. Deleting asks Firestore to remove your cloud copies (proposal, mirror, phone lookup, discoverability listing) and clears this phone — that cloud removal is best effort: if the phone is offline or a deletion fails, a copy can remain until it lands, and a discoverability listing stops being shown about 24 hours after its last update either way. Signing out likewise asks for shared location, phone numbers and the listing to be cleared, best effort.</string>
-    <string name="privacy_data_4">Sign-in is handled by Firebase (Google): your email and password are sent to Google to verify them. BarSentinel does not share them with anyone else.</string>
-    <string name="privacy_footer">This screen describes the app as built today. When a behaviour lands, this screen changes in the same release.</string>
 
     <!-- Timeline event types -->
     <string name="event_draft_created">Draft created</string>
@@ -518,14 +466,24 @@
 
     <!-- Timeline verify -->
     <string name="timeline_title">Timeline + verify</string>
-    <string name="timeline_intro">Every event this envelope recorded, in order, with the hash that links it to the one before. Re-verifying re-checks the whole chain from the start.</string>
     <string name="timeline_reverify">Re-verify</string>
     <string name="timeline_chain_note">The chain shows this record has not changed since it was written, and a separate record of the last event’s hash — kept apart from the database — catches events cut off the end. It does not show the events themselves were true, and it cannot rule out someone rewriting the database and that separate record together.</string>
-    <string name="timeline_events">Events</string>
     <string name="timeline_verdict_valid">Chain intact · Events: %1$d</string>
     <string name="timeline_verdict_empty">No events yet</string>
     <string name="timeline_verdict_broken">Broken at event #%1$d</string>
     <string name="timeline_verdict_incomplete">Record incomplete</string>
     <string name="timeline_valid_detail">Every event links to the one before it, and no event has changed since it was written.</string>
     <string name="timeline_empty_detail">No events recorded for this envelope yet. Saving a plan records its first event.</string>
+    <string name="envelope_buddy_none">No buddy yet</string>
+    <string name="envelope_send_to_name">Send to %1$s</string>
+    <string name="envelope_choose_someone_else">Choose someone else</string>
+    <string name="envelope_send_to_someone_else">Send to someone else</string>
+    <string name="envelope_go_live_without_buddy">Go live without buddy</string>
+    <string name="envelope_add_trusted_contact">Add trusted contact</string>
+    <string name="envelope_not_sent_yet">Not sent yet.</string>
+    <string name="envelope_send_revised_plan">Send revised plan</string>
+    <string name="envelope_not_sent_line">Not sent to a buddy yet →</string>
+    <string name="home_open_draft_plan">Open draft plan</string>
+    <string name="home_send_plan_to_buddy">Send this plan to a buddy</string>
+    <string name="envelope_no_buddy_accepted">No buddy accepted.</string>
 </resources>

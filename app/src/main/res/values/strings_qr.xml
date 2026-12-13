@@ -4,7 +4,6 @@
     <!-- QR identity card -->
     <string name="qr_title">My QR card</string>
     <string name="qr_profile_tile_sub">Show your card, or scan another advocate\'s</string>
-    <string name="qr_self_declared_pill">SELF-DECLARED</string>
     <string name="qr_not_verified">These details are self-declared and not verified by the Bar Council.</string>
     <string name="qr_scan_action">Scan a card</string>
     <string name="qr_missing_details">Add your name and phone number in Profile first, then your QR card will appear here.</string>
@@ -13,7 +12,7 @@
 
     <!-- QR card scanning -->
     <string name="qr_scan_title">Scan a card</string>
-    <string name="qr_scan_hint">Point the camera at another advocate\'s QR card.</string>
+    <string name="qr_scan_hint">Point at a QR card</string>
     <string name="qr_camera_denied">The camera is off, so no card can be scanned. You can turn it on in your phone settings.</string>
     <string name="qr_camera_try_again">Try again</string>
     <string name="qr_open_app_settings">Open app settings</string>
@@ -22,9 +21,6 @@
     <string name="qr_scan_again">Scan again</string>
     <string name="qr_name_label">Name</string>
     <string name="qr_phone_label">Phone number</string>
-    <string name="qr_detail_chamber">Chamber: %1$s</string>
-    <string name="qr_detail_areas">Practice areas: %1$s</string>
-    <string name="qr_detail_year">Enrolment year: %1$s</string>
     <string name="qr_add_contact">Add as trusted contact</string>
     <string name="qr_added">%1$s is now in your trusted contacts.</string>
     <string name="qr_already_contact">That number is already in your trusted contacts.</string>

@@ -45,11 +45,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import com.barsentinel.ui.components.LoadingRow
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -58,8 +64,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.ReportProblem
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -73,6 +93,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -89,6 +110,7 @@ import com.barsentinel.domain.buddy.ProposalStatus
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoBorder
@@ -102,6 +124,7 @@ import com.barsentinel.ui.theme.BentoSos
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealDeep
+import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
@@ -119,7 +142,8 @@ fun EnvelopeDetailScreen(
     onOpenTimeline: (String) -> Unit,
     onReportChange: (String) -> Unit,
     onReportIncident: (String) -> Unit,
-    onOpenSos: () -> Unit
+    onOpenSos: () -> Unit,
+    onAddTrustedContact: () -> Unit
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
@@ -365,17 +389,19 @@ fun EnvelopeDetailScreen(
     if (showLocationRationale) {
         AlertDialog(
             onDismissRequest = { showLocationRationale = false },
-            title = { Text(stringResource(R.string.location_permission_rationale_title)) },
-            text = { Text(stringResource(R.string.location_permission_rationale_body)) },
+            containerColor = BentoSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.location_permission_rationale_title), color = TextPrimary) },
+            text = { Text(stringResource(R.string.location_permission_rationale_body), color = TextSecondary) },
             confirmButton = {
                 TextButton(onClick = {
                     showLocationRationale = false
                     requestLocationPermission()
-                }) { Text(stringResource(R.string.common_allow)) }
+                }) { Text(stringResource(R.string.common_allow), color = BentoTeal, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showLocationRationale = false }) {
-                    Text(stringResource(R.string.common_cancel))
+                    Text(stringResource(R.string.common_cancel), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -387,7 +413,7 @@ fun EnvelopeDetailScreen(
             .background(BentoBackground)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = onBack, modifier = Modifier.padding(start = 10.dp)) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
             }
             Column(
@@ -396,30 +422,29 @@ fun EnvelopeDetailScreen(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp)
-                    .padding(bottom = 24.dp)
+                    .padding(bottom = 32.dp)
                     // Wide screens (600dp+): keep the detail at a readable
                     // width instead of stretching the cards edge to edge.
                     .widthIn(max = 560.dp)
                     .align(Alignment.CenterHorizontally)
             ) {
                 if (state.isLoading) {
-                    Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
+                    LoadingRow(stringResource(R.string.common_loading))
                 } else if (envelope == null) {
                     BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             stringResource(R.string.envelope_detail_not_found),
                             color = TextPrimary,
                             fontSize = 18.sp,
+                            lineHeight = 23.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             stringResource(R.string.envelope_detail_deleted),
                             color = TextSecondary,
-                            fontSize = 13.sp
+                            fontSize = 13.sp, lineHeight = 17.sp
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        BentoButton(text = stringResource(R.string.common_back), onClick = onBack)
                     }
                 } else {
                     DetailContent(
@@ -437,9 +462,10 @@ fun EnvelopeDetailScreen(
                         proposalStatus = state.proposalStatus,
                         proposalBuddyPhone = state.proposalBuddyPhone,
                         sendingBuddy = state.sendingBuddy,
-                        onPropose = { viewModel.propose() },
+                        requiresBuddyAcceptance = state.requiresBuddyAcceptance,
+                        ownPhone = state.ownPhone,
                         onSendToBuddy = { contact -> viewModel.sendToBuddy(contact) },
-                        onResendToBuddy = { viewModel.resendToBuddy() },
+                        onAddTrustedContact = onAddTrustedContact,
                         onMarkLive = {
                             if (state.hasAcceptance) viewModel.markLive()
                             else showGoLiveWarning = true
@@ -524,6 +550,8 @@ fun EnvelopeDetailScreen(
             !state.hasAcceptance
         AlertDialog(
             onDismissRequest = { showGoLiveWarning = false },
+            containerColor = BentoSurface,
+            shape = RoundedCornerShape(24.dp),
             title = {
                 Text(
                     stringResource(
@@ -532,7 +560,8 @@ fun EnvelopeDetailScreen(
                         } else {
                             R.string.envelope_detail_go_live_title
                         }
-                    )
+                    ),
+                    color = TextPrimary
                 )
             },
             text = {
@@ -552,11 +581,11 @@ fun EnvelopeDetailScreen(
                     TextButton(onClick = {
                         showGoLiveWarning = false
                         viewModel.markLive()
-                    }) { Text(stringResource(R.string.envelope_detail_go_live_anyway)) }
+                    }) { Text(stringResource(R.string.envelope_detail_go_live_anyway), color = BentoTeal, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showGoLiveWarning = false }) { Text(stringResource(R.string.common_cancel)) }
+                TextButton(onClick = { showGoLiveWarning = false }) { Text(stringResource(R.string.common_cancel), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
             }
         )
     }
@@ -578,9 +607,10 @@ private fun DetailContent(
     proposalStatus: String?,
     proposalBuddyPhone: String?,
     sendingBuddy: Boolean,
-    onPropose: () -> Unit,
+    requiresBuddyAcceptance: Boolean,
+    ownPhone: String?,
     onSendToBuddy: (ContactEntity) -> Unit,
-    onResendToBuddy: () -> Unit,
+    onAddTrustedContact: () -> Unit,
     onMarkLive: () -> Unit,
     onCheckIn: () -> Unit,
     onExtend: () -> Unit,
@@ -603,9 +633,37 @@ private fun DetailContent(
         }?.name
     }
 
+    // One buddy state, read once: the tile under the focal tile is
+    // the only place send / waiting / declined / watching is stated.
+    val status = envelope.status
+    val terminal = EnvelopeLifecycle.isTerminal(status)
+    val liveLike = status == EnvelopeLifecycle.LIVE ||
+        status == EnvelopeLifecycle.ACTIVE ||
+        status == EnvelopeLifecycle.ESCALATING
+    val accepted = hasAcceptance || proposalStatus == ProposalStatus.ACCEPTED
+    val declined = proposalStatus == ProposalStatus.DECLINED && !accepted
+    val pending = proposalStatus == ProposalStatus.PENDING && !accepted
+    val unsent = proposalStatus == null && !accepted
+    val buddyDisplayName = proposalBuddyName ?: buddyName
+    val buddyDisplayPhone = buddyPhone ?: proposalBuddyPhone
+    val hasBuddy = buddyDisplayName != null
+    // The contact a direct "Send to {name}" goes to: the plan's
+    // buddy row first, then a phone match. Null falls back to the
+    // picker (e.g. the contact was deleted).
+    val sendContact = contacts.firstOrNull { it.id == envelope.buddyId }
+        ?: buddyDisplayPhone?.let { phone ->
+            contacts.firstOrNull { contact ->
+                PhoneNormalization.normalize(contact.phone) ==
+                    PhoneNormalization.normalize(phone)
+            }
+        }
+    val goLiveBlocked = requiresBuddyAcceptance && !accepted
+    val sendEnabled = !isBusy && !sendingBuddy
+
     // Status-led focal tile: teal live, white proposed, slate closed,
     // brick escalating. Saturated red stays reserved for the SOS action.
-    val statusLabel = when (envelope.status) {
+    // The pill is the one status statement on the screen.
+    val statusLabel = when (status) {
         "LIVE", "ACTIVE" -> stringResource(R.string.status_live)
         "PROPOSED" -> stringResource(R.string.status_proposed)
         "ESCALATING" -> stringResource(R.string.status_escalating)
@@ -619,7 +677,7 @@ private fun DetailContent(
     val focalSecondaryColor: Color
     val pillContainerColor: Color
     val pillContentColor: Color
-    when (envelope.status) {
+    when (status) {
         EnvelopeLifecycle.LIVE, EnvelopeLifecycle.ACTIVE -> {
             focalColor = BentoTeal
             focalTitleColor = BentoOnTile
@@ -674,6 +732,7 @@ private fun DetailContent(
                 stringResource(R.string.common_version, envelope.version),
                 color = focalSecondaryColor,
                 fontSize = 12.sp,
+                lineHeight = 16.sp,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -681,114 +740,209 @@ private fun DetailContent(
         Text(
             "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
             color = focalTitleColor,
-            fontSize = 24.sp,
-            lineHeight = 30.sp,
+            fontSize = 26.sp,
+            lineHeight = 32.sp,
             fontWeight = FontWeight.ExtraBold
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             venueLabel(envelope.venueCategory),
             color = focalSecondaryColor,
-            fontSize = 14.sp
+            fontSize = 14.sp, lineHeight = 20.sp
         )
     }
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(12.dp))
 
-    if (envelope.status == EnvelopeLifecycle.LIVE && !hasAcceptance) {
-        BentoColumnCard(
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = BentoBrickSoft,
-            contentColor = BentoBrick
-        ) {
+    // Buddy tile, directly under the focal tile: title, one state
+    // line, and the actions that state allows. Sending from here is
+    // the only send action — a successful send proposes the plan.
+    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BentoIconChip(
+                icon = Icons.Filled.Group,
+                containerColor = BentoTealSoft,
+                contentColor = BentoTeal
+            )
+            Spacer(modifier = Modifier.width(12.dp))
             Text(
-                stringResource(R.string.envelope_detail_go_live_body),
-                color = BentoBrick,
-                fontSize = 13.sp,
+                stringResource(R.string.envelope_detail_buddy),
+                color = TextPrimary,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.Bold
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
-    }
-
-    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DetailRow(stringResource(R.string.envelope_detail_starts), formatLocalTime(envelope.startEpochMillis))
-            DetailRow(stringResource(R.string.envelope_detail_expected_end), formatLocalTime(envelope.expectedEndEpochMillis))
-            DetailRow(stringResource(R.string.envelope_detail_checkin_every), stringResource(R.string.common_minutes, envelope.intervalMinutes))
-            DetailRow(stringResource(R.string.envelope_detail_grace), stringResource(R.string.common_minutes, envelope.graceMinutes))
-            DetailRow(stringResource(R.string.envelope_detail_tier), tierLabel(envelope.tier))
-        }
-    }
-    Spacer(modifier = Modifier.height(10.dp))
-
-    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.envelope_detail_buddy), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(2.dp))
-        if (buddyName != null) {
-            Text(buddyName, color = TextSecondary, fontSize = 14.sp)
-            if (buddyPhone != null) {
-                Text(buddyPhone, color = TextMuted, fontSize = 13.sp)
-            }
-        } else {
-            Text(stringResource(R.string.home_no_buddy), color = TextMuted, fontSize = 14.sp)
-        }
-    }
-    Spacer(modifier = Modifier.height(10.dp))
-
-    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DetailRow(stringResource(R.string.envelope_detail_checkins_done), "$checkInCount")
-            if (envelope.status == EnvelopeLifecycle.LIVE) {
-                val next = (lastCheckInEpochMillis ?: envelope.startEpochMillis) +
-                    envelope.intervalMinutes * 60_000L
-                DetailRow(stringResource(R.string.envelope_detail_next_checkin), formatLocalTime(next))
-            }
-        }
-    }
-    Spacer(modifier = Modifier.height(10.dp))
-
-    if (recentEvents.isNotEmpty()) {
-        BentoColumnCard(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onOpenTimeline
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(modifier = Modifier.height(12.dp))
+        when {
+            terminal -> {
                 Text(
-                    stringResource(R.string.envelope_detail_timeline),
+                    buddyDisplayName ?: stringResource(R.string.envelope_buddy_none),
                     color = TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    // Wraps inside its share so the link on the right is
-                    // never squeezed at large font scales.
-                    modifier = Modifier.weight(1f)
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold
                 )
-                Text(stringResource(R.string.envelope_detail_view_timeline), color = BentoTeal, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                if (buddyDisplayPhone != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(buddyDisplayPhone, color = TextMuted, fontSize = 13.sp, lineHeight = 17.sp)
+                }
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                recentEvents.forEach { event ->
-                    Row {
-                        Text(
-                            eventTypeLabel(event.type),
-                            color = TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            // The label wraps inside its share so a long
-                            // Bangla event name can never squeeze the time
-                            // off the right edge.
-                            modifier = Modifier.weight(1f)
+            liveLike -> {
+                Text(
+                    if (accepted) {
+                        stringResource(
+                            R.string.envelope_detail_accepted,
+                            buddyDisplayName
+                                ?: stringResource(R.string.envelope_detail_your_buddy)
                         )
-                        Text(
-                            formatLocalTime(event.timestampEpochMillis),
-                            color = TextMuted,
-                            fontSize = 13.sp
-                        )
-                    }
+                    } else {
+                        stringResource(R.string.envelope_no_buddy_accepted)
+                    },
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (buddyDisplayPhone != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BuddyCallMessageRow(
+                        name = buddyDisplayName ?: buddyDisplayPhone,
+                        phone = buddyDisplayPhone
+                    )
+                }
+            }
+            accepted -> {
+                Text(
+                    stringResource(
+                        R.string.envelope_detail_accepted,
+                        buddyDisplayName
+                            ?: stringResource(R.string.envelope_detail_your_buddy)
+                    ),
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (buddyDisplayPhone != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BuddyCallMessageRow(
+                        name = buddyDisplayName ?: buddyDisplayPhone,
+                        phone = buddyDisplayPhone
+                    )
+                }
+            }
+            pending -> {
+                Text(
+                    stringResource(
+                        R.string.envelope_detail_waiting,
+                        buddyDisplayName
+                            ?: stringResource(R.string.envelope_detail_your_buddy)
+                    ),
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (buddyDisplayPhone != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BuddyCallMessageRow(
+                        name = buddyDisplayName ?: buddyDisplayPhone,
+                        phone = buddyDisplayPhone
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                GhostButton(
+                    text = stringResource(R.string.envelope_choose_someone_else),
+                    onClick = { showBuddyPicker = true },
+                    enabled = sendEnabled
+                )
+            }
+            declined -> {
+                Text(
+                    stringResource(
+                        R.string.envelope_detail_declined,
+                        buddyDisplayName
+                            ?: stringResource(R.string.envelope_detail_your_buddy)
+                    ),
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                BentoButton(
+                    text = stringResource(R.string.envelope_send_to_someone_else),
+                    onClick = { showBuddyPicker = true },
+                    enabled = sendEnabled
+                )
+            }
+            unsent && hasBuddy -> {
+                Text(
+                    if (buddyDisplayPhone != null) {
+                        "$buddyDisplayName · $buddyDisplayPhone"
+                    } else {
+                        buddyDisplayName.orEmpty()
+                    },
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                BentoButton(
+                    text = stringResource(
+                        R.string.envelope_send_to_name,
+                        buddyDisplayName.orEmpty()
+                    ),
+                    onClick = {
+                        val contact = sendContact
+                        if (contact != null) onSendToBuddy(contact)
+                        else showBuddyPicker = true
+                    },
+                    enabled = sendEnabled
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                GhostButton(
+                    text = stringResource(R.string.envelope_choose_someone_else),
+                    onClick = { showBuddyPicker = true },
+                    enabled = sendEnabled
+                )
+                if (status == EnvelopeLifecycle.PROPOSED && !goLiveBlocked) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    GhostButton(
+                        text = stringResource(R.string.envelope_go_live_without_buddy),
+                        onClick = onMarkLive,
+                        enabled = !isBusy
+                    )
+                }
+            }
+            else -> {
+                // Draft or proposed, never sent, no buddy chosen yet.
+                Text(
+                    stringResource(R.string.envelope_buddy_none),
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                BentoButton(
+                    text = stringResource(R.string.envelope_detail_send_to_buddy),
+                    onClick = { showBuddyPicker = true },
+                    enabled = sendEnabled
+                )
+                if (status == EnvelopeLifecycle.PROPOSED && !goLiveBlocked) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    GhostButton(
+                        text = stringResource(R.string.envelope_go_live_without_buddy),
+                        onClick = onMarkLive,
+                        enabled = !isBusy
+                    )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(10.dp))
     }
+    Spacer(modifier = Modifier.height(12.dp))
 
     val detailError = error
     if (detailError != null) {
@@ -800,117 +954,196 @@ private fun DetailContent(
             Text(
                 detailError.resolve(),
                 color = BentoBrick,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
                 fontWeight = FontWeight.Bold
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
     }
 
-    when (envelope.status) {
+    val detailConfirmation = confirmation
+    if (detailConfirmation != null) {
+        BentoColumnCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = BentoTealSoft,
+            contentColor = BentoTealDeep
+        ) {
+            Text(
+                detailConfirmation.resolve(),
+                color = BentoTealDeep,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+    }
+
+    // Schedule and check-ins in one grouped card: You-style icon
+    // rows with dividers, each fact stated once.
+    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+        IconDetailRow(
+            icon = Icons.Filled.Schedule,
+            label = stringResource(R.string.envelope_detail_starts),
+            value = formatLocalTime(envelope.startEpochMillis)
+        )
+        GroupedDivider()
+        IconDetailRow(
+            icon = Icons.Filled.Event,
+            label = stringResource(R.string.envelope_detail_expected_end),
+            value = formatLocalTime(envelope.expectedEndEpochMillis)
+        )
+        GroupedDivider()
+        IconDetailRow(
+            icon = Icons.Filled.Timer,
+            label = stringResource(R.string.envelope_detail_checkin_every),
+            value = stringResource(R.string.common_minutes, envelope.intervalMinutes)
+        )
+        GroupedDivider()
+        IconDetailRow(
+            icon = Icons.Filled.HourglassEmpty,
+            label = stringResource(R.string.envelope_detail_grace),
+            value = stringResource(R.string.common_minutes, envelope.graceMinutes)
+        )
+        GroupedDivider()
+        IconDetailRow(
+            icon = Icons.Filled.Shield,
+            label = stringResource(R.string.envelope_detail_tier),
+            value = tierLabel(envelope.tier)
+        )
+        GroupedDivider()
+        IconDetailRow(
+            icon = Icons.Filled.CheckCircle,
+            label = stringResource(R.string.envelope_detail_checkins_done),
+            value = "$checkInCount"
+        )
+        if (status == EnvelopeLifecycle.LIVE) {
+            GroupedDivider()
+            val next = (lastCheckInEpochMillis ?: envelope.startEpochMillis) +
+                envelope.intervalMinutes * 60_000L
+            IconDetailRow(
+                icon = Icons.Filled.Notifications,
+                label = stringResource(R.string.envelope_detail_next_checkin),
+                value = formatLocalTime(next)
+            )
+        }
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+
+    if (recentEvents.isNotEmpty()) {
+        BentoColumnCard(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onOpenTimeline
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BentoIconChip(
+                    icon = Icons.Filled.History,
+                    containerColor = BentoMustardSoft,
+                    contentColor = BentoMustardInk
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    stringResource(R.string.envelope_detail_view_timeline),
+                    color = BentoTeal,
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                recentEvents.forEach { event ->
+                    Row {
+                        Text(
+                            eventTypeLabel(event.type),
+                            color = TextPrimary,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            // The label wraps inside its share so a long
+                            // Bangla event name can never squeeze the time
+                            // off the right edge.
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            formatLocalTime(event.timestampEpochMillis),
+                            color = TextMuted,
+                            fontSize = 13.sp, lineHeight = 17.sp
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+    }
+
+    when (status) {
         EnvelopeLifecycle.DRAFT -> {
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                BentoButton(text = stringResource(R.string.envelope_detail_propose), onClick = onPropose, enabled = !isBusy)
-                Spacer(modifier = Modifier.height(10.dp))
-                GhostButton(text = stringResource(R.string.envelope_detail_close), onClick = onClose, enabled = !isBusy)
+                GhostButton(
+                    text = stringResource(R.string.envelope_detail_close),
+                    onClick = onClose,
+                    enabled = !isBusy
+                )
             }
+            Spacer(modifier = Modifier.height(12.dp))
         }
         EnvelopeLifecycle.PROPOSED -> {
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                BentoButton(text = stringResource(R.string.envelope_detail_mark_live), onClick = onMarkLive, enabled = !isBusy)
-                Spacer(modifier = Modifier.height(10.dp))
-                GhostButton(text = stringResource(R.string.envelope_detail_close), onClick = onClose, enabled = !isBusy)
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            when (proposalStatus) {
-                ProposalStatus.PENDING -> {
-                    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            stringResource(
-                                R.string.envelope_detail_waiting,
-                                proposalBuddyName ?: stringResource(R.string.envelope_detail_your_buddy)
-                            ),
-                            color = TextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            stringResource(R.string.envelope_detail_waiting_hint),
-                            color = TextSecondary,
-                            fontSize = 13.sp
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        GhostButton(
-                            text = stringResource(R.string.envelope_detail_resend),
-                            onClick = onResendToBuddy,
-                            enabled = !isBusy && !sendingBuddy
-                        )
-                    }
-                }
-                ProposalStatus.DECLINED -> {
-                    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            stringResource(R.string.envelope_detail_declined),
-                            color = TextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            stringResource(R.string.envelope_detail_declined_hint),
-                            color = TextSecondary,
-                            fontSize = 13.sp
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        GhostButton(
-                            text = stringResource(R.string.envelope_detail_send_again),
-                            onClick = { showBuddyPicker = true },
-                            enabled = !isBusy && !sendingBuddy
-                        )
-                    }
-                }
-                ProposalStatus.ACCEPTED -> {
-                    BentoColumnCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = BentoTealSoft,
-                        contentColor = BentoTealDeep
-                    ) {
-                        Text(
-                            stringResource(
-                                R.string.envelope_detail_accepted,
-                                proposalBuddyName ?: stringResource(R.string.envelope_detail_your_buddy)
-                            ),
-                            color = BentoTealDeep,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-                else -> {
+                if (accepted) {
                     BentoButton(
-                        text = stringResource(R.string.envelope_detail_send_to_buddy),
-                        onClick = { showBuddyPicker = true },
-                        enabled = !isBusy && !sendingBuddy,
-                        containerColor = BentoSlate,
-                        contentColor = BentoOnTile
+                        text = stringResource(R.string.envelope_detail_mark_live),
+                        onClick = onMarkLive,
+                        enabled = !isBusy
                     )
+                    Spacer(modifier = Modifier.height(12.dp))
+                } else if (!unsent && !goLiveBlocked) {
+                    // Waiting or declined: going live without the
+                    // buddy stays possible, but demoted. The unsent
+                    // ghost lives in the buddy tile instead.
+                    GhostButton(
+                        text = stringResource(R.string.envelope_go_live_without_buddy),
+                        onClick = onMarkLive,
+                        enabled = !isBusy
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
+                GhostButton(
+                    text = stringResource(R.string.envelope_detail_close),
+                    onClick = onClose,
+                    enabled = !isBusy
+                )
             }
+            Spacer(modifier = Modifier.height(12.dp))
         }
         EnvelopeLifecycle.LIVE -> {
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                BentoButton(text = stringResource(R.string.envelope_detail_check_in), onClick = onCheckIn, enabled = !isBusy)
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        GhostButton(text = stringResource(R.string.envelope_detail_extend), onClick = onExtend, enabled = !isBusy)
-                    }
-                    Box(modifier = Modifier.weight(1f)) {
-                        GhostButton(text = stringResource(R.string.envelope_detail_close), onClick = onClose, enabled = !isBusy)
-                    }
+                BentoButton(
+                    text = stringResource(R.string.envelope_detail_check_in),
+                    onClick = onCheckIn,
+                    enabled = !isBusy
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    GhostButton(
+                        text = stringResource(R.string.envelope_detail_extend),
+                        onClick = onExtend,
+                        enabled = !isBusy,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                    GhostButton(
+                        text = stringResource(R.string.envelope_detail_close),
+                        onClick = onClose,
+                        enabled = !isBusy,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 // The one saturated-red action on the screen.
                 BentoButton(
                     text = stringResource(R.string.envelope_detail_sos),
@@ -920,18 +1153,18 @@ private fun DetailContent(
                     contentColor = BentoOnTile
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            // Live location sharing: per-envelope switch, on only while
-            // LIVE and only with an accepted buddy to share with. Off
-            // by default; turning it on writes one fresh fix to the
-            // mirror at once, and the foreground service refreshes it about every
-            // 15 minutes until the envelope closes or it is switched off.
+            Spacer(modifier = Modifier.height(12.dp))
+            // Live location sharing: per-envelope switch, on only
+            // while LIVE and only with an accepted buddy to share
+            // with. Three fact rows say who sees it, how often it
+            // updates, and when it stops.
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.location_sharing_title),
                         color = TextPrimary,
                         fontSize = 15.sp,
+                        lineHeight = 20.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
@@ -953,66 +1186,66 @@ private fun DetailContent(
                         )
                     )
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.location_sharing_explain),
-                    color = TextSecondary,
-                    fontSize = 13.sp
+                Spacer(modifier = Modifier.height(12.dp))
+                DetailRow(
+                    stringResource(R.string.location_who_sees),
+                    stringResource(R.string.location_who_sees_value)
                 )
-                if (!hasAcceptance) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        stringResource(R.string.location_sharing_needs_buddy),
-                        color = TextMuted,
-                        fontSize = 13.sp
-                    )
-                }
+                DetailRow(
+                    stringResource(R.string.location_updates),
+                    stringResource(R.string.location_updates_value)
+                )
+                DetailRow(
+                    stringResource(R.string.location_stops),
+                    stringResource(R.string.location_stops_value)
+                )
                 if (sharingPending) {
-                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.location_sharing_pending),
-                        color = TextMuted, fontSize = 13.sp
+                        color = TextMuted, fontSize = 13.sp, lineHeight = 17.sp
                     )
                 }
                 if (sharingOn && approximateOnly) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.location_sharing_approximate),
-                        color = TextMuted, fontSize = 13.sp
+                        color = TextMuted, fontSize = 13.sp, lineHeight = 17.sp
                     )
                 }
                 val sharingErrorValue = sharingError
                 if (sharingErrorValue != null) {
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(sharingErrorValue, color = BentoBrick, fontSize = 13.sp)
+                    Text(sharingErrorValue, color = BentoBrick, fontSize = 13.sp, lineHeight = 17.sp)
                 }
                 if (locationPermissionDenied) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.location_permission_denied),
-                        color = BentoBrick, fontSize = 13.sp
+                        color = BentoBrick, fontSize = 13.sp, lineHeight = 17.sp
                     )
                     val detailContext = LocalContext.current
-                    TextButton(onClick = {
-                        val intent = Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", detailContext.packageName, null)
+                    TextButton(
+                        onClick = {
+                            val intent = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", detailContext.packageName, null)
+                            )
+                            runCatching { detailContext.startActivity(intent) }
+                        },
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(
+                            stringResource(R.string.common_open_app_settings),
+                            color = BentoTeal,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Bold
                         )
-                        runCatching { detailContext.startActivity(intent) }
-                    }) {
-                        Text(stringResource(R.string.common_open_app_settings))
                     }
                 }
-                if (sharingOn) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        stringResource(R.string.location_sharing_on),
-                        color = BentoTeal,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
             }
+            Spacer(modifier = Modifier.height(12.dp))
         }
         EnvelopeLifecycle.ESCALATING -> {
             // Re-SOS stays reachable after SOS has fired, and the plan
@@ -1025,83 +1258,82 @@ private fun DetailContent(
                     containerColor = BentoSos,
                     contentColor = BentoOnTile
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 GhostButton(
                     text = stringResource(R.string.envelope_detail_close),
                     onClick = onClose,
                     enabled = !isBusy
                 )
             }
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 
-    val detailConfirmation = confirmation
-    if (detailConfirmation != null) {
-        Spacer(modifier = Modifier.height(10.dp))
-        BentoColumnCard(
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = BentoTealSoft,
-            contentColor = BentoTealDeep
-        ) {
-            Text(
-                detailConfirmation.resolve(),
-                color = BentoTealDeep,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+    // Report actions as icon rows in one grouped card. A change can
+    // only be reported while the plan is still open; an incident can
+    // be reported either way.
+    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+        if (!terminal) {
+            ReportRow(
+                icon = Icons.Filled.SwapHoriz,
+                title = stringResource(R.string.envelope_detail_report_change),
+                onClick = onReportChange
             )
+            GroupedDivider()
         }
-    }
-
-    Spacer(modifier = Modifier.height(16.dp))
-    // Both actions share the row equally: with no weights the first
-    // button took its full intrinsic width and the second was squeezed
-    // off the edge at larger font scales (and in Bangla). Each button
-    // now wraps its own label inside its half and stays fully visible.
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        TextButton(
-            onClick = onReportChange,
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(
-                stringResource(R.string.envelope_detail_report_change),
-                color = TextMuted,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center
-            )
-        }
-        TextButton(
-            onClick = onReportIncident,
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(
-                stringResource(R.string.envelope_detail_report_incident),
-                color = TextMuted,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center
-            )
-        }
+        ReportRow(
+            icon = Icons.Filled.ReportProblem,
+            title = stringResource(R.string.envelope_detail_report_incident),
+            onClick = onReportIncident
+        )
     }
 
     if (showBuddyPicker) {
+        // The designated second contact can never be the buddy, so
+        // they are not offered; the advocate's own row is shown
+        // disabled rather than silently missing.
+        val pickerContacts = contacts.filter { it.id != envelope.secondContactId }
         AlertDialog(
             onDismissRequest = { showBuddyPicker = false },
-            title = { Text(stringResource(R.string.envelope_detail_send_to_buddy)) },
+            containerColor = BentoSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.envelope_detail_send_to_buddy), color = TextPrimary) },
             text = {
-                if (contacts.isEmpty()) {
-                    Text(stringResource(R.string.envelope_detail_no_contacts))
+                if (pickerContacts.isEmpty()) {
+                    Column {
+                        Text(stringResource(R.string.envelope_detail_no_contacts))
+                        Spacer(modifier = Modifier.height(12.dp))
+                        BentoButton(
+                            text = stringResource(R.string.envelope_add_trusted_contact),
+                            onClick = {
+                                showBuddyPicker = false
+                                onAddTrustedContact()
+                            }
+                        )
+                    }
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        contacts.forEach { contact ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pickerContacts.forEach { contact ->
+                            val isOwnRow = ownPhone != null &&
+                                PhoneNormalization.normalize(ownPhone) ==
+                                PhoneNormalization.normalize(contact.phone)
                             TextButton(
                                 onClick = {
                                     showBuddyPicker = false
                                     onSendToBuddy(contact)
-                                }
+                                },
+                                enabled = !isOwnRow && sendEnabled,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     "${contact.name} · ${contact.phone}",
-                                    color = TextPrimary,
-                                    fontSize = 14.sp
+                                    color = if (isOwnRow) TextMuted else TextPrimary,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
@@ -1110,22 +1342,72 @@ private fun DetailContent(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showBuddyPicker = false }) { Text(stringResource(R.string.common_cancel)) }
+                TextButton(onClick = { showBuddyPicker = false }) {
+                    Text(stringResource(R.string.common_cancel), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+                }
             }
         )
     }
 }
 
+/** Call / Message ghost row for the buddy, dialler and SMS intents. */
 @Composable
-private fun DetailRow(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        // The label takes the flexible share and the value keeps its
-        // own width, right-aligned: a long Bangla label and a long date
-        // can no longer crowd each other into a wrap or a clip.
+private fun BuddyCallMessageRow(name: String, phone: String) {
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier.height(IntrinsicSize.Max),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            GhostButton(
+                modifier = Modifier.fillMaxHeight(),
+                text = stringResource(R.string.home_buddy_call, name),
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
+                        )
+                    }
+                }
+            )
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            GhostButton(
+                modifier = Modifier.fillMaxHeight(),
+                text = stringResource(R.string.home_buddy_message, name),
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phone"))
+                        )
+                    }
+                }
+            )
+        }
+    }
+}
+
+/** You-style grouped row: icon chip, label, value on the right. */
+@Composable
+private fun IconDetailRow(icon: ImageVector, label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BentoIconChip(
+            icon = icon,
+            containerColor = BentoTealSoft,
+            contentColor = BentoTeal
+        )
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             label,
             color = TextMuted,
             fontSize = 14.sp,
+            lineHeight = 20.sp,
             modifier = Modifier.weight(1f)
         )
         Spacer(modifier = Modifier.width(8.dp))
@@ -1133,19 +1415,101 @@ private fun DetailRow(label: String, value: String) {
             value,
             color = TextPrimary,
             fontSize = 14.sp,
+            lineHeight = 20.sp,
             fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.End
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+/** You-style report row: icon chip, title, chevron. */
+@Composable
+private fun ReportRow(icon: ImageVector, title: String, onClick: () -> Unit) {
+    Surface(
+        color = Color.Transparent,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BentoIconChip(
+                icon = icon,
+                containerColor = BentoTealSoft,
+                contentColor = BentoTeal
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                title,
+                color = TextPrimary,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = TextFaint
+            )
+        }
+    }
+}
+
+@Composable
+private fun GroupedDivider() {
+    Spacer(modifier = Modifier.height(8.dp))
+    HorizontalDivider(color = BentoBorder)
+    Spacer(modifier = Modifier.height(8.dp))
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    // One DetailRow form: 14/14, equal weights, 8dp apart, value
+    // right-aligned so a long Bangla label and a long value wrap
+    // inside their own halves instead of crowding each other.
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            label,
+            color = TextMuted,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            value,
+            color = TextPrimary,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
         )
     }
 }
 
 /** Secondary action: a muted pill inside its white tile. */
 @Composable
-private fun GhostButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+private fun GhostButton(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier
+) {
     TextButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp),
         shape = RoundedCornerShape(50),
         colors = ButtonDefaults.textButtonColors(
             containerColor = BentoSurfaceMuted,
@@ -1158,6 +1522,7 @@ private fun GhostButton(text: String, onClick: () -> Unit, enabled: Boolean = tr
             text,
             color = if (enabled) TextPrimary else TextMuted,
             fontSize = 14.sp,
+            lineHeight = 20.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )

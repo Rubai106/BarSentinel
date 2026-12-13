@@ -37,7 +37,6 @@
 
     <string name="buddy_watching_you">WATCHING YOU</string>
     <string name="buddy_nobody_watching">Nobody is watching you right now</string>
-    <string name="buddy_nobody_watching_hint">Start a plan and send it to a buddy. They are alerted if you miss a check-in.</string>
     <string name="buddy_requests_for_you">Requests for you</string>
     <string name="buddy_you_are_watching">You are watching</string>
     <string name="buddy_trusted_contacts_sos">Trusted contacts get your SOS too</string>
@@ -51,7 +50,6 @@
     <string name="you_discoverability">Nearby discoverability</string>
     <string name="you_on">On</string>
     <string name="you_off">Off</string>
-    <string name="you_phone_not_set">Not set</string>
     <string name="you_sos_hold_value">Hold 3 sec</string>
     <string name="you_sos_tap_value">One tap</string>
     <string name="you_delete_account">Delete account</string>

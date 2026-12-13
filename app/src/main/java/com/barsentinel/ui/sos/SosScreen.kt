@@ -29,9 +29,14 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import com.barsentinel.ui.components.EyebrowLabel
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +48,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Emergency
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -126,6 +144,7 @@ import com.barsentinel.ui.vault.formatTime
 import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoBrick
@@ -144,6 +163,10 @@ import com.barsentinel.ui.theme.LocalReducedMotion
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
+import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.FactRow
+import com.barsentinel.ui.components.DisclosureRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1365,7 +1388,7 @@ fun SosScreen(
                 .fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
+            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start).padding(start = 10.dp)) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
             }
             Column(
@@ -1375,227 +1398,121 @@ fun SosScreen(
                     .widthIn(max = 560.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp)
-                    .padding(bottom = 24.dp)
+                    .padding(bottom = 32.dp)
             ) {
                 Text(
                     stringResource(R.string.sos_title),
                     color = TextPrimary,
                     fontSize = 30.sp,
+                    lineHeight = 34.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    stringResource(
-                        if (viewModel.sosConfirmationMode == SosConfirmationMode.TAP) {
-                            R.string.sos_intro_tap
-                        } else {
-                            R.string.sos_intro
-                        }
-                    ),
-                    color = TextMuted,
-                    fontSize = 14.sp
-                )
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 if (stateValue.isLoading) {
-                    Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
+                    LoadingRow(stringResource(R.string.common_loading))
                 } else if (envelope == null) {
-                    BentoColumnCard(
-                        modifier = Modifier.fillMaxWidth(),
+                    MessageRow(
+                        icon = Icons.Filled.Emergency,
+                        title = stringResource(R.string.sos_no_live),
+                        body = stringResource(R.string.sos_no_live_hint),
+                        actionLabel = stringResource(R.string.sos_start_envelope),
+                        onAction = onStartEnvelope,
                         containerColor = BentoTeal,
                         contentColor = BentoOnTile
-                    ) {
-                        Text(
-                            stringResource(R.string.sos_no_live),
-                            color = BentoOnTile,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            stringResource(R.string.sos_no_live_hint),
-                            color = BentoOnTile,
-                            fontSize = 13.sp
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        BentoButton(
-                            text = stringResource(R.string.sos_start_envelope),
-                            onClick = onStartEnvelope,
-                            containerColor = BentoSurface,
-                            contentColor = BentoTeal
-                        )
-                    }
+                    )
                 } else {
                     val liveEnvelope = envelope
-                    Text(
-                        stringResource(
-                            R.string.sos_live_envelope,
-                            engagementLabel(liveEnvelope.type),
-                            liveEnvelope.areaLabel
-                        ),
-                        color = TextSecondary,
-                        fontSize = 13.sp
-                    )
-                    val buddyName = stateValue.buddyName
-                    if (buddyName != null) {
-                        Text(
-                            stringResource(R.string.sos_buddy, buddyName),
-                            color = TextSecondary,
-                            fontSize = 13.sp
+                    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        FactRow(
+                            icon = Icons.Filled.Description,
+                            title = stringResource(R.string.sos_plan_label),
+                            value = engagementLabel(liveEnvelope.type) + " · " + liveEnvelope.areaLabel,
+                            showDivider = stateValue.buddyName != null || stateValue.locationApproximate
                         )
+                        val buddyName = stateValue.buddyName
+                        if (buddyName != null) {
+                            FactRow(
+                                icon = Icons.Filled.Group,
+                                title = stringResource(R.string.envelope_detail_buddy),
+                                value = buddyName,
+                                showDivider = stateValue.locationApproximate
+                            )
+                        }
+                        if (stateValue.locationApproximate) {
+                            FactRow(
+                                icon = Icons.Filled.LocationOn,
+                                title = stringResource(R.string.sos_accuracy_label),
+                                subtitle = stringResource(R.string.location_sharing_approximate),
+                                value = stringResource(R.string.sos_accuracy_approximate)
+                            )
+                        }
                     }
-                    if (stateValue.locationApproximate) {
-                        Text(
-                            stringResource(R.string.location_sharing_approximate),
-                            color = TextMuted, fontSize = 13.sp
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     if (lockState == LockState.NONE_ENROLLED ||
                         lockState == LockState.NO_HARDWARE
                     ) {
-                        BentoColumnCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            containerColor = BentoMustardSoft
-                        ) {
-                            Text(
-                                stringResource(R.string.sos_lock_title),
-                                color = TextPrimary,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                stringResource(R.string.sos_lock_body),
-                                color = TextSecondary,
-                                fontSize = 13.sp
-                            )
-                            Spacer(modifier = Modifier.height(14.dp))
-                            BentoButton(text = stringResource(R.string.sos_open_security), onClick = { openSecuritySettings() })
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        MessageRow(
+                            icon = Icons.Filled.Lock,
+                            title = stringResource(R.string.sos_lock_title),
+                            body = stringResource(R.string.sos_lock_body),
+                            actionLabel = stringResource(R.string.sos_open_security),
+                            onAction = { openSecuritySettings() }
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     if (lockState == LockState.UNAVAILABLE) {
-                        BentoColumnCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            containerColor = BentoMustardSoft
-                        ) {
-                            Text(
-                                stringResource(R.string.sos_auth_unavailable_title),
-                                color = TextPrimary,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                stringResource(R.string.sos_auth_unavailable_body),
-                                color = TextSecondary,
-                                fontSize = 13.sp
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        MessageRow(
+                            icon = Icons.Filled.WarningAmber,
+                            title = stringResource(R.string.sos_auth_unavailable_title),
+                            body = stringResource(R.string.sos_auth_unavailable_body)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     if (smsGranted == false) {
-                        BentoColumnCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            containerColor = BentoMustardSoft
-                        ) {
-                            Text(
-                                stringResource(R.string.sos_sms_title),
-                                color = TextPrimary,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                if (stateValue.permissionRequested) {
-                                    stringResource(R.string.sos_sms_body_off)
-                                } else {
-                                    stringResource(R.string.sos_sms_body_first)
-                                },
-                                color = TextSecondary,
-                                fontSize = 13.sp
-                            )
-                            Spacer(modifier = Modifier.height(14.dp))
-                            BentoButton(
-                                text = stringResource(R.string.sos_sms_allow),
-                                onClick = { requestSmsPermission() }
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        MessageRow(
+                            icon = Icons.Filled.Sms,
+                            title = stringResource(R.string.sos_sms_title),
+                            body = if (stateValue.permissionRequested) {
+                                stringResource(R.string.sos_sms_body_off)
+                            } else {
+                                stringResource(R.string.sos_sms_body_first)
+                            },
+                            actionLabel = stringResource(R.string.sos_sms_allow),
+                            onAction = { requestSmsPermission() }
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     if (stateValue.recipientCount == 0 &&
                         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
                     ) {
-                        BentoColumnCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            containerColor = BentoMustardSoft
-                        ) {
-                            Text(
-                                stringResource(R.string.sos_no_recipients_title),
-                                color = TextPrimary, fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                stringResource(R.string.sos_no_recipients_body),
-                                color = TextSecondary, fontSize = 13.sp
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        MessageRow(
+                            icon = Icons.Filled.Group,
+                            title = stringResource(R.string.sos_no_recipients_title),
+                            body = stringResource(R.string.sos_no_recipients_body)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     if (stateValue.locationPermissionGranted == false &&
                         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
                     ) {
-                        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                stringResource(R.string.sos_location_permission_title),
-                                color = TextPrimary, fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                stringResource(R.string.sos_location_permission_body),
-                                color = TextSecondary, fontSize = 13.sp
-                            )
-                            Spacer(modifier = Modifier.height(14.dp))
-                            BentoButton(
-                                text = stringResource(R.string.sos_location_allow),
-                                onClick = { requestLocationPermission() }
-                            )
-                            if ("location" in stateValue.permissionRequestedTypes) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    stringResource(R.string.sos_permission_denied_settings),
-                                    color = TextMuted, fontSize = 13.sp
-                                )
-                                BentoButton(
-                                    text = stringResource(R.string.common_open_app_settings),
-                                    onClick = { openAppSettings() },
-                                    containerColor = BentoSurfaceMuted,
-                                    contentColor = TextPrimary
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
-                    }
-
-                    if (smsGranted == false &&
-                        "sms" in stateValue.permissionRequestedTypes
-                    ) {
-                        BentoButton(
-                            text = stringResource(R.string.common_open_app_settings),
-                            onClick = { openAppSettings() },
-                            containerColor = BentoSurfaceMuted,
+                        MessageRow(
+                            icon = Icons.Filled.LocationOn,
+                            title = stringResource(R.string.sos_location_permission_title),
+                            body = stringResource(R.string.sos_location_permission_body),
+                            actionLabel = stringResource(R.string.sos_location_allow),
+                            onAction = { requestLocationPermission() },
+                            containerColor = BentoSurface,
                             contentColor = TextPrimary
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
+
 
                     // Microphone for SOS audio: only asked for once texting
                     // is sorted, so the request stays in context. Without
@@ -1603,35 +1520,16 @@ fun SosScreen(
                     if (smsGranted == true && stateValue.audioPermissionGranted == false &&
                         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
                     ) {
-                        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                stringResource(R.string.sos_audio_permission_title),
-                                color = TextPrimary,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                stringResource(R.string.sos_audio_permission_body),
-                                color = TextSecondary,
-                                fontSize = 13.sp
-                            )
-                            Spacer(modifier = Modifier.height(14.dp))
-                            BentoButton(
-                                text = stringResource(R.string.sos_audio_allow),
-                                onClick = { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
-                            )
-                            if ("audio" in stateValue.permissionRequestedTypes) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                BentoButton(
-                                    text = stringResource(R.string.common_open_app_settings),
-                                    onClick = { openAppSettings() },
-                                    containerColor = BentoSurfaceMuted,
-                                    contentColor = TextPrimary
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        MessageRow(
+                            icon = Icons.Filled.Mic,
+                            title = stringResource(R.string.sos_audio_permission_title),
+                            body = stringResource(R.string.sos_audio_permission_body),
+                            actionLabel = stringResource(R.string.sos_audio_allow),
+                            onAction = { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                            containerColor = BentoSurface,
+                            contentColor = TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     // Camera for SOS video: only asked for once texting
@@ -1640,35 +1538,39 @@ fun SosScreen(
                     if (smsGranted == true && stateValue.cameraPermissionGranted == false &&
                         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
                     ) {
-                        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                stringResource(R.string.sos_video_permission_title),
-                                color = TextPrimary,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                stringResource(R.string.sos_video_permission_body),
-                                color = TextSecondary,
-                                fontSize = 13.sp
-                            )
-                            Spacer(modifier = Modifier.height(14.dp))
-                            BentoButton(
-                                text = stringResource(R.string.sos_video_allow),
-                                onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
-                            )
-                            if ("camera" in stateValue.permissionRequestedTypes) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                BentoButton(
-                                    text = stringResource(R.string.common_open_app_settings),
-                                    onClick = { openAppSettings() },
-                                    containerColor = BentoSurfaceMuted,
-                                    contentColor = TextPrimary
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        MessageRow(
+                            icon = Icons.Filled.Videocam,
+                            title = stringResource(R.string.sos_video_permission_title),
+                            body = stringResource(R.string.sos_video_permission_body),
+                            actionLabel = stringResource(R.string.sos_video_allow),
+                            onAction = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                            containerColor = BentoSurface,
+                            contentColor = TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    // One settings door for every denied permission.
+                    if ((smsGranted == false && "sms" in stateValue.permissionRequestedTypes) ||
+                        (stateValue.locationPermissionGranted == false &&
+                            "location" in stateValue.permissionRequestedTypes) ||
+                        (stateValue.audioPermissionGranted == false &&
+                            "audio" in stateValue.permissionRequestedTypes) ||
+                        (stateValue.cameraPermissionGranted == false &&
+                            "camera" in stateValue.permissionRequestedTypes)
+                    ) {
+                        DisclosureRow(
+                            icon = Icons.Filled.Info,
+                            text = stringResource(R.string.sos_permission_denied_settings)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        BentoButton(
+                            text = stringResource(R.string.common_open_app_settings),
+                            onClick = { openAppSettings() },
+                            containerColor = BentoSurfaceMuted,
+                            contentColor = TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     if (phase == SosPhase.ARMED) {
@@ -1681,6 +1583,7 @@ fun SosScreen(
                                 stringResource(R.string.sos_sending_in, stateValue.cancelSecondsRemaining),
                                 color = BentoOnTile,
                                 fontSize = 24.sp,
+                                lineHeight = 30.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
@@ -1690,10 +1593,11 @@ fun SosScreen(
                                 stringResource(R.string.sos_sending_hint),
                                 color = BentoOnTile,
                                 fontSize = 13.sp,
+                                lineHeight = 17.sp,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             BentoButton(
                                 text = stringResource(R.string.sos_cancel_button),
                                 onClick = { viewModel.cancelSos() },
@@ -1701,25 +1605,12 @@ fun SosScreen(
                                 contentColor = BentoSosDeep
                             )
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     if (phase == SosPhase.AUTHENTICATING) {
-                        BentoColumnCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            containerColor = BentoSlate,
-                            contentColor = BentoOnTile
-                        ) {
-                            Text(
-                                stringResource(R.string.sos_confirming),
-                                color = BentoOnTile,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        LoadingRow(stringResource(R.string.sos_confirming))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     val confirmation = stateValue.confirmation
@@ -1737,22 +1628,23 @@ fun SosScreen(
                                 confirmation.resolve(),
                                 color = BentoOnTile,
                                 fontSize = 16.sp,
+                                lineHeight = 21.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 stringResource(R.string.sos_sms_not_guaranteed),
                                 color = BentoOnTile,
-                                fontSize = 13.sp
+                                fontSize = 13.sp, lineHeight = 17.sp
                             )
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             BentoButton(
                                 text = stringResource(R.string.sos_send_again),
                                 onClick = { viewModel.reset() },
                                 containerColor = BentoSurface,
                                 contentColor = confirmationColor
                             )
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             BentoButton(
                                 text = stringResource(R.string.common_back),
                                 onClick = onBack,
@@ -1760,7 +1652,7 @@ fun SosScreen(
                                 contentColor = confirmationColor
                             )
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     // SMS outbox: queued / sent / failed per recipient.
@@ -1770,10 +1662,20 @@ fun SosScreen(
                             Text(
                                 stringResource(R.string.smsqueue_title),
                                 color = TextPrimary,
-                                fontSize = 18.sp,
+                                fontSize = 17.sp,
+                                lineHeight = 22.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            if (stateValue.smsQueue.any { it.state == SmsOutbox.STATE_QUEUED }) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    stringResource(R.string.smsqueue_queued),
+                                    color = TextMuted,
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
                             for (item in stateValue.smsQueue) {
                                 val queueColors = when (item.state) {
                                     SmsOutbox.STATE_SENT, SmsOutbox.STATE_DELIVERED ->
@@ -1787,7 +1689,10 @@ fun SosScreen(
                                     item.recipientPhone,
                                     color = TextPrimary,
                                     fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 BentoPill(
@@ -1795,25 +1700,17 @@ fun SosScreen(
                                         when (item.state) {
                                             SmsOutbox.STATE_SENT, SmsOutbox.STATE_DELIVERED -> R.string.smsqueue_sent
                                             SmsOutbox.STATE_FAILED -> R.string.smsqueue_failed
-                                            else -> R.string.smsqueue_queued
+                                            else -> R.string.smsqueue_queued_pill
                                         }
                                     ),
                                     containerColor = queueColors.first,
                                     contentColor = queueColors.second,
                                     showDot = false
                                 )
-                                Spacer(modifier = Modifier.height(10.dp))
-                            }
-                            if (stateValue.smsQueue.any { it.state == SmsOutbox.STATE_QUEUED }) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(stringResource(R.string.smsqueue_offline_note), color = TextSecondary, fontSize = 13.sp)
-                            }
-                            if (stateValue.smsQueue.any { it.state == SmsOutbox.STATE_FAILED }) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(stringResource(R.string.smsqueue_failed_note), color = BentoBrick, fontSize = 13.sp)
+                                Spacer(modifier = Modifier.height(12.dp))
                             }
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     // SOS audio: a visible indicator while recording, with
@@ -1821,25 +1718,8 @@ fun SosScreen(
                     // confirmed; stopping here saves it to the vault.
                     if (stateValue.isRecordingAudio) {
                         BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(BentoBrick)
-                                )
-                                Text(
-                                    stringResource(R.string.sos_audio_recording),
-                                    color = TextPrimary,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(14.dp))
+                            FactRow(icon = Icons.Filled.Mic, title = stringResource(R.string.sos_audio_recording))
+                            Spacer(modifier = Modifier.height(12.dp))
                             BentoButton(
                                 text = stringResource(R.string.sos_audio_stop),
                                 onClick = { viewModel.stopAudioRecording(AudioStopReason.USER_STOP) },
@@ -1847,33 +1727,32 @@ fun SosScreen(
                                 contentColor = BentoOnTile
                             )
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     if (stateValue.isRecordingAudio || stateValue.isRecordingVideo) {
-                        Text(
-                            stringResource(R.string.sos_recording_leave_note),
-                            color = TextMuted, fontSize = 13.sp
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
+                        DisclosureRow(icon = Icons.Filled.Info, text = stringResource(R.string.sos_recording_leave_note))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     if (phase == SosPhase.SENT && stateValue.audioSaved) {
-                        Text(
-                            stringResource(R.string.sos_audio_saved),
-                            color = TextSecondary,
-                            fontSize = 13.sp
+                        DisclosureRow(
+                            icon = Icons.Filled.Info,
+                            text = stringResource(R.string.sos_audio_saved),
+                            containerColor = BentoTealSoft,
+                            contentColor = BentoTeal
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     if (phase == SosPhase.SENT && stateValue.audioUnavailable) {
-                        Text(
-                            stringResource(R.string.sos_audio_unavailable),
-                            color = BentoBrick,
-                            fontSize = 13.sp
+                        DisclosureRow(
+                            icon = Icons.Filled.Info,
+                            text = stringResource(R.string.sos_audio_unavailable),
+                            containerColor = BentoBrickSoft,
+                            contentColor = BentoBrick
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     // SOS video: a visible indicator while recording, with
@@ -1883,25 +1762,8 @@ fun SosScreen(
                     // and skipping PreviewView keeps the lifecycle simple.
                     if (stateValue.isRecordingVideo) {
                         BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(BentoBrick)
-                                )
-                                Text(
-                                    stringResource(R.string.sos_video_recording),
-                                    color = TextPrimary,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(14.dp))
+                            FactRow(icon = Icons.Filled.Videocam, title = stringResource(R.string.sos_video_recording))
+                            Spacer(modifier = Modifier.height(12.dp))
                             BentoButton(
                                 text = stringResource(R.string.sos_video_stop),
                                 onClick = { viewModel.stopVideoRecording(VideoStopReason.USER_STOP) },
@@ -1909,66 +1771,56 @@ fun SosScreen(
                                 contentColor = BentoOnTile
                             )
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     if (phase == SosPhase.SENT && stateValue.videoSaved) {
-                        Text(
-                            stringResource(R.string.sos_video_saved),
-                            color = TextSecondary,
-                            fontSize = 13.sp
+                        DisclosureRow(
+                            icon = Icons.Filled.Info,
+                            text = stringResource(R.string.sos_video_saved),
+                            containerColor = BentoTealSoft,
+                            contentColor = BentoTeal
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     if (phase == SosPhase.SENT && stateValue.videoUnavailable) {
-                        Text(
-                            stringResource(R.string.sos_video_unavailable),
-                            color = BentoBrick,
-                            fontSize = 13.sp
+                        DisclosureRow(
+                            icon = Icons.Filled.Info,
+                            text = stringResource(R.string.sos_video_unavailable),
+                            containerColor = BentoBrickSoft,
+                            contentColor = BentoBrick
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     if (phase == SosPhase.SENT && stateValue.videoPermissionDenied) {
-                        Text(
-                            stringResource(R.string.sos_video_permission_denied),
-                            color = BentoBrick,
-                            fontSize = 13.sp
+                        DisclosureRow(
+                            icon = Icons.Filled.Info,
+                            text = stringResource(R.string.sos_video_permission_denied),
+                            containerColor = BentoBrickSoft,
+                            contentColor = BentoBrick
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     val error = stateValue.error
                     if (error != null) {
-                        BentoColumnCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            containerColor = BentoBrickSoft
-                        ) {
-                            Text(
-                                error.resolve(),
-                                color = BentoBrick,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        MessageRow(icon = Icons.Filled.WarningAmber, title = error.resolve(), containerColor = BentoBrickSoft, contentColor = BentoBrick)
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     if (phase == SosPhase.IDLE || phase == SosPhase.HOLDING) {
-                        Text(
-                            stringResource(R.string.sos_what_help),
-                            color = TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        EyebrowLabel(stringResource(R.string.sos_what_help))
+                        Spacer(modifier = Modifier.height(8.dp))
                         // Category tiles: a 2-column bento grid, white
                         // tiles, the chosen one filled teal.
                         val categoryEnabled = !stateValue.isBusy && phase == SosPhase.IDLE
                         SOS_CATEGORIES.chunked(2).forEach { rowCategories ->
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 rowCategories.forEach { (category, categoryRes) ->
@@ -1977,6 +1829,7 @@ fun SosScreen(
                                     BentoCard(
                                         modifier = Modifier
                                             .weight(1f)
+                                            .fillMaxHeight()
                                             .heightIn(min = 64.dp)
                                             .semantics(mergeDescendants = true) {
                                                 role = Role.RadioButton
@@ -2007,9 +1860,13 @@ fun SosScreen(
                                                 else -> TextMuted
                                             },
                                             fontSize = 15.sp,
+                                            lineHeight = 20.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                             textAlign = TextAlign.Center,
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier.fillMaxWidth(),
+                                            minLines = 2,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -2019,7 +1876,7 @@ fun SosScreen(
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         // The SOS button. Hold mode: press and keep holding
                         // for 3 seconds to arm SOS. Tap mode: one tap starts
@@ -2172,24 +2029,42 @@ fun SosScreen(
                         // SMS honesty before arming; after sending, the
                         // confirmation tile above carries this line instead.
                         if (phase != SosPhase.SENT && phase != SosPhase.CANCELLED) {
-                            Text(
-                                stringResource(R.string.sos_sms_not_guaranteed),
-                                color = BentoOnTile,
-                                fontSize = 13.sp
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BentoIconChip(icon = Icons.Filled.Sms, containerColor = BentoSurface, contentColor = BentoSlate)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    stringResource(R.string.sos_sms_not_guaranteed),
+                                    color = BentoOnTile,
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
                         }
-                        Text(
-                            stringResource(R.string.sos_dialler_note),
-                            color = BentoOnTile,
-                            fontSize = 13.sp
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            stringResource(R.string.sos_no_response_promised),
-                            color = BentoOnTile,
-                            fontSize = 13.sp
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BentoIconChip(icon = Icons.Filled.Call, containerColor = BentoSurface, contentColor = BentoSlate)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                stringResource(R.string.sos_dialler_note),
+                                color = BentoOnTile,
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BentoIconChip(icon = Icons.Filled.Shield, containerColor = BentoSurface, contentColor = BentoSlate)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                stringResource(R.string.sos_no_response_promised),
+                                color = BentoOnTile,
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }

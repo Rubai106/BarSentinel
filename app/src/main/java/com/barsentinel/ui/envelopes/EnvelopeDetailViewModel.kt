@@ -72,12 +72,14 @@ data class EnvelopeDetailUiState(
     val proposalBuddyUid: String? = null,
     /** True while a buddy request is being sent. */
     val sendingBuddy: Boolean = false,
-    /** Current attempt's proposal doc id (new id per send/resend). */
+    /** Current attempt's proposal doc id (new id per send). */
     val proposalId: String? = null,
     /** Active Required buddy precautions (R-01/R-05/R-07/R-12) on this version. */
     val requiredBuddyRuleIds: List<String> = emptyList(),
     /** Designated second contact's name, when the plan has one. */
     val secondContactName: String? = null,
+    /** The advocate's own phone, so the picker can disable their own row. */
+    val ownPhone: String? = null,
     /** LIVE past expected end + grace: the plan is being expired, sharing stops. */
     val isPastEndAndGrace: Boolean = false
 ) {
@@ -137,9 +139,6 @@ class EnvelopeDetailViewModel(
 
     /** Live observation of the current version's proposal; cancelled when the version changes. */
     private var proposalJob: Job? = null
-
-    /** The contact the current proposal was sent to, so it can be resent (new document id). */
-    private var lastSentContact: ContactEntity? = null
 
     /** Proposal doc currently observed; stale emissions for a switched buddy are ignored. */
     private var observedProposalId: String? = null
@@ -226,6 +225,7 @@ class EnvelopeDetailViewModel(
                 ?.takeIf { it.isNotBlank() }
                 ?: uid?.let { settingsStore?.ownPhone(it) }
                     ?.takeIf { it.isNotBlank() }
+            _state.update { it.copy(ownPhone = advocatePhone) }
         }
     }
 
@@ -516,6 +516,10 @@ class EnvelopeDetailViewModel(
      * timeline event in the same transaction as the buddyId update —
      * never a silent mutation of the version row.
      *
+     * A successful send is also the DRAFT -> PROPOSED transition:
+     * there is no separate "propose" step, and a failed or refused
+     * send leaves the plan a draft.
+     *
      * On a switch the old proposal document is deleted once the new
      * one is sent (supersede), so the previous buddy can no longer
      * see or answer it, and the mirror push below clears the old
@@ -601,7 +605,7 @@ class EnvelopeDetailViewModel(
                 null
             }
             val proposal = Proposal(
-                // New doc id per attempt: resend never overwrites an
+                // New doc id per attempt: a re-send never overwrites an
                 // answered (declined) proposal; answer-once holds.
                 id = proposalIdFor(envelope) + "-" + UUID.randomUUID().toString(),
                 envelopeId = envelope.id,
@@ -622,7 +626,6 @@ class EnvelopeDetailViewModel(
             )
             when (val result = buddyRepository.sendProposal(proposal)) {
                 is BuddyResult.Ok -> {
-                    lastSentContact = storedContact
                     // Record who this version was sent to — the
                     // contact's local id (buddyId is a contact id
                     // everywhere it is read back), never the buddy's
@@ -632,23 +635,42 @@ class EnvelopeDetailViewModel(
                             val fresh = envelopeDao.getLatestVersion(envelope.id)
                             if (fresh == null || fresh.ownerId != user.uid ||
                                 fresh.version != envelope.version ||
-                                fresh.buddyId == storedContact.id
+                                (fresh.buddyId == storedContact.id &&
+                                    fresh.status != EnvelopeLifecycle.DRAFT)
                             ) {
                                 null
                             } else {
+                                // The send itself proposes the plan:
+                                // DRAFT -> PROPOSED lands in the same
+                                // transaction as the buddy assignment.
+                                val proposing =
+                                    fresh.status == EnvelopeLifecycle.DRAFT
+                                val newStatus = if (proposing) {
+                                    EnvelopeLifecycle.PROPOSED
+                                } else {
+                                    fresh.status
+                                }
                                 envelopeDao.update(
-                                    fresh.copy(buddyId = storedContact.id)
+                                    fresh.copy(
+                                        buddyId = storedContact.id,
+                                        status = newStatus
+                                    )
                                 )
                                 timelineWriter.recordEvent(
                                     envelopeId = fresh.id,
-                                    eventType = "BUDDY_CHANGED",
+                                    eventType = if (proposing) {
+                                        TimelineChain.PROPOSED
+                                    } else {
+                                        "BUDDY_CHANGED"
+                                    },
                                     canonicalPayload = TimelineChain.statusPayload(
-                                        fresh.status,
-                                        if (switchedBuddy) {
-                                            "Buddy changed; previous acceptance " +
-                                                "void for this version (R-12)"
-                                        } else {
-                                            "Buddy request sent"
+                                        newStatus,
+                                        when {
+                                            proposing -> "Proposed to buddy"
+                                            switchedBuddy ->
+                                                "Buddy changed; previous acceptance " +
+                                                    "void for this version (R-12)"
+                                            else -> "Buddy request sent"
                                         }
                                     )
                                 )
@@ -696,7 +718,11 @@ class EnvelopeDetailViewModel(
                     pushMirror(
                         mirrorFor(
                             envelope = envelope.copy(buddyId = storedContact.id),
-                            status = envelope.status,
+                            status = if (envelope.status == EnvelopeLifecycle.DRAFT) {
+                                EnvelopeLifecycle.PROPOSED
+                            } else {
+                                envelope.status
+                            },
                             lastCheckInAt = _state.value.lastCheckInEpochMillis,
                             nextCheckInDue = null
                         ).copy(buddyUid = null),
@@ -732,51 +758,6 @@ class EnvelopeDetailViewModel(
     private fun isValidPhone(normalized: String): Boolean {
         val digits = normalized.filter { it.isDigit() }
         return digits.length in 10..15
-    }
-
-    /**
-     * Re-sends as a NEW proposal document (answer-once preserved).
-     * Blocked by [sendToBuddy]'s guards while the same buddy's
-     * request is PENDING or ACCEPTED.
-     */
-    fun resendToBuddy() {
-        val contact = lastSentContact ?: _state.value.contacts.firstOrNull { candidate ->
-            PhoneNormalization.normalize(candidate.phone) ==
-                _state.value.proposalBuddyPhone
-        } ?: return
-        sendToBuddy(contact)
-    }
-
-    /** DRAFT -> PROPOSED. */
-    fun propose() {
-        var actedOn: EnvelopeEntity? = null
-        runAction(
-            confirmation = UiMessage.Res(R.string.envelope_detail_plan_proposed),
-            block = {
-                val envelope = freshEnvelope()
-                actedOn = envelope
-                if (!EnvelopeLifecycle.canTransition(
-                        envelope.status, EnvelopeLifecycle.PROPOSED
-                    )
-                ) {
-                    throw PlanActionException(
-                        UiMessage.Res(R.string.envelope_detail_save_failed)
-                    )
-                }
-                envelopeDao.update(envelope.copy(status = EnvelopeLifecycle.PROPOSED))
-                timelineWriter.recordEvent(
-                    envelopeId = envelope.id,
-                    eventType = TimelineChain.PROPOSED,
-                    canonicalPayload = TimelineChain.statusPayload(
-                        EnvelopeLifecycle.PROPOSED, "Proposed to buddy"
-                    )
-                )
-            },
-            mirrorUpdate = {
-                val envelope = actedOn ?: currentEnvelope()
-                pushMirror(mirrorFor(envelope, EnvelopeLifecycle.PROPOSED, null, null))
-            }
-        )
     }
 
     /**

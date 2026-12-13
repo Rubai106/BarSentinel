@@ -61,15 +61,12 @@ fun BuddyContactActions(
                 onClick = { dial(context, availability.callPhone!!) }
             )
         } else {
-            DisabledActionButton(text = stringResource(R.string.buddy_contact_call))
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.buddy_contact_no_advocate_number),
-                color = TextMuted,
-                fontSize = 13.sp
+            DisabledActionButton(
+                text = stringResource(R.string.buddy_contact_call),
+                reason = stringResource(R.string.buddy_contact_no_advocate_number)
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         if (availability.canMessage) {
             BentoButton(
                 text = stringResource(R.string.buddy_contact_message),
@@ -79,12 +76,9 @@ fun BuddyContactActions(
         } else {
             // No number to message: a flat muted pill, never tappable,
             // with the plain note below saying why.
-            DisabledActionButton(text = stringResource(R.string.buddy_contact_message))
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.buddy_contact_no_trusted_number),
-                color = TextMuted,
-                fontSize = 13.sp
+            DisabledActionButton(
+                text = stringResource(R.string.buddy_contact_message),
+                reason = stringResource(R.string.buddy_contact_no_trusted_number)
             )
         }
     }
@@ -96,7 +90,7 @@ fun BuddyContactActions(
  * button that cannot work never looks tappable.
  */
 @Composable
-private fun DisabledActionButton(text: String) {
+private fun DisabledActionButton(text: String, reason: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(50),
@@ -108,13 +102,24 @@ private fun DisabledActionButton(text: String) {
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = text,
-                color = TextMuted,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = text,
+                    color = TextMuted,
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = reason,
+                    color = TextMuted,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }

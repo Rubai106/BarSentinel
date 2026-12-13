@@ -170,10 +170,13 @@ fun BentoPill(
                 Box(modifier = Modifier.size(6.dp))
             }
             Text(
-                text = text,
+                text = text.uppercase(),
                 fontSize = 10.sp,
+                lineHeight = 14.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.8.sp
+                letterSpacing = 0.8.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

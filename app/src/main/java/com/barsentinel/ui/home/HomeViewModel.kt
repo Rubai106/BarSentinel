@@ -41,7 +41,11 @@ import kotlinx.coroutines.launch
  */
 sealed interface HomeUiState {
     data object Loading : HomeUiState
-    data class NoEnvelope(val draftCount: Int = 0) : HomeUiState
+    data class NoEnvelope(
+        val draftCount: Int = 0,
+        /** The one draft to open when there is exactly one. */
+        val draftId: String? = null
+    ) : HomeUiState
     data class Proposed(
         val envelope: EnvelopeEntity,
         val buddyName: String?,
@@ -360,8 +364,11 @@ class HomeViewModel(
         val proposed = envelopes.firstOrNull { it.status == "PROPOSED" }
         val current = escalating ?: live ?: proposed
         if (current == null) {
-            val drafts = envelopes.count { it.status == "DRAFT" }
-            _state.value = HomeUiState.NoEnvelope(draftCount = drafts)
+            val draftEnvelopes = envelopes.filter { it.status == "DRAFT" }
+            _state.value = HomeUiState.NoEnvelope(
+                draftCount = draftEnvelopes.size,
+                draftId = draftEnvelopes.singleOrNull()?.id
+            )
             return
         }
         val buddy = current.buddyId?.let { contactDao.getByIdOwned(it, current.ownerId) }

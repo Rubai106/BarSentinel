@@ -16,6 +16,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -51,6 +55,9 @@ import com.barsentinel.ui.theme.BentoMustardSoft
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
+import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.DisclosureRow
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -105,7 +112,7 @@ fun QrCardScreen(
             .fillMaxSize()
             .background(BentoBackground)
     ) {
-        IconButton(onClick = onBack) {
+        IconButton(onClick = onBack, modifier = Modifier.padding(start = 10.dp)) {
             Icon(
                 Icons.Filled.ArrowBack,
                 contentDescription = stringResource(R.string.common_back),
@@ -134,49 +141,26 @@ fun QrCardScreen(
                 lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             when {
                 state.isLoading -> {
-                    Text(
-                        stringResource(R.string.common_loading),
-                        color = TextMuted,
-                        fontSize = 14.sp
-                    )
+                    LoadingRow(stringResource(R.string.common_loading))
                 }
                 state.notSignedIn -> {
-                    BentoColumnCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = BentoMustardSoft,
-                        contentColor = BentoMustardInk
-                    ) {
-                        Text(
-                            stringResource(R.string.profile_not_signed_in),
-                            color = BentoMustardInk,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp
-                        )
-                    }
+                    MessageRow(icon = Icons.Filled.PersonOff, title = stringResource(R.string.profile_not_signed_in))
                 }
                 !hasCard -> {
-                    BentoColumnCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = BentoMustardSoft,
-                        contentColor = BentoMustardInk
-                    ) {
-                        Text(
-                            stringResource(
-                                if (card.name.isNotBlank() && card.phone.isNotBlank()) {
-                                    R.string.qr_phone_invalid
-                                } else {
-                                    R.string.qr_missing_details
-                                }
-                            ),
-                            color = BentoMustardInk,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp
+                    MessageRow(
+                        icon = Icons.Filled.QrCode,
+                        title = stringResource(
+                            if (card.name.isNotBlank() && card.phone.isNotBlank()) {
+                                R.string.qr_phone_invalid
+                            } else {
+                                R.string.qr_missing_details
+                            }
                         )
-                    }
+                    )
                 }
                 else -> {
                     // Focal tile: the name the card carries, and what it is.
@@ -191,12 +175,6 @@ fun QrCardScreen(
                             fontSize = 22.sp,
                             lineHeight = 27.sp,
                             fontWeight = FontWeight.ExtraBold
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        BentoPill(
-                            text = stringResource(R.string.qr_self_declared_pill),
-                            containerColor = BentoMustardSoft,
-                            contentColor = BentoMustardInk
                         )
                     }
                     Spacer(modifier = Modifier.height(12.dp))
@@ -220,24 +198,10 @@ fun QrCardScreen(
                                 )
                             }
                         } else {
-                            Text(
-                                stringResource(R.string.qr_code_failed),
-                                color = TextMuted,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            MessageRow(icon = Icons.Filled.WarningAmber, title = stringResource(R.string.qr_code_failed))
                         }
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            stringResource(R.string.qr_not_verified),
-                            color = TextMuted,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        DisclosureRow(icon = Icons.Filled.Shield, text = stringResource(R.string.qr_not_verified))
                     }
                 }
             }

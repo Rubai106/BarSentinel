@@ -20,11 +20,10 @@
     <string name="missed_checkin_body">Check-in missed for %1$s — open the app to see the status</string>
     <string name="missed_checkin_channel_name">Missed check-ins</string>
     <string name="missed_checkin_channel_description">Alerts when an envelope you watch misses a check-in</string>
-    <string name="sos_intro_tap">Tap to alert your buddy and trusted contacts by text. SMS delivery is not guaranteed.</string>
     <string name="sos_sms_template">BarSentinel SOS: %1$s needs help. %2$s. %3$s. Location: %4$s. Automated alert; delivery not guaranteed.</string>
     <string name="sos_sms_location_unavailable">unavailable</string>
     <string name="sos_no_recipients_title">No one to text</string>
-    <string name="sos_no_recipients_body">Add a buddy or a trusted contact first — SOS has no number to send to. You can still call 999 below.</string>
+    <string name="sos_no_recipients_body">Add a buddy or a trusted contact first — SOS has no number to send to.</string>
     <string name="sos_location_permission_title">Location for the SOS text</string>
     <string name="sos_location_permission_body">SOS can include your location in the text. Without permission the text still sends and says location is unavailable. Approximate location is accepted.</string>
     <string name="sos_location_allow">Allow location</string>
@@ -70,8 +69,7 @@
     <string name="schedule_derived">From your times: %1$d minutes, finishing %2$s.</string>
     <string name="schedule_after_dark">after dark</string>
     <string name="schedule_before_dark">before dark</string>
-    <string name="schedule_pick_times_first">Pick the start and end times — duration and after-dark are worked out from them.</string>
-    <string name="second_contact_title">Second contact (required)</string>
+    <string name="second_contact_title">Second contact</string>
     <string name="second_contact_hint">This plan’s precautions require a second contact besides your buddy. Choose one trusted contact; they are not notified automatically.</string>
     <string name="second_contact_none">Add a trusted contact first, then come back to save this plan.</string>
     <string name="second_contact_selected">Second contact: %1$s</string>

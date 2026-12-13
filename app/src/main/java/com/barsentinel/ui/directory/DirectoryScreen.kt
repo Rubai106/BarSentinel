@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -46,13 +47,17 @@ import com.barsentinel.R
 import com.barsentinel.domain.directory.DirectoryEntry
 import com.barsentinel.domain.directory.DirectoryGroup
 import com.barsentinel.domain.directory.EmergencyDirectory
+import com.barsentinel.ui.components.EyebrowLabel
 import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoInk
+import com.barsentinel.ui.theme.BentoMustardInk
 import com.barsentinel.ui.theme.BentoMustardSoft
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoTeal
@@ -87,7 +92,7 @@ fun DirectoryScreen(onBack: () -> Unit) {
             .fillMaxSize()
             .background(BentoBackground),
     ) {
-        IconButton(onClick = onBack) {
+        IconButton(onClick = onBack, modifier = Modifier.padding(start = 10.dp)) {
             Icon(
                 Icons.Filled.ArrowBack,
                 contentDescription = stringResource(R.string.common_back),
@@ -117,42 +122,28 @@ fun DirectoryScreen(onBack: () -> Unit) {
                 fontWeight = FontWeight.ExtraBold,
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.directory_intro),
-                color = TextSecondary,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-            )
-            EmergencyDirectory.grouped().forEach { (group, groupEntries) ->
-                Spacer(modifier = Modifier.height(22.dp))
-                Text(
-                    groupLabel(group).uppercase(),
-                    color = TextMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 1.2.sp,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Call, contentDescription = null, tint = BentoTeal, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                BentoPill(
+                    text = stringResource(R.string.directory_intro),
+                    containerColor = BentoTealSoft,
+                    contentColor = BentoTeal,
+                    showDot = false
                 )
+            }
+            EmergencyDirectory.grouped().forEachIndexed { groupIndex, (group, groupEntries) ->
+                Spacer(modifier = Modifier.height(if (groupIndex == 0) 16.dp else 20.dp))
+                EyebrowLabel(groupLabel(group))
                 groupEntries.forEach { entry ->
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     DirectoryTile(
                         entry = entry,
                         onClick = { openDialler(entry) },
                     )
                     if (dialFailedForId == entry.id) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        BentoColumnCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            containerColor = BentoMustardSoft,
-                        ) {
-                            Text(
-                                stringResource(R.string.directory_no_dialler),
-                                color = BentoInk,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                        MessageRow(icon = Icons.Filled.WarningAmber, title = stringResource(R.string.directory_no_dialler))
                     }
                 }
             }
@@ -190,14 +181,14 @@ private fun DirectoryTile(
                 lineHeight = 22.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 entryDesc(entry.id),
                 color = descColor,
-                fontSize = 13.5.sp,
-                lineHeight = 18.sp,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             // At large font scales the number and the Call pill no
             // longer fit side by side at 360dp, so the pill stacks
             // under the number instead of overflowing the tile.
@@ -206,7 +197,7 @@ private fun DirectoryTile(
                     entry.number,
                     color = nameColor,
                     fontSize = 28.sp,
-                    lineHeight = 32.sp,
+                    lineHeight = 34.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.sp,
                 )
@@ -218,7 +209,7 @@ private fun DirectoryTile(
                         entry.number,
                         color = nameColor,
                         fontSize = 28.sp,
-                        lineHeight = 32.sp,
+                        lineHeight = 34.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 1.sp,
                         modifier = Modifier.weight(1f),
@@ -240,7 +231,7 @@ private fun CallPill(focal: Boolean) {
         contentColor = if (focal) BentoTeal else BentoOnTile,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -252,8 +243,8 @@ private fun CallPill(focal: Boolean) {
             Text(
                 stringResource(R.string.directory_call),
                 fontSize = 14.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Bold,
             )
         }
     }

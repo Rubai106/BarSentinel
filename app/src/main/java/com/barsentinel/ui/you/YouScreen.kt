@@ -14,6 +14,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import com.barsentinel.ui.components.EyebrowLabel
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -31,6 +35,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.ExitToApp
@@ -54,7 +65,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -147,6 +157,10 @@ import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 import com.barsentinel.ui.theme.BarSentinelShapes
+import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.FactRow
+import com.barsentinel.ui.components.DisclosureRow
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -299,6 +313,16 @@ class YouViewModel(
 
     fun clearFeedback() {
         _state.update { it.copy(message = null, error = null) }
+    }
+
+    /** The share sheet could not be opened for the prepared export. */
+    fun showExportShareFailed() {
+        _state.update {
+            it.copy(
+                message = null,
+                error = UiMessage.Res(R.string.settings_export_failed)
+            )
+        }
     }
 
     fun setLanguage(code: String) {
@@ -1102,7 +1126,7 @@ fun YouScreen(
                 ProfileAvatar(
                     name = state.profileName,
                     photoPath = state.photoPath,
-                    size = 56.dp
+                    size = 48.dp
                 )
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -1113,9 +1137,11 @@ fun YouScreen(
                         color = BentoOnTile,
                         fontSize = 20.sp,
                         lineHeight = 25.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    val subtitle = listOf(state.practiceAreas, state.chamber)
+                    val subtitle = listOf(state.practiceAreas, state.chamber, state.ownPhone)
                         .filter { it.isNotBlank() }
                         .joinToString(" · ")
                     if (subtitle.isNotBlank()) {
@@ -1124,7 +1150,9 @@ fun YouScreen(
                             subtitle,
                             color = BentoOnTileMuted,
                             fontSize = 13.sp,
-                            lineHeight = 17.sp
+                            lineHeight = 17.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1139,7 +1167,7 @@ fun YouScreen(
                         Icon(
                             Icons.Filled.QrCode,
                             contentDescription = stringResource(R.string.you_qr_card),
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -1148,63 +1176,46 @@ fun YouScreen(
 
             val message = state.message
             if (message != null) {
-                BentoColumnCard(
-                    modifier = Modifier.fillMaxWidth(),
+                MessageRow(
+                    icon = Icons.Filled.CheckCircle,
+                    title = message.resolve(),
+                    actionLabel = stringResource(R.string.common_dismiss),
+                    onAction = { viewModel.clearFeedback() },
                     containerColor = BentoTealSoft,
                     contentColor = BentoTealDeep
-                ) {
-                    Text(message.resolve(), color = BentoTealDeep, fontSize = 14.sp, lineHeight = 19.sp)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    TextButton(onClick = { viewModel.clearFeedback() }) {
-                        Text(stringResource(R.string.common_dismiss), color = TextSecondary, fontSize = 13.sp)
-                    }
-                }
+                )
                 Spacer(modifier = Modifier.height(12.dp))
             }
             val error = state.error
             if (error != null) {
-                BentoColumnCard(
-                    modifier = Modifier.fillMaxWidth(),
+                MessageRow(
+                    icon = Icons.Filled.WarningAmber,
+                    title = error.resolve(),
+                    actionLabel = stringResource(R.string.common_dismiss),
+                    onAction = { viewModel.clearFeedback() },
                     containerColor = BentoBrickSoft,
                     contentColor = DangerText
-                ) {
-                    Text(error.resolve(), color = DangerText, fontSize = 14.sp, lineHeight = 19.sp)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    TextButton(onClick = { viewModel.clearFeedback() }) {
-                        Text(stringResource(R.string.common_dismiss), color = TextSecondary, fontSize = 13.sp)
-                    }
-                }
+                )
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
             // SAFETY
-            YouSectionLabel(stringResource(R.string.you_section_safety))
-            Spacer(modifier = Modifier.height(10.dp))
+            EyebrowLabel(stringResource(R.string.you_section_safety))
+            Spacer(modifier = Modifier.height(8.dp))
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                 YouRow(
                     icon = Icons.Filled.Group,
                     title = stringResource(R.string.settings_contacts),
-                    value = state.contacts.size.toString(),
+                    value = if (state.contacts.isEmpty()) null else state.contacts.size.toString(),
                     expanded = expandedRow == ROW_CONTACTS,
                     onClick = { toggle(ROW_CONTACTS) }
                 )
                 if (expandedRow == ROW_CONTACTS) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.settings_contacts_hint),
-                        color = TextMuted,
-                        fontSize = 13.sp,
-                        lineHeight = 17.sp
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
                     if (state.isLoading) {
-                        CircularProgressIndicator(color = BentoTeal, modifier = Modifier.size(24.dp))
+                        LoadingRow(stringResource(R.string.common_loading))
                     } else if (state.contacts.isEmpty()) {
-                        Text(
-                            stringResource(R.string.settings_no_contacts),
-                            color = TextMuted,
-                            fontSize = 13.sp
-                        )
+                        FactRow(icon = Icons.Filled.Group, title = stringResource(R.string.settings_no_contacts))
                     } else {
                         state.contacts.forEach { contact ->
                             Row(
@@ -1215,7 +1226,7 @@ fun YouScreen(
                             ) {
                                 ProfileAvatar(
                                     name = contact.name,
-                                    size = 42.dp,
+                                    size = 48.dp,
                                     containerColor = BentoMustardSoft,
                                     contentColor = BentoMustardInk
                                 )
@@ -1225,14 +1236,24 @@ fun YouScreen(
                                         contact.name,
                                         color = TextPrimary,
                                         fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
+                                        lineHeight = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                    Text(contact.phone, color = TextSecondary, fontSize = 13.sp)
+                                    Text(
+                                        contact.phone,
+                                        color = TextSecondary,
+                                        fontSize = 13.sp,
+                                        lineHeight = 17.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                     if (contact.relationshipLabel.isNotBlank()) {
                                         Text(
                                             contact.relationshipLabel,
                                             color = TextMuted,
-                                            fontSize = 12.5.sp
+                                            fontSize = 12.sp, lineHeight = 16.sp
                                         )
                                     }
                                 }
@@ -1263,28 +1284,28 @@ fun YouScreen(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     YouTextField(
                         value = contactName,
                         onValueChange = { contactName = it },
                         label = stringResource(R.string.settings_name_label),
                         placeholder = stringResource(R.string.settings_name_placeholder)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     YouTextField(
                         value = contactPhone,
                         onValueChange = { contactPhone = it },
                         label = stringResource(R.string.settings_phone_label),
                         placeholder = stringResource(R.string.settings_phone_placeholder)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     YouTextField(
                         value = contactLabel,
                         onValueChange = { contactLabel = it },
                         label = stringResource(R.string.settings_who_label),
                         placeholder = stringResource(R.string.settings_who_placeholder)
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     val editingId = editing?.id
                     BentoButton(
                         text = if (editingId != null) {
@@ -1316,12 +1337,17 @@ fun YouScreen(
                                 contactName = ""
                                 contactPhone = ""
                                 contactLabel = ""
-                            }
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(0.dp)
                         ) {
                             Text(
                                 stringResource(R.string.settings_cancel_edit),
                                 color = TextSecondary,
-                                fontSize = 13.sp
+                                fontSize = 14.sp, lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -1330,7 +1356,7 @@ fun YouScreen(
                 YouRow(
                     icon = Icons.Filled.Notifications,
                     title = stringResource(R.string.settings_interval),
-                    value = stringResource(
+                    value = if (expandedRow == ROW_INTERVAL) null else stringResource(
                         R.string.common_minutes, state.defaultIntervalMinutes
                     ),
                     expanded = expandedRow == ROW_INTERVAL,
@@ -1342,9 +1368,10 @@ fun YouScreen(
                         stringResource(R.string.settings_interval_hint),
                         color = TextMuted,
                         fontSize = 13.sp,
-                        lineHeight = 17.sp
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(start = 52.dp)
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     ChoiceChips(
                         options = listOf(15, 30, 45, 60).map { minutes ->
                             minutes.toString() to stringResource(R.string.common_minutes, minutes)
@@ -1360,7 +1387,9 @@ fun YouScreen(
                 YouRow(
                     icon = Icons.Filled.Shield,
                     title = stringResource(R.string.settings_sos_confirmation),
-                    value = if (state.sosConfirmationMode == SosConfirmationMode.TAP) {
+                    value = if (expandedRow == ROW_SOS_CONFIRMATION) {
+                        null
+                    } else if (state.sosConfirmationMode == SosConfirmationMode.TAP) {
                         stringResource(R.string.you_sos_tap_value)
                     } else {
                         stringResource(R.string.you_sos_hold_value)
@@ -1374,9 +1403,10 @@ fun YouScreen(
                         stringResource(R.string.settings_sos_confirmation_hint),
                         color = TextMuted,
                         fontSize = 13.sp,
-                        lineHeight = 17.sp
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(start = 52.dp)
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     ChoiceChips(
                         options = listOf(
                             SosConfirmationMode.HOLD to
@@ -1393,12 +1423,12 @@ fun YouScreen(
                 YouRow(
                     icon = Icons.Filled.Timer,
                     title = stringResource(R.string.settings_sos_window),
-                    value = stringResource(R.string.common_seconds, state.sosWindowSeconds),
+                    value = if (expandedRow == ROW_SOS_WINDOW) null else stringResource(R.string.common_seconds, state.sosWindowSeconds),
                     expanded = expandedRow == ROW_SOS_WINDOW,
                     onClick = { toggle(ROW_SOS_WINDOW) }
                 )
                 if (expandedRow == ROW_SOS_WINDOW) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     ChoiceChips(
                         options = listOf(3, 5, 10).map { seconds ->
                             seconds.toString() to stringResource(R.string.common_seconds, seconds)
@@ -1422,23 +1452,12 @@ fun YouScreen(
                     expanded = false,
                     onClick = onOpenNearby
                 )
-                YouDivider()
-                // Own phone: value only here; the editor is on Profile.
-                YouRow(
-                    icon = Icons.Filled.Phone,
-                    title = stringResource(R.string.settings_phone),
-                    value = state.ownPhone.ifBlank {
-                        stringResource(R.string.you_phone_not_set)
-                    },
-                    expanded = false,
-                    onClick = onOpenProfile
-                )
             }
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             // PRIVACY & DATA
-            YouSectionLabel(stringResource(R.string.you_section_privacy_data))
-            Spacer(modifier = Modifier.height(10.dp))
+            EyebrowLabel(stringResource(R.string.you_section_privacy_data))
+            Spacer(modifier = Modifier.height(8.dp))
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                 YouRow(
                     icon = Icons.Filled.Shield,
@@ -1457,13 +1476,10 @@ fun YouScreen(
                 )
                 if (expandedRow == ROW_EXPORT) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.flows_export_copy),
-                        color = TextMuted,
-                        fontSize = 13.sp,
-                        lineHeight = 17.sp
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    FactRow(Icons.Filled.Folder, stringResource(R.string.export_included_t), subtitle = stringResource(R.string.export_included_b), showDivider = true)
+                    FactRow(Icons.Filled.CloudOff, stringResource(R.string.export_excluded_t), subtitle = stringResource(R.string.export_excluded_b), showDivider = true)
+                    FactRow(Icons.Filled.Share, stringResource(R.string.export_share_t), subtitle = stringResource(R.string.export_share_b))
+                    Spacer(modifier = Modifier.height(12.dp))
                     BentoButton(
                         text = if (state.isBusy) {
                             stringResource(R.string.settings_preparing)
@@ -1475,7 +1491,7 @@ fun YouScreen(
                     )
                     val readyFile = state.exportFile
                     if (readyFile != null) {
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             stringResource(
                                 R.string.settings_export_ready_line,
@@ -1483,46 +1499,52 @@ fun YouScreen(
                                 formatFileSize(state.exportSizeBytes)
                             ),
                             color = Success,
-                            fontSize = 13.sp
+                            fontSize = 13.sp, lineHeight = 17.sp
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         BentoButton(
                             text = stringResource(R.string.settings_share_export),
                             containerColor = BentoMustard,
                             contentColor = BentoMustardInk,
                             onClick = {
-                                val uri = FileProvider.getUriForFile(
-                                    context,
-                                    "com.barsentinel.fileprovider",
-                                    readyFile
-                                )
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/json"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(
-                                    Intent.createChooser(
-                                        shareIntent,
-                                        context.getString(R.string.settings_share_export)
+                                // No app to share to (or the file is
+                                // gone) must say so, not crash.
+                                runCatching {
+                                    val uri = FileProvider.getUriForFile(
+                                        context,
+                                        "com.barsentinel.fileprovider",
+                                        readyFile
                                     )
-                                )
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/json"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(
+                                        Intent.createChooser(
+                                            shareIntent,
+                                            context.getString(R.string.settings_share_export)
+                                        )
+                                    )
+                                }.onFailure { viewModel.showExportShareFailed() }
                             },
                             enabled = !state.isBusy
                         )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             // APP
-            YouSectionLabel(stringResource(R.string.you_section_app))
-            Spacer(modifier = Modifier.height(10.dp))
+            EyebrowLabel(stringResource(R.string.you_section_app))
+            Spacer(modifier = Modifier.height(8.dp))
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                 YouRow(
                     icon = Icons.Filled.Language,
                     title = stringResource(R.string.settings_language),
-                    value = if (state.language == "bn") {
+                    value = if (expandedRow == ROW_LANGUAGE) {
+                        null
+                    } else if (state.language == "bn") {
                         stringResource(R.string.settings_language_bn)
                     } else {
                         stringResource(R.string.settings_language_en)
@@ -1531,7 +1553,7 @@ fun YouScreen(
                     onClick = { toggle(ROW_LANGUAGE) }
                 )
                 if (expandedRow == ROW_LANGUAGE) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     ChoiceChips(
                         options = listOf(
                             "en" to stringResource(R.string.settings_language_en),
@@ -1548,7 +1570,7 @@ fun YouScreen(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             // Sign out and delete: red rows at the very bottom.
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
@@ -1566,14 +1588,9 @@ fun YouScreen(
                     onClick = { showDeleteConfirm = true }
                 )
                 if (state.deleteAccountFailed) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        stringResource(R.string.settings_account_still_there),
-                        color = TextMuted,
-                        fontSize = 13.sp,
-                        lineHeight = 17.sp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    DisclosureRow(icon = Icons.Filled.Info, text = stringResource(R.string.settings_account_still_there))
+                    Spacer(modifier = Modifier.height(12.dp))
                     BentoButton(
                         text = if (state.isBusy) {
                             stringResource(R.string.settings_deleting)
@@ -1589,12 +1606,7 @@ fun YouScreen(
             }
             if (state.isBusy) {
                 Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    CircularProgressIndicator(color = BentoTeal, modifier = Modifier.size(24.dp))
-                }
+                LoadingRow(stringResource(R.string.common_loading))
             }
         }
     }
@@ -1604,6 +1616,7 @@ fun YouScreen(
         AlertDialog(
             onDismissRequest = { contactPendingDelete = null },
             containerColor = BentoSurface,
+            shape = RoundedCornerShape(24.dp),
             title = {
                 Text(
                     stringResource(R.string.settings_remove_title, pendingDelete.name),
@@ -1619,11 +1632,11 @@ fun YouScreen(
                         viewModel.deleteContact(pendingDelete.id)
                         contactPendingDelete = null
                     }
-                ) { Text(stringResource(R.string.settings_remove), color = DangerText) }
+                ) { Text(stringResource(R.string.settings_remove), color = DangerText, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { contactPendingDelete = null }) {
-                    Text(stringResource(R.string.settings_keep), color = TextSecondary)
+                    Text(stringResource(R.string.settings_keep), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -1640,22 +1653,13 @@ fun YouScreen(
                 }
             },
             containerColor = BentoSurface,
+            shape = RoundedCornerShape(24.dp),
             title = {
                 Text(stringResource(R.string.you_sign_out_title), color = TextPrimary)
             },
             text = {
                 if (state.isSigningOut) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(
-                            color = BentoTeal,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            stringResource(R.string.you_signing_out),
-                            color = TextSecondary
-                        )
-                    }
+                    LoadingRow(stringResource(R.string.you_signing_out))
                 } else if (state.signOutCleanupFailed) {
                     Text(
                         stringResource(R.string.you_sign_out_cleanup_failed),
@@ -1683,7 +1687,10 @@ fun YouScreen(
                                 R.string.settings_sign_out
                             }
                         ),
-                        color = DangerText
+                        color = DangerText,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             },
@@ -1695,7 +1702,7 @@ fun YouScreen(
                     },
                     enabled = !state.isSigningOut
                 ) {
-                    Text(stringResource(R.string.common_cancel), color = TextSecondary)
+                    Text(stringResource(R.string.common_cancel), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -1705,11 +1712,16 @@ fun YouScreen(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             containerColor = BentoSurface,
+            shape = RoundedCornerShape(24.dp),
             title = {
                 Text(stringResource(R.string.settings_delete_title), color = TextPrimary)
             },
             text = {
-                Text(stringResource(R.string.flows_delete_copy), color = TextSecondary)
+                Column {
+                    FactRow(Icons.Filled.Smartphone, stringResource(R.string.delete_phone_t), subtitle = stringResource(R.string.delete_phone_b), showDivider = true)
+                    FactRow(Icons.Filled.CloudOff, stringResource(R.string.delete_cloud_t), subtitle = stringResource(R.string.delete_cloud_b), showDivider = true)
+                    FactRow(Icons.Filled.WarningAmber, stringResource(R.string.delete_undo_t))
+                }
             },
             confirmButton = {
                 TextButton(
@@ -1717,11 +1729,11 @@ fun YouScreen(
                         showDeleteConfirm = false
                         viewModel.confirmDelete()
                     }
-                ) { Text(stringResource(R.string.settings_delete_everything), color = DangerText) }
+                ) { Text(stringResource(R.string.settings_delete_everything), color = DangerText, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text(stringResource(R.string.settings_keep_data), color = TextSecondary)
+                    Text(stringResource(R.string.settings_keep_data), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -1734,6 +1746,7 @@ fun YouScreen(
                 viewModel.dismissDeletePassword()
             },
             containerColor = BentoSurface,
+            shape = RoundedCornerShape(24.dp),
             title = {
                 Text(stringResource(R.string.you_delete_password_title), color = TextPrimary)
             },
@@ -1746,7 +1759,7 @@ fun YouScreen(
                     val deleteError = state.error
                     if (deleteError != null) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(deleteError.resolve(), color = DangerText, fontSize = 13.sp)
+                        Text(deleteError.resolve(), color = DangerText, fontSize = 13.sp, lineHeight = 17.sp)
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
@@ -1755,18 +1768,18 @@ fun YouScreen(
                         label = {
                             Text(
                                 stringResource(R.string.auth_password_label),
-                                color = TextMuted, fontSize = 14.sp
+                                color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp
                             )
                         },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
-                        colors = TextFieldDefaults.colors(
+                        colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = TextPrimary,
                             unfocusedTextColor = TextPrimary,
-                            focusedContainerColor = BentoSurfaceMuted,
+                            focusedContainerColor = BentoSurface,
                             unfocusedContainerColor = BentoSurfaceMuted,
-                            focusedIndicatorColor = BentoTeal,
-                            unfocusedIndicatorColor = BentoBorder,
+                            focusedBorderColor = BentoTeal,
+                            unfocusedBorderColor = BentoBorder,
                             focusedLabelColor = BentoTeal,
                             unfocusedLabelColor = TextMuted,
                             cursorColor = BentoTeal
@@ -1787,7 +1800,10 @@ fun YouScreen(
                 ) {
                     Text(
                         stringResource(R.string.settings_delete_everything),
-                        color = DangerText
+                        color = DangerText,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             },
@@ -1799,7 +1815,7 @@ fun YouScreen(
                     },
                     enabled = !state.isBusy
                 ) {
-                    Text(stringResource(R.string.common_cancel), color = TextSecondary)
+                    Text(stringResource(R.string.common_cancel), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -1814,11 +1830,12 @@ private const val ROW_EXPORT = "export"
 private const val ROW_LANGUAGE = "language"
 
 @Composable
-private fun YouSectionLabel(text: String) {
+private fun EyebrowLabel(text: String) {
     Text(
         text = text.uppercase(),
         color = TextMuted,
         fontSize = 11.sp,
+        lineHeight = 14.sp,
         fontWeight = FontWeight.ExtraBold,
         letterSpacing = 0.8.sp
     )
@@ -1857,11 +1874,21 @@ private fun YouRow(
                 fontSize = 15.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             if (value != null) {
-                Text(value, color = TextMuted, fontSize = 14.sp)
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    value,
+                    color = TextMuted,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.width(8.dp))
             }
             Icon(
                 if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ChevronRight,
@@ -1926,8 +1953,8 @@ private fun ChoiceChips(
     onSelect: (String) -> Unit
 ) {
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         options.forEach { option ->
             val value = option.first
@@ -1946,10 +1973,13 @@ private fun ChoiceChips(
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         label,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                         color = if (isSelected) BentoOnTile else TextPrimary,
                         fontSize = 14.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1967,16 +1997,16 @@ private fun YouTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label, color = TextMuted, fontSize = 14.sp) },
-        placeholder = { Text(placeholder, color = TextFaint, fontSize = 14.sp) },
+        label = { Text(label, color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp) },
+        placeholder = { Text(placeholder, color = TextFaint, fontSize = 14.sp, lineHeight = 20.sp) },
         singleLine = true,
-        colors = TextFieldDefaults.colors(
+        colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = TextPrimary,
             unfocusedTextColor = TextPrimary,
-            focusedContainerColor = BentoSurfaceMuted,
+            focusedContainerColor = BentoSurface,
             unfocusedContainerColor = BentoSurfaceMuted,
-            focusedIndicatorColor = BentoTeal,
-            unfocusedIndicatorColor = BentoBorder,
+            focusedBorderColor = BentoTeal,
+            unfocusedBorderColor = BentoBorder,
             focusedLabelColor = BentoTeal,
             unfocusedLabelColor = TextMuted,
             cursorColor = BentoTeal

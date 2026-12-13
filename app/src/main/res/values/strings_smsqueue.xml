@@ -5,7 +5,6 @@
     <string name="smsqueue_queued">Queued — will retry automatically, not sent yet</string>
     <string name="smsqueue_sent">Sent</string>
     <string name="smsqueue_failed">Failed to send</string>
-    <string name="smsqueue_offline_note">Your SOS text is queued on this phone and will retry automatically — it has not been sent yet. If you can, call 999.</string>
     <string name="smsqueue_queued_count">%1$d of %2$d queued — they will retry automatically</string>
-    <string name="smsqueue_failed_note">This text could not be sent after several tries. Send SOS again, or call 999.</string>
+    <string name="smsqueue_queued_pill">Queued</string>
 </resources>

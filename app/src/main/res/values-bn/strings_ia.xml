@@ -37,7 +37,6 @@
 
     <string name="buddy_watching_you">আপনার উপর নজর রাখছেন</string>
     <string name="buddy_nobody_watching">এখন কেউ আপনার উপর নজর রাখছেন না</string>
-    <string name="buddy_nobody_watching_hint">একটি পরিকল্পনা শুরু করে বাডিকে পাঠান। চেক-ইন মিস করলে তিনি সতর্ক হবেন।</string>
     <string name="buddy_requests_for_you">আপনার জন্য অনুরোধ</string>
     <string name="buddy_you_are_watching">আপনি নজর রাখছেন</string>
     <string name="buddy_trusted_contacts_sos">বিশ্বস্ত যোগাযোগরাও আপনার SOS পান</string>
@@ -48,10 +47,9 @@
     <string name="you_section_app">অ্যাপ</string>
     <string name="you_profile_name_fallback">আপনার প্রোফাইল</string>
     <string name="you_qr_card">আমার QR কার্ড</string>
-    <string name="you_discoverability">কাছের অ্যাডভোকেটদের কাছে দৃশ্যমানতা</string>
+    <string name="you_discoverability">কাছে দৃশ্যমানতা</string>
     <string name="you_on">চালু</string>
     <string name="you_off">বন্ধ</string>
-    <string name="you_phone_not_set">দেওয়া হয়নি</string>
     <string name="you_sos_hold_value">৩ সেকেন্ড ধরে রাখুন</string>
     <string name="you_sos_tap_value">এক ট্যাপ</string>
     <string name="you_delete_account">অ্যাকাউন্ট মুছুন</string>

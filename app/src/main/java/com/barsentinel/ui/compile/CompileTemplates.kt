@@ -28,7 +28,7 @@ object CompileTemplates {
     val all: List<CompileTemplate> = listOf(
         CompileTemplate(
             id = "home_visit",
-            labelRes = R.string.engagement_home_visit,
+            labelRes = R.string.template_home_visit_label,
             descriptionRes = R.string.template_home_visit_desc,
             input = CompilerInput(
                 engagementType = EngagementType.HOME_VISIT,
@@ -43,7 +43,7 @@ object CompileTemplates {
         ),
         CompileTemplate(
             id = "client_meeting",
-            labelRes = R.string.engagement_client_meeting,
+            labelRes = R.string.template_client_meeting_label,
             descriptionRes = R.string.template_client_meeting_desc,
             input = CompilerInput(
                 engagementType = EngagementType.CLIENT_MEETING,
@@ -58,7 +58,7 @@ object CompileTemplates {
         ),
         CompileTemplate(
             id = "hearing_day",
-            labelRes = R.string.engagement_court_hearing,
+            labelRes = R.string.template_hearing_label,
             descriptionRes = R.string.template_hearing_desc,
             input = CompilerInput(
                 engagementType = EngagementType.COURT_HEARING,

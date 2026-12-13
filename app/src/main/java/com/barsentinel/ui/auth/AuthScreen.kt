@@ -7,6 +7,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +28,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -51,6 +57,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoShield
+import com.barsentinel.ui.components.DisclosureRow
+import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BarSentinelShapes
@@ -101,7 +109,7 @@ fun AuthScreen(viewModel: AuthViewModel) {
             .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp)
-            .padding(top = 24.dp, bottom = 24.dp)
+            .padding(top = 24.dp, bottom = 32.dp)
     ) {
         // Focal tile: shield, name and intro on flat teal.
         BentoColumnCard(
@@ -121,14 +129,8 @@ fun AuthScreen(viewModel: AuthViewModel) {
                         "BarSentinel",
                         color = BentoOnTile,
                         fontSize = 30.sp,
+                        lineHeight = 34.sp,
                         fontWeight = FontWeight.ExtraBold
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        stringResource(R.string.auth_intro),
-                        color = BentoOnTileMuted,
-                        fontSize = 14.sp,
-                        lineHeight = 19.sp
                     )
                 }
             }
@@ -136,24 +138,13 @@ fun AuthScreen(viewModel: AuthViewModel) {
         Spacer(modifier = Modifier.height(16.dp))
 
         if (!state.isConfigured) {
-            BentoColumnCard(
-                modifier = Modifier.fillMaxWidth(),
+            MessageRow(
+                icon = Icons.Filled.WarningAmber,
+                title = stringResource(R.string.auth_firebase_not_setup_title),
+                body = stringResource(R.string.auth_firebase_not_setup_body),
                 containerColor = BentoBrickSoft,
-                contentColor = BentoInk
-            ) {
-                Text(
-                    stringResource(R.string.auth_firebase_not_setup_title),
-                    color = BentoInk,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.auth_firebase_not_setup_body),
-                    color = TextSecondary,
-                    fontSize = 14.sp
-                )
-            }
+                contentColor = Danger
+            )
             return@Column
         }
 
@@ -220,16 +211,19 @@ fun AuthScreen(viewModel: AuthViewModel) {
 
         if (state.mode == AuthMode.LOGIN) {
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
+            TextButton(
+                onClick = { viewModel.forgotPassword() },
+                enabled = !state.isBusy,
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                TextButton(
-                    onClick = { viewModel.forgotPassword() },
-                    enabled = !state.isBusy
-                ) {
-                    Text(stringResource(R.string.auth_forgot_password), color = BentoTeal, fontSize = 14.sp)
-                }
+                Text(
+                    stringResource(R.string.auth_forgot_password),
+                    color = BentoTeal,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
@@ -237,50 +231,28 @@ fun AuthScreen(viewModel: AuthViewModel) {
 
         state.error?.let { error ->
             Spacer(modifier = Modifier.height(12.dp))
-            BentoColumnCard(
-                modifier = Modifier.fillMaxWidth(),
+            MessageRow(
+                icon = Icons.Filled.WarningAmber,
+                title = error.resolve(),
                 containerColor = BentoBrickSoft,
                 contentColor = Danger
-            ) {
-                Text(
-                    error.resolve(),
-                    color = Danger,
-                    fontSize = 14.sp,
-                    lineHeight = 19.sp
-                )
-            }
+            )
         }
 
         state.notice?.let { notice ->
             Spacer(modifier = Modifier.height(12.dp))
-            BentoColumnCard(
-                modifier = Modifier.fillMaxWidth(),
+            MessageRow(
+                icon = Icons.Filled.CheckCircle,
+                title = notice.resolve(),
                 containerColor = BentoTealSoft,
                 contentColor = BentoTealDeep
-            ) {
-                Text(
-                    notice.resolve(),
-                    color = BentoTealDeep,
-                    fontSize = 14.sp,
-                    lineHeight = 19.sp
-                )
-            }
+            )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            stringResource(R.string.auth_firebase_note),
-            color = TextFaint,
-            fontSize = 12.sp
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            stringResource(R.string.auth_sign_out_note),
-            color = TextFaint,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
+        DisclosureRow(
+            icon = Icons.Filled.Shield,
+            text = stringResource(R.string.auth_firebase_note)
         )
     }
     }
@@ -310,15 +282,18 @@ private fun ModeSwitch(mode: AuthMode, enabled: Boolean, onModeChange: (AuthMode
                 Box(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = if (option == AuthMode.REGISTER) stringResource(R.string.auth_register) else stringResource(R.string.auth_login),
                         color = if (selected) BentoOnTile else BentoInk,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        textAlign = TextAlign.Center
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -340,8 +315,8 @@ private fun AuthTextField(
         value = value,
         onValueChange = onValueChange,
         enabled = enabled,
-        label = { Text(label, color = TextMuted, fontSize = 14.sp) },
-        placeholder = { Text(placeholder, color = TextFaint, fontSize = 14.sp) },
+        label = { Text(label, color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp) },
+        placeholder = { Text(placeholder, color = TextFaint, fontSize = 14.sp, lineHeight = 20.sp) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         visualTransformation = visualTransformation,

@@ -3,7 +3,7 @@
 
     <!-- Profile -->
     <string name="profile_title">আমার প্রোফাইল</string>
-    <string name="profile_subtitle">আপনার বাডি আপনার সম্পর্কে যা দেখবে। চর্চার তথ্য আপনি এখানে যা লিখবেন তাই — কোনো রেজিস্টারের সঙ্গে যাচাই করা হয় না।</string>
+    <string name="profile_subtitle">নিজের দেওয়া · যাচাই নয়</string>
     <string name="profile_photo">ছবি</string>
     <string name="profile_photo_hint">একটি ছবি আপনার বাডিকে আপনাকে চিনতে সাহায্য করে। এটি এই ফোনেই থাকবে।</string>
     <string name="profile_take_photo">ছবি তুলুন</string>
@@ -16,8 +16,6 @@
     <string name="profile_phone_label">আমার ফোন নম্বর</string>
     <string name="profile_phone_placeholder">01XXXXXXXXX</string>
     <string name="profile_phone_hint">আপনার নিজের নম্বর, যাতে বাডি আপনার সঙ্গে যোগাযোগ করতে পারে। এখানে দিতে না চাইলে ফাঁকা রাখুন।</string>
-    <string name="profile_email_label">ইমেইল</string>
-    <string name="profile_email_hint">এই ইমেইল দিয়ে আপনি সাইন ইন করেছেন। এখান থেকে এটি বদলানো যাবে না।</string>
     <string name="profile_chamber_label">চেম্বার</string>
     <string name="profile_chamber_placeholder">আপনি কোথায় চর্চা করেন, যেমন ঢাকা বার অ্যাসোসিয়েশন</string>
     <string name="profile_areas_label">চর্চার ক্ষেত্র</string>

@@ -123,7 +123,8 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                         onOpenVenues = { navController.navigate(Routes.VENUES) },
                         onOpenSosHistory = { navController.navigate(Routes.SOS_HISTORY) },
                         onOpenTimeline = { id -> navController.navigate(Routes.timeline(id)) },
-                        onOpenSos = { id -> navController.navigate(Routes.sos(id)) }
+                        onOpenSos = { id -> navController.navigate(Routes.sos(id)) },
+                        onOpenPlans = { switchTab(Routes.ENVELOPES) }
                     )
                 }
                 composable(Routes.ENVELOPES) {
@@ -246,7 +247,12 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                     )
                 }
                 composable(Routes.COMPILE) {
-                    CompileFlowScreen(onExit = { navController.popBackStack() })
+                    CompileFlowScreen(
+                        onExit = { navController.popBackStack() },
+                        onOpenSavedPlan = { id ->
+                            navController.navigate(Routes.envelopeDetail(id))
+                        }
+                    )
                 }
                 composable(Routes.ENVELOPE_DETAIL) { backStackEntry ->
                     val envelopeId = backStackEntry.arguments?.getString("envelopeId").orEmpty()
@@ -256,7 +262,8 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                         onOpenTimeline = { id -> navController.navigate(Routes.timeline(id)) },
                         onReportChange = { id -> navController.navigate(Routes.invalidationDiff(id)) },
                         onReportIncident = { id -> navController.navigate(Routes.incidentForm(id)) },
-                        onOpenSos = { navController.navigate(Routes.sos(envelopeId)) }
+                        onOpenSos = { navController.navigate(Routes.sos(envelopeId)) },
+                        onAddTrustedContact = { switchTab(Routes.you("contacts")) }
                     )
                 }
                 composable(Routes.INVALIDATION_DIFF) { backStackEntry ->

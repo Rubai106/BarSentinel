@@ -97,7 +97,7 @@ private fun decodeAvatarPhoto(path: String): Bitmap? = runCatching {
     BitmapFactory.decodeFile(path, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
     var sample = 1
-    while (bounds.outWidth / (sample * 2) >= AVATAR_DECODE_PX &&
+    while (bounds.outWidth / (sample * 2) >= AVATAR_DECODE_PX ||
         bounds.outHeight / (sample * 2) >= AVATAR_DECODE_PX
     ) {
         sample *= 2

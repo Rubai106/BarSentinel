@@ -123,7 +123,7 @@ fun BarSentinelBottomBar(
                     Column(
                         modifier = Modifier
                             .heightIn(min = 56.dp)
-                            .padding(horizontal = 4.dp, vertical = 7.dp),
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {

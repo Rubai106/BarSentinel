@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -51,6 +53,8 @@ import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
+import com.barsentinel.ui.components.EmptyState
+import com.barsentinel.ui.components.LoadingRow
 
 /**
  * Envelopes list (Feature 1). Every envelope the advocate has saved, latest
@@ -88,55 +92,32 @@ fun EnvelopesScreen(
             Text(
                 stringResource(R.string.envelopes_title),
                 color = BentoInk,
-                fontSize = 28.sp,
+                fontSize = 30.sp,
+                lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(16.dp))
 
             if (state.isLoading) {
-                Text(
-                    stringResource(R.string.common_loading),
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                    color = TextSecondary,
-                    fontSize = 14.sp
-                )
+                LoadingRow(stringResource(R.string.common_loading))
             } else if (state.envelopes.isEmpty()) {
-                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        stringResource(R.string.envelopes_none),
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                        color = TextPrimary,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.home_no_live_hint),
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                        color = TextSecondary,
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    BentoButton(
-                        text = stringResource(R.string.envelopes_start),
-                        onClick = onStartEnvelope,
-                        containerColor = BentoMustard,
-                        contentColor = BentoMustardInk
-                    )
-                }
+                EmptyState(
+                    icon = Icons.Filled.Description,
+                    title = stringResource(R.string.envelopes_none),
+                    actionLabel = stringResource(R.string.envelopes_start),
+                    onAction = onStartEnvelope
+                )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     state.envelopes.forEach { envelope ->
                         EnvelopeTile(
                             envelope = envelope,
+                            unsent = envelope.id in state.unsentIds,
                             onClick = { onOpenEnvelope(envelope.id) }
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 BentoButton(
                     text = stringResource(R.string.envelopes_start),
                     onClick = onStartEnvelope,
@@ -149,7 +130,7 @@ fun EnvelopesScreen(
 }
 
 @Composable
-private fun EnvelopeTile(envelope: EnvelopeEntity, onClick: () -> Unit) {
+private fun EnvelopeTile(envelope: EnvelopeEntity, unsent: Boolean, onClick: () -> Unit) {
     val label = when (envelope.status) {
         "LIVE", "ACTIVE" -> stringResource(R.string.status_live)
         "PROPOSED" -> stringResource(R.string.status_proposed)
@@ -219,17 +200,19 @@ private fun EnvelopeTile(envelope: EnvelopeEntity, onClick: () -> Unit) {
                 stringResource(R.string.common_version, envelope.version),
                 color = secondaryColor,
                 fontSize = 12.sp,
+                lineHeight = 16.sp,
                 fontWeight = FontWeight.Bold
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
             color = titleColor,
             fontSize = 18.sp,
+            lineHeight = 23.sp,
             fontWeight = FontWeight.ExtraBold
         )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             stringResource(
                 R.string.envelopes_row_times,
@@ -238,8 +221,18 @@ private fun EnvelopeTile(envelope: EnvelopeEntity, onClick: () -> Unit) {
                 envelope.intervalMinutes
             ),
             color = secondaryColor,
-            fontSize = 13.sp
+            fontSize = 13.sp, lineHeight = 17.sp
         )
+        if (unsent) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.envelope_not_sent_line),
+                color = BentoMustardInk,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 

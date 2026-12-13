@@ -24,6 +24,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +43,8 @@ import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.components.EmptyState
+import com.barsentinel.ui.components.EyebrowLabel
 import com.barsentinel.ui.components.ProfileAvatar
 import com.barsentinel.ui.home.HomeUiState
 import com.barsentinel.ui.home.HomeViewModel
@@ -70,6 +75,14 @@ fun BuddyScreen(
         factory = HomeViewModelFactory(app.container)
     )
     val homeState by homeViewModel.state.collectAsState()
+    var incomingLoading by remember { mutableStateOf(true) }
+    var incomingUnavailable by remember { mutableStateOf(false) }
+    val nobodyWatching = when (val hs = homeState) {
+        is HomeUiState.Live -> hs.buddyName.isNullOrBlank()
+        is HomeUiState.Escalating -> hs.buddyName.isNullOrBlank()
+        is HomeUiState.Proposed -> hs.buddyName.isNullOrBlank()
+        else -> true
+    }
 
     // Re-read the buddy acceptance on entry: a decision may have
     // landed while another tab was in front.
@@ -108,15 +121,25 @@ fun BuddyScreen(
             WatchingYouHero(homeState)
             Spacer(modifier = Modifier.height(20.dp))
 
-            SectionLabel(stringResource(R.string.buddy_requests_for_you))
-            Spacer(modifier = Modifier.height(10.dp))
-            BuddyIncomingContent(onOpenProfile = onOpenProfile)
+            EyebrowLabel(stringResource(R.string.buddy_requests_for_you))
+            Spacer(modifier = Modifier.height(8.dp))
+            BuddyIncomingContent(
+                onOpenProfile = onOpenProfile,
+                onStatus = { loading, unavailable ->
+                    incomingLoading = loading
+                    incomingUnavailable = unavailable
+                }
+            )
             Spacer(modifier = Modifier.height(20.dp))
 
-            SectionLabel(stringResource(R.string.buddy_you_are_watching))
-            Spacer(modifier = Modifier.height(10.dp))
-            BuddyWatchingContent()
-            Spacer(modifier = Modifier.height(14.dp))
+            EyebrowLabel(stringResource(R.string.buddy_you_are_watching))
+            Spacer(modifier = Modifier.height(8.dp))
+            BuddyWatchingContent(
+                suppressLoading = incomingLoading,
+                suppressUnavailable = incomingUnavailable,
+                suppressEmpty = nobodyWatching
+            )
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Trusted contacts also receive the SOS message; the editor
             // lives under You, this tile is the signpost.
@@ -150,17 +173,6 @@ fun BuddyScreen(
     }
 }
 
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        color = TextMuted,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = 0.8.sp
-    )
-}
-
 /**
  * Who watches the current plan, from the same state Home shows.
  * "Watching" only when this exact version was really accepted; a
@@ -181,22 +193,7 @@ private fun WatchingYouHero(state: HomeUiState) {
         else -> null
     }
     if (buddyName.isNullOrBlank()) {
-        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = stringResource(R.string.buddy_nobody_watching),
-                color = TextPrimary,
-                fontSize = 16.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.buddy_nobody_watching_hint),
-                color = TextMuted,
-                fontSize = 13.sp,
-                lineHeight = 17.sp
-            )
-        }
+        EmptyState(icon = Icons.Filled.Group, title = stringResource(R.string.buddy_nobody_watching))
         return
     }
     if (acceptance != "ACCEPTED") {
@@ -232,11 +229,11 @@ private fun WatchingYouHero(state: HomeUiState) {
             containerColor = BentoMustard,
             contentColor = BentoMustardInk
         )
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             ProfileAvatar(
                 name = buddyName,
-                size = 46.dp,
+                size = 48.dp,
                 containerColor = BentoSurface,
                 contentColor = BentoTeal
             )

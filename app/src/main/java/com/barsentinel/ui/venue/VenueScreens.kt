@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -26,6 +28,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -67,6 +71,9 @@ import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.engagementLabel
 import com.barsentinel.ui.incidentCategoryLabel
+import com.barsentinel.ui.theme.TextFaint
+import com.barsentinel.ui.theme.TextPrimary
+import com.barsentinel.ui.theme.TextSecondary
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoBackground
@@ -79,8 +86,9 @@ import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.TextMuted
-import com.barsentinel.ui.theme.TextPrimary
-import com.barsentinel.ui.theme.TextSecondary
+import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.EmptyState
 import java.text.DateFormat
 import java.util.Date
 import java.util.TimeZone
@@ -264,7 +272,7 @@ internal fun VenueScaffold(
             .background(BentoBackground),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
+        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start).padding(start = 10.dp)) {
             Icon(
                 Icons.Filled.ArrowBack,
                 contentDescription = stringResource(R.string.common_back),
@@ -292,14 +300,7 @@ internal fun VenueScaffold(
 
 @Composable
 internal fun VenueLoading() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 48.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        CircularProgressIndicator(color = BentoTeal)
-    }
+    LoadingRow(stringResource(R.string.common_loading), modifier = Modifier.padding(vertical = 48.dp))
 }
 
 /**
@@ -381,14 +382,17 @@ fun VenuesScreen(
             lineHeight = 34.sp,
             fontWeight = FontWeight.ExtraBold
         )
-        Spacer(modifier = Modifier.height(6.dp))
-        // The honesty line, once.
-        Text(
-            stringResource(R.string.venues_subtitle),
-            color = TextMuted,
-            fontSize = 14.sp,
-            lineHeight = 19.sp
-        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Shield, contentDescription = null, tint = BentoTeal, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            BentoPill(
+                text = stringResource(R.string.venues_subtitle),
+                containerColor = BentoTealSoft,
+                contentColor = BentoTeal,
+                showDot = false
+            )
+        }
         Spacer(modifier = Modifier.height(16.dp))
         // The one obvious action.
         BentoButton(
@@ -401,24 +405,7 @@ fun VenuesScreen(
 
         when {
             state.isLoading -> VenueLoading()
-            state.venues.isEmpty() -> BentoColumnCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = BentoMustardSoft,
-                contentColor = BentoMustardInk
-            ) {
-                BentoIconChip(
-                    icon = Icons.Filled.Place,
-                    containerColor = BentoSurface,
-                    contentColor = BentoMustardInk
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    stringResource(R.string.venues_empty),
-                    color = BentoMustardInk,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp
-                )
-            }
+            state.venues.isEmpty() -> EmptyState(icon = Icons.Filled.Place, title = stringResource(R.string.venues_empty))
             else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 state.venues.forEach { venue ->
                     val pillText = when {
@@ -439,7 +426,7 @@ fun VenuesScreen(
                                 containerColor = BentoTealSoft,
                                 contentColor = BentoTeal
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     venue.name,
@@ -449,16 +436,16 @@ fun VenuesScreen(
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 if (venue.area.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         venue.area,
                                         color = TextMuted,
                                         fontSize = 13.sp,
-                                        lineHeight = 18.sp
+                                        lineHeight = 17.sp
                                     )
                                 }
                                 venue.lastVisitedEpochMillis?.let { lastVisited ->
-                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         stringResource(
                                             R.string.venues_last_visited,
@@ -466,14 +453,14 @@ fun VenuesScreen(
                                         ),
                                         color = TextMuted,
                                         fontSize = 13.sp,
-                                        lineHeight = 18.sp
+                                        lineHeight = 17.sp
                                     )
                                 }
                             }
                             Icon(
                                 Icons.Filled.ChevronRight,
                                 contentDescription = null,
-                                tint = TextMuted
+                                tint = TextFaint
                             )
                         }
                         if (pillText != null) {
@@ -516,14 +503,7 @@ fun VenueDetailScreen(
             // Also covers the moment after delete, before onBack runs:
             // the row is gone, but that is not a "not found".
             state.isLoading || state.deleted -> VenueLoading()
-            venue == null -> BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    stringResource(R.string.venues_not_found),
-                    color = TextSecondary,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp
-                )
-            }
+            venue == null -> MessageRow(icon = Icons.Filled.Place, title = stringResource(R.string.venues_not_found))
             else -> {
                 // Focal teal tile: the place itself.
                 BentoColumnCard(
@@ -541,41 +521,35 @@ fun VenueDetailScreen(
                         venue.name,
                         color = BentoOnTile,
                         fontSize = 26.sp,
-                        lineHeight = 31.sp,
+                        lineHeight = 32.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     if (venue.area.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(5.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             venue.area,
                             color = BentoOnTileMuted,
                             fontSize = 14.sp,
-                            lineHeight = 19.sp
+                            lineHeight = 20.sp
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        stringResource(R.string.venues_notes_label),
-                        color = BentoInk,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    if (venue.notes.isBlank()) {
+                if (venue.notes.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            stringResource(R.string.venues_no_notes),
-                            color = TextMuted,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp
+                            stringResource(R.string.venues_notes_label),
+                            color = BentoInk,
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Bold
                         )
-                    } else {
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             venue.notes,
                             color = BentoInk,
                             fontSize = 15.sp,
-                            lineHeight = 22.sp
+                            lineHeight = 20.sp
                         )
                     }
                 }
@@ -599,7 +573,7 @@ fun VenueDetailScreen(
                                     ),
                                     color = BentoInk,
                                     fontSize = 14.sp,
-                                    lineHeight = 19.sp,
+                                    lineHeight = 20.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -620,7 +594,7 @@ fun VenueDetailScreen(
                                     linkLabel,
                                     color = BentoInk,
                                     fontSize = 14.sp,
-                                    lineHeight = 19.sp,
+                                    lineHeight = 20.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -631,22 +605,10 @@ fun VenueDetailScreen(
 
                 if (state.deleteFailed) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    BentoColumnCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = BentoBrickSoft,
-                        contentColor = BentoBrick
-                    ) {
-                        Text(
-                            stringResource(R.string.venues_delete_failed),
-                            color = BentoBrick,
-                            fontSize = 14.sp,
-                            lineHeight = 19.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    MessageRow(icon = Icons.Filled.WarningAmber, title = stringResource(R.string.venues_delete_failed), containerColor = BentoBrickSoft, contentColor = BentoBrick)
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(16.dp))
                 // The one obvious action.
                 BentoButton(
                     text = stringResource(R.string.venues_edit),
@@ -654,11 +616,14 @@ fun VenueDetailScreen(
                     containerColor = BentoTeal,
                     contentColor = BentoOnTile
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 TextButton(
                     onClick = { showDeleteConfirm = true },
                     enabled = !state.isDeleting,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(50)
                 ) {
                     Icon(
                         Icons.Filled.Delete,
@@ -671,6 +636,7 @@ fun VenueDetailScreen(
                         stringResource(R.string.venues_delete),
                         color = BentoBrick,
                         fontSize = 14.sp,
+                        lineHeight = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -678,9 +644,11 @@ fun VenueDetailScreen(
                 if (showDeleteConfirm) {
                     AlertDialog(
                         onDismissRequest = { showDeleteConfirm = false },
-                        title = { Text(stringResource(R.string.venues_delete_title)) },
+                        containerColor = BentoSurface,
+                        shape = RoundedCornerShape(24.dp),
+                        title = { Text(stringResource(R.string.venues_delete_title), color = TextPrimary) },
                         text = {
-                            Text(stringResource(R.string.venues_delete_body, venue.name))
+                            Text(stringResource(R.string.venues_delete_body, venue.name), color = TextSecondary)
                         },
                         confirmButton = {
                             TextButton(
@@ -692,6 +660,8 @@ fun VenueDetailScreen(
                                 Text(
                                     stringResource(R.string.venues_delete),
                                     color = BentoBrick,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -700,7 +670,10 @@ fun VenueDetailScreen(
                             TextButton(onClick = { showDeleteConfirm = false }) {
                                 Text(
                                     stringResource(R.string.common_cancel),
-                                    color = TextMuted
+                                    color = TextSecondary,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }

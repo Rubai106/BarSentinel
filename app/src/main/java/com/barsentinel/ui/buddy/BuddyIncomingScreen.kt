@@ -13,8 +13,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -61,6 +74,11 @@ import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
+import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.FactRow
+import com.barsentinel.ui.components.EmptyState
+import com.barsentinel.ui.components.DisclosureRow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -232,7 +250,8 @@ class BuddyIncomingViewModelFactory(
  */
 @Composable
 fun BuddyIncomingContent(
-    onOpenProfile: () -> Unit
+    onOpenProfile: () -> Unit,
+    onStatus: (Boolean, Boolean) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
@@ -241,6 +260,9 @@ fun BuddyIncomingContent(
     )
     val state by viewModel.state.collectAsState()
     val stateValue = state
+    LaunchedEffect(stateValue.isLoading, stateValue.listUnavailable) {
+        onStatus(stateValue.isLoading, stateValue.listUnavailable)
+    }
     var notificationsGranted by remember {
         mutableStateOf(hasNotificationPermission(context))
     }
@@ -263,74 +285,41 @@ fun BuddyIncomingContent(
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         !notificationsGranted
     ) {
-        BentoColumnCard(
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = BentoMustardSoft
-        ) {
-            Text(
-                stringResource(R.string.buddy_incoming_notify),
-                color = BentoMustardInk, fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            BentoButton(
-                text = stringResource(R.string.buddy_incoming_allow_notify),
-                onClick = {
-                    notificationLauncher.launch(
-                        Manifest.permission.POST_NOTIFICATIONS
-                    )
-                }
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
+        MessageRow(
+            icon = Icons.Filled.Notifications,
+            title = stringResource(R.string.buddy_incoming_notify),
+            actionLabel = stringResource(R.string.buddy_incoming_allow_notify),
+            onAction = {
+                notificationLauncher.launch(
+                    Manifest.permission.POST_NOTIFICATIONS
+                )
+            }
+        )
+        Spacer(modifier = Modifier.height(12.dp))
     }
 
     if (stateValue.isLoading) {
-        Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
+        LoadingRow(stringResource(R.string.common_loading))
     } else if (stateValue.myPhoneNormalized.isBlank()) {
-        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                stringResource(R.string.buddy_incoming_save_phone),
-                color = TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.buddy_incoming_save_phone_hint),
-                color = TextSecondary,
-                fontSize = 13.sp
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            BentoButton(text = stringResource(R.string.buddy_incoming_open_profile), onClick = onOpenProfile)
-        }
+        MessageRow(
+            icon = Icons.Filled.Phone,
+            title = stringResource(R.string.buddy_incoming_save_phone),
+            body = stringResource(R.string.buddy_incoming_save_phone_hint),
+            actionLabel = stringResource(R.string.buddy_incoming_open_profile),
+            onAction = onOpenProfile,
+            containerColor = BentoSurfaceMuted,
+            contentColor = TextPrimary
+        )
     } else if (stateValue.listUnavailable) {
-        BentoColumnCard(
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = BentoBrickSoft
-        ) {
-            Text(
-                stringResource(R.string.buddy_incoming_unavailable),
-                color = TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.buddy_incoming_unavailable_hint),
-                color = TextSecondary,
-                fontSize = 13.sp
-            )
-        }
+        MessageRow(
+            icon = Icons.Filled.WifiOff,
+            title = stringResource(R.string.buddy_incoming_unavailable),
+            body = stringResource(R.string.buddy_incoming_unavailable_hint),
+            containerColor = BentoBrickSoft,
+            contentColor = BentoBrick
+        )
     } else if (stateValue.incoming.isEmpty()) {
-        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                stringResource(R.string.buddy_incoming_none),
-                color = TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        EmptyState(icon = Icons.Filled.Group, title = stringResource(R.string.buddy_incoming_none))
     } else {
         stateValue.incoming.forEach { proposal ->
             val working = stateValue.workingProposalId == proposal.id
@@ -340,37 +329,34 @@ fun BuddyIncomingContent(
                     containerColor = BentoMustardSoft,
                     contentColor = BentoMustardInk
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     proposal.advocateName,
                     color = TextPrimary,
                     fontSize = 20.sp,
+                    lineHeight = 25.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     "${engagementLabel(proposal.envelopeType)} · ${proposal.areaLabel}",
                     color = TextSecondary,
-                    fontSize = 14.sp
+                    fontSize = 14.sp, lineHeight = 20.sp
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                IncomingRow(stringResource(R.string.envelope_detail_starts), formatLocalTime(proposal.startEpochMillis))
-                IncomingRow(stringResource(R.string.envelope_detail_expected_end), formatLocalTime(proposal.expectedEndEpochMillis))
-                IncomingRow(stringResource(R.string.envelope_detail_checkin_every), stringResource(R.string.common_minutes, proposal.intervalMinutes))
-                IncomingRow(stringResource(R.string.envelope_detail_tier), tierLabel(proposal.tier))
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    stringResource(R.string.buddy_incoming_privacy),
-                    color = TextMuted,
-                    fontSize = 13.sp
-                )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+                FactRow(Icons.Filled.Schedule, stringResource(R.string.envelope_detail_starts), value = formatLocalTime(proposal.startEpochMillis), showDivider = true)
+                FactRow(Icons.Filled.Event, stringResource(R.string.envelope_detail_expected_end), value = formatLocalTime(proposal.expectedEndEpochMillis), showDivider = true)
+                FactRow(Icons.Filled.Timer, stringResource(R.string.envelope_detail_checkin_every), value = stringResource(R.string.common_minutes, proposal.intervalMinutes), showDivider = true)
+                FactRow(Icons.Filled.Shield, stringResource(R.string.envelope_detail_tier), value = tierLabel(proposal.tier))
+                Spacer(modifier = Modifier.height(12.dp))
+                DisclosureRow(icon = Icons.Filled.VisibilityOff, text = stringResource(R.string.buddy_incoming_privacy))
+                Spacer(modifier = Modifier.height(12.dp))
                 BentoButton(
                     text = if (working) stringResource(R.string.buddy_incoming_working) else stringResource(R.string.buddy_incoming_accept),
                     onClick = { viewModel.accept(proposal) },
                     enabled = !working && stateValue.workingProposalId == null
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 BentoButton(
                     text = stringResource(R.string.buddy_incoming_decline),
                     onClick = { viewModel.decline(proposal) },
@@ -379,67 +365,23 @@ fun BuddyIncomingContent(
                     contentColor = BentoSlate
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 
     val incomingError = stateValue.error
     if (incomingError != null) {
         Spacer(modifier = Modifier.height(4.dp))
-        BentoColumnCard(
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = BentoBrickSoft
-        ) {
-            Text(
-                incomingError.resolve(),
-                color = BentoBrick,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        MessageRow(icon = Icons.Filled.WarningAmber, title = incomingError.resolve(), containerColor = BentoBrickSoft, contentColor = BentoBrick)
         Spacer(modifier = Modifier.height(8.dp))
     }
     val incomingConfirmation = stateValue.confirmation
     if (incomingConfirmation != null) {
         Spacer(modifier = Modifier.height(4.dp))
-        BentoColumnCard(
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = BentoTealSoft
-        ) {
-            Text(
-                incomingConfirmation.resolve(),
-                color = BentoTeal,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        MessageRow(icon = Icons.Filled.CheckCircle, title = incomingConfirmation.resolve(), containerColor = BentoTealSoft, contentColor = BentoTeal)
         Spacer(modifier = Modifier.height(8.dp))
     }
 
-    }
-}
-
-@Composable
-private fun IncomingRow(label: String, value: String) {
-    // Both sides share the row equally: the label wraps inside its half
-    // and the value wraps right-aligned inside its half. An unweighted
-    // value would take its full width first and crush a long Bangla
-    // label (or a 200% font scale) into a sliver.
-    Row(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            label,
-            color = TextMuted,
-            fontSize = 14.sp,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            value,
-            color = TextPrimary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-            textAlign = TextAlign.End
-        )
     }
 }
 

@@ -20,8 +20,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +62,7 @@ import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.theme.BentoBrick
 import com.barsentinel.ui.theme.BentoBrickSoft
 import com.barsentinel.ui.theme.BentoMustard
+import com.barsentinel.ui.theme.BentoMustardSoft
 import com.barsentinel.ui.theme.BentoMustardInk
 import com.barsentinel.ui.theme.BentoSlate
 import com.barsentinel.ui.theme.BentoSos
@@ -63,6 +73,10 @@ import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
+import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.FactRow
+import com.barsentinel.ui.components.EmptyState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -220,7 +234,11 @@ class BuddyWatchingViewModelFactory(
  * when its number is missing. No number is invented here.
  */
 @Composable
-fun BuddyWatchingContent() {
+fun BuddyWatchingContent(
+    suppressLoading: Boolean = false,
+    suppressUnavailable: Boolean = false,
+    suppressEmpty: Boolean = false
+) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
     val viewModel: BuddyWatchingViewModel = viewModel(
@@ -234,39 +252,20 @@ fun BuddyWatchingContent() {
     // section above — not repeated here.
     Column(modifier = Modifier.fillMaxWidth()) {
     if (stateValue.isLoading) {
-        Text(stringResource(R.string.common_loading), color = TextSecondary, fontSize = 14.sp)
+        if (!suppressLoading) LoadingRow(stringResource(R.string.common_loading))
     } else if (stateValue.listUnavailable) {
-        BentoColumnCard(
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = BentoBrickSoft
-        ) {
-            Text(
-                stringResource(R.string.buddy_watching_unavailable),
-                color = TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.buddy_watching_unavailable_hint),
-                color = TextSecondary,
-                fontSize = 13.sp
+        if (!suppressUnavailable) {
+            MessageRow(
+                icon = Icons.Filled.WifiOff,
+                title = stringResource(R.string.buddy_watching_unavailable),
+                body = stringResource(R.string.buddy_watching_unavailable_hint),
+                containerColor = BentoBrickSoft,
+                contentColor = BentoBrick
             )
         }
     } else if (stateValue.items.isEmpty()) {
-        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                stringResource(R.string.buddy_watching_none),
-                color = TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                stringResource(R.string.buddy_watching_none_hint),
-                color = TextSecondary,
-                fontSize = 13.sp
-            )
+        if (!suppressEmpty) {
+            EmptyState(icon = Icons.Filled.Group, title = stringResource(R.string.buddy_watching_none))
         }
     } else {
         stateValue.items.forEach { item ->
@@ -277,18 +276,18 @@ fun BuddyWatchingContent() {
                     mapsError = openInMaps(context, lat, lng)
                 }
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 
     val mapsErrorValue = mapsError
     if (mapsErrorValue != null) {
-        Text(mapsErrorValue.resolve(), color = BentoBrick, fontSize = 13.sp)
+        MessageRow(icon = Icons.Filled.WarningAmber, title = mapsErrorValue.resolve(), containerColor = BentoBrickSoft, contentColor = BentoBrick)
         Spacer(modifier = Modifier.height(8.dp))
     }
     val watchingError = stateValue.error
     if (watchingError != null) {
-        Text(watchingError.resolve(), color = BentoBrick, fontSize = 13.sp)
+        MessageRow(icon = Icons.Filled.WarningAmber, title = watchingError.resolve(), containerColor = BentoBrickSoft, contentColor = BentoBrick)
     }
     }
 }
@@ -338,6 +337,7 @@ private fun WatchingCard(
             tierLabel(proposal.tier),
             color = onFocalSecondary,
             fontSize = 12.sp,
+            lineHeight = 16.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier
                 .weight(1f)
@@ -347,83 +347,68 @@ private fun WatchingCard(
             overflow = TextOverflow.Ellipsis
         )
     }
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(12.dp))
     Text(
         proposal.advocateName,
         color = onFocal,
         fontSize = 20.sp,
+        lineHeight = 25.sp,
         fontWeight = FontWeight.ExtraBold
     )
     Spacer(modifier = Modifier.height(2.dp))
     Text(
         "${engagementLabel(proposal.envelopeType)} · ${proposal.areaLabel}",
         color = onFocalSecondary,
-        fontSize = 14.sp
+        fontSize = 14.sp, lineHeight = 20.sp
     )
     if (isSos) {
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             stringResource(R.string.buddy_watching_sos, proposal.advocateName),
             color = BentoOnTile,
             fontSize = 15.sp,
+            lineHeight = 20.sp,
             fontWeight = FontWeight.ExtraBold
         )
     } else if (isMissed) {
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             stringResource(R.string.buddy_watching_missed),
             color = BentoBrick,
             fontSize = 14.sp,
+            lineHeight = 20.sp,
             fontWeight = FontWeight.Bold
         )
     }
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-            WatchingRow(stringResource(R.string.buddy_watching_last_checkin), mirror?.lastCheckInAtEpochMillis?.let { formatLocalTime(it) } ?: stringResource(R.string.buddy_watching_not_yet))
-            WatchingRow(stringResource(R.string.buddy_watching_next_due), mirror?.nextCheckInDueEpochMillis?.let { formatLocalTime(it) } ?: stringResource(R.string.buddy_watching_not_yet))
+            FactRow(Icons.Filled.Schedule, stringResource(R.string.buddy_watching_last_checkin), value = mirror?.lastCheckInAtEpochMillis?.let { formatLocalTime(it) } ?: stringResource(R.string.buddy_watching_not_yet), showDivider = true)
+            FactRow(Icons.Filled.Timer, stringResource(R.string.buddy_watching_next_due), value = mirror?.nextCheckInDueEpochMillis?.let { formatLocalTime(it) } ?: stringResource(R.string.buddy_watching_not_yet), showDivider = true)
             Spacer(modifier = Modifier.height(12.dp))
 
             if (isSharingLive && lastLat != null && lastLng != null) {
-                Text(
-                    stringResource(R.string.buddy_watching_live_sharing),
-                    color = BentoTeal,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.buddy_watching_live_location, lastLat, lastLng),
-                    color = TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.buddy_watching_sharing_cadence),
-                    color = TextMuted,
-                    fontSize = 13.sp
-                )
-                if (ageMinutes != null) {
-                    Text(
-                        if (ageMinutes <= 0L) {
-                            stringResource(R.string.buddy_watching_updated_just_now)
-                        } else {
-                            stringResource(
-                                R.string.buddy_watching_updated_minutes_ago,
-                                ageMinutes.toInt()
-                            )
-                        },
-                        color = TextMuted, fontSize = 13.sp
-                    )
+                val updatedText = ageMinutes?.let {
+                    if (it <= 0L) stringResource(R.string.buddy_watching_updated_just_now)
+                    else stringResource(R.string.buddy_watching_updated_minutes_ago, it.toInt())
                 }
+                FactRow(
+                    icon = Icons.Filled.LocationOn,
+                    title = stringResource(R.string.buddy_location_live_label),
+                    subtitle = stringResource(R.string.buddy_watching_sharing_cadence) +
+                        (updatedText?.let { " · " + it } ?: ""),
+                    value = stringResource(R.string.buddy_coords, lastLat, lastLng)
+                )
                 if (approximate) {
-                    Text(
-                        stringResource(R.string.buddy_watching_approximate),
-                        color = TextMuted, fontSize = 13.sp
+                    Spacer(modifier = Modifier.height(6.dp))
+                    BentoPill(
+                        text = stringResource(R.string.buddy_watching_approximate),
+                        containerColor = BentoMustardSoft,
+                        contentColor = BentoMustardInk,
+                        showDot = false
                     )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 BentoButton(
                     text = stringResource(R.string.buddy_watching_open_maps),
                     onClick = { onOpenInMaps(lastLat, lastLng) }
@@ -431,48 +416,42 @@ private fun WatchingCard(
             } else if (!showLocation) {
                 // Healthy or not sharing: no location is shown, exactly
                 // as before — this line is the whole location story.
-                Text(
-                    stringResource(R.string.buddy_watching_no_map),
-                    color = TextMuted,
-                    fontSize = 13.sp
+                BentoPill(
+                    text = stringResource(R.string.buddy_watching_no_map),
+                    containerColor = BentoSurfaceMuted,
+                    contentColor = BentoSlate,
+                    showDot = false
                 )
             } else {
                 if (lastLat != null && lastLng != null) {
-                    Text(
-                        stringResource(R.string.buddy_watching_last_location, lastLat, lastLng),
-                        color = TextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
+                    val updatedText = ageMinutes?.let {
+                        if (it <= 0L) stringResource(R.string.buddy_watching_updated_just_now)
+                        else stringResource(R.string.buddy_watching_updated_minutes_ago, it.toInt())
+                    }
+                    FactRow(
+                        icon = Icons.Filled.LocationOn,
+                        title = stringResource(R.string.buddy_location_last_label),
+                        subtitle = updatedText,
+                        value = stringResource(R.string.buddy_coords, lastLat, lastLng)
                     )
-                    if (ageMinutes != null) {
-                        Text(
-                            if (ageMinutes <= 0L) {
-                                stringResource(R.string.buddy_watching_updated_just_now)
-                            } else {
-                                stringResource(
-                                    R.string.buddy_watching_updated_minutes_ago,
-                                    ageMinutes.toInt()
-                                )
-                            },
-                            color = TextMuted, fontSize = 13.sp
-                        )
-                    }
                     if (approximate) {
-                        Text(
-                            stringResource(R.string.buddy_watching_approximate),
-                            color = TextMuted, fontSize = 13.sp
+                        Spacer(modifier = Modifier.height(6.dp))
+                        BentoPill(
+                            text = stringResource(R.string.buddy_watching_approximate),
+                            containerColor = BentoMustardSoft,
+                            contentColor = BentoMustardInk,
+                            showDot = false
                         )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     BentoButton(
                         text = stringResource(R.string.buddy_watching_open_maps),
                         onClick = { onOpenInMaps(lastLat, lastLng) }
                     )
                 } else {
-                    Text(
-                        stringResource(R.string.buddy_watching_location_unavailable),
-                        color = TextSecondary,
-                        fontSize = 14.sp
+                    FactRow(
+                        icon = Icons.Filled.VisibilityOff,
+                        title = stringResource(R.string.buddy_watching_location_unavailable)
                     )
                 }
             }
@@ -488,31 +467,9 @@ private fun WatchingCard(
 }
 
 @Composable
-private fun WatchingRow(label: String, value: String) {
-    // Both sides share the row equally: the label wraps inside its half
-    // and the value wraps right-aligned inside its half. An unweighted
-    // value would take its full width first and crush a long Bangla
-    // label (or a 200% font scale) into a sliver.
-    Row(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            label,
-            color = TextMuted,
-            fontSize = 14.sp,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            value,
-            color = TextPrimary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-            textAlign = TextAlign.End
-        )
-    }
-}
-
-@Composable
 private fun StatusPill(mirror: EnvelopeMirror?, isSos: Boolean, isMissed: Boolean) {
+    // SOS/missed lines below carry the state; no duplicate pill.
+    if (isSos || isMissed) return
     // Mustard LIVE, white SOS, brick missed, muted waiting/closed.
     val labelAndColors = when {
         isSos -> Triple(

@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.theme.BentoBrick
 import com.barsentinel.ui.theme.BentoBrickSoft
 import com.barsentinel.ui.theme.BentoInk
@@ -78,7 +80,7 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
             .fillMaxSize()
             .background(BentoBackground)
     ) {
-        IconButton(onClick = onBack) {
+        IconButton(onClick = onBack, modifier = Modifier.padding(start = 10.dp)) {
             Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }
         Column(
@@ -98,26 +100,14 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
             Text(
                 stringResource(R.string.timeline_title),
                 color = TextPrimary,
-                fontSize = 26.sp,
+                fontSize = 30.sp,
+                lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.timeline_intro),
-                color = TextSecondary,
-                fontSize = 14.sp
             )
             Spacer(modifier = Modifier.height(16.dp))
 
             if (state.notFound) {
-                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        stringResource(R.string.timeline_not_found),
-                        color = TextSecondary,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp
-                    )
-                }
+                MessageRow(icon = Icons.Filled.History, title = stringResource(R.string.timeline_not_found))
                 return@Column
             }
 
@@ -158,15 +148,24 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
                     verdictDetail(state.verdict),
                     color = verdictDetailColor,
                     fontSize = 14.sp,
-                    lineHeight = 19.sp
+                    lineHeight = 20.sp
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    stringResource(R.string.timeline_chain_note),
-                    color = verdictDetailColor.copy(alpha = 0.75f),
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
-                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BentoIconChip(
+                        icon = Icons.Filled.Shield,
+                        containerColor = BentoSurface,
+                        contentColor = BentoTeal
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        stringResource(R.string.timeline_chain_note),
+                        color = verdictDetailColor.copy(alpha = 0.85f),
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 Spacer(modifier = Modifier.height(16.dp))
                 BentoButton(
                     text = stringResource(R.string.timeline_reverify),
@@ -177,28 +176,27 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
             }
 
             if (state.events.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(20.dp))
-                Text(stringResource(R.string.timeline_events), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(10.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     state.events.forEach { event ->
                         BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                             Row(verticalAlignment = Alignment.Top) {
                                 BentoIconChip(icon = Icons.Filled.History)
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(eventTypeLabel(event.eventType), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    Text(eventTypeLabel(event.eventType), color = TextPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         formatAppDateTime(event.timestampEpochMillis),
                                         color = TextSecondary,
-                                        fontSize = 13.sp
+                                        fontSize = 13.sp, lineHeight = 17.sp
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         event.eventHash.take(12),
                                         color = TextMuted,
                                         fontSize = 13.sp,
+                                        lineHeight = 17.sp,
                                         fontFamily = FontFamily.Monospace
                                     )
                                 }

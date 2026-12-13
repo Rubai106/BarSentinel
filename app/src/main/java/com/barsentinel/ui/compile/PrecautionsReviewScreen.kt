@@ -9,6 +9,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import com.barsentinel.ui.components.EyebrowLabel
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +26,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -49,6 +60,8 @@ import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.theme.BarSentinelShapes
 import com.barsentinel.ui.theme.BentoBrick
 import com.barsentinel.ui.theme.BentoBrickSoft
@@ -90,7 +103,8 @@ fun PrecautionsReviewScreen(
     onSave: () -> Unit,
     onSelectSecondContact: (String?) -> Unit = {},
     onEditAnswers: () -> Unit,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    onSendToBuddy: (String) -> Unit
 ) {
     val result = state.result
     val input = state.answers.toCompilerInput()
@@ -101,17 +115,10 @@ fun PrecautionsReviewScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp)
-            .padding(bottom = 24.dp)
+            .padding(bottom = 32.dp)
     ) {
         if (result == null || input == null) {
-            BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    stringResource(R.string.precautions_no_plan),
-                    color = TextSecondary,
-                    fontSize = 14.sp,
-                    lineHeight = 19.sp
-                )
-            }
+            MessageRow(icon = Icons.Filled.Shield, title = stringResource(R.string.precautions_no_plan))
             Spacer(modifier = Modifier.height(16.dp))
             BentoButton(
                 text = stringResource(R.string.precautions_back_to_questions),
@@ -126,38 +133,27 @@ fun PrecautionsReviewScreen(
 
         if (result.conflictNotes.isNotEmpty()) {
             Spacer(modifier = Modifier.height(12.dp))
-            BentoColumnCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = BentoMustardSoft,
-                contentColor = BentoMustardInk
-            ) {
-                result.conflictNotes.forEach { note ->
-                    Text(intervalConflictLabel(note), color = BentoMustardInk, fontSize = 13.sp, lineHeight = 18.sp)
-                }
+            var conflictText = ""
+            for (note in result.conflictNotes) {
+                if (conflictText.isNotEmpty()) conflictText += "\n"
+                conflictText += intervalConflictLabel(note)
             }
+            MessageRow(
+                icon = Icons.Filled.WarningAmber,
+                title = conflictText
+            )
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
         if (result.precautions.isEmpty()) {
-            BentoColumnCard(
-                modifier = Modifier.fillMaxWidth(),
+            MessageRow(
+                icon = Icons.Filled.CheckCircle,
+                title = stringResource(R.string.precautions_none),
+                body = stringResource(R.string.precautions_none_hint),
                 containerColor = BentoTealSoft,
                 contentColor = BentoInk
-            ) {
-                Text(
-                    stringResource(R.string.precautions_none),
-                    color = TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.precautions_none_hint),
-                    color = TextSecondary,
-                    fontSize = 14.sp
-                )
-            }
+            )
         } else {
             PrecautionGroup(
                 title = stringResource(R.string.precautions_required),
@@ -179,7 +175,7 @@ fun PrecautionsReviewScreen(
             )
             PrecautionGroup(
                 title = stringResource(R.string.precautions_consider),
-                note = stringResource(R.string.precautions_consider_note),
+                note = null,
                 precautions = result.precautions.filter { it.level == PrecautionLevel.CONSIDER },
                 dismissals = state.dismissals,
                 dismissible = true,
@@ -193,32 +189,38 @@ fun PrecautionsReviewScreen(
         // person — save stays blocked until one is chosen.
         if (result.precautions.any { it.ruleId == "R-05" }) {
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    stringResource(R.string.second_contact_title),
-                    color = TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BentoIconChip(icon = Icons.Filled.Group)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        stringResource(R.string.second_contact_title),
+                        color = TextPrimary,
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     stringResource(R.string.second_contact_hint),
                     color = TextSecondary,
                     fontSize = 13.sp,
-                    lineHeight = 18.sp
+                    lineHeight = 17.sp
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 if (state.contacts.isEmpty()) {
                     Text(
                         stringResource(R.string.second_contact_none),
                         color = BentoBrick,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 } else {
                     state.contacts.forEach { contact ->
                         val selected = state.secondContactId == contact.id
                         Surface(
-                            shape = BarSentinelShapes.large,
+                            shape = RoundedCornerShape(16.dp),
                             color = if (selected) BentoTealSoft else BentoSurfaceMuted,
                             contentColor = BentoInk,
                             onClick = { onSelectSecondContact(contact.id) },
@@ -235,17 +237,18 @@ fun PrecautionsReviewScreen(
                                 },
                                 color = TextPrimary,
                                 fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(
                                     horizontal = 16.dp, vertical = 12.dp
                                 )
                             )
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
         }
 
         WhatWouldChangePreview(
@@ -254,12 +257,6 @@ fun PrecautionsReviewScreen(
             baseIntervalMinutes = state.baseIntervalMinutes
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            stringResource(R.string.precautions_ruleset, result.rulesetVersion),
-            color = TextFaint,
-            fontSize = 12.sp
-        )
 
         Spacer(modifier = Modifier.height(16.dp))
         when {
@@ -274,66 +271,80 @@ fun PrecautionsReviewScreen(
                             stringResource(R.string.precautions_revised_saved, state.savedRevisionVersion),
                             color = BentoOnTile,
                             fontSize = 16.sp,
+                            lineHeight = 21.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            stringResource(R.string.precautions_reacceptance_pending),
+                            stringResource(R.string.envelope_not_sent_yet),
                             color = BentoOnTileMuted,
-                            fontSize = 14.sp
+                            fontSize = 14.sp, lineHeight = 20.sp
                         )
                     } else {
                         Text(
                             stringResource(R.string.precautions_draft_saved),
                             color = BentoOnTile,
                             fontSize = 16.sp,
+                            lineHeight = 21.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            stringResource(R.string.precautions_draft_saved_hint),
+                            stringResource(R.string.envelope_not_sent_yet),
                             color = BentoOnTileMuted,
-                            fontSize = 14.sp
+                            fontSize = 14.sp, lineHeight = 20.sp
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 BentoButton(
-                    text = stringResource(R.string.precautions_back_home),
-                    onClick = onExit,
+                    text = stringResource(
+                        if (state.savedRevisionVersion != null) {
+                            R.string.envelope_send_revised_plan
+                        } else {
+                            R.string.envelope_detail_send_to_buddy
+                        }
+                    ),
+                    onClick = {
+                        state.savedEnvelopeId?.let { onSendToBuddy(it) }
+                    },
                     containerColor = BentoMustard,
                     contentColor = BentoMustardInk
                 )
+                Spacer(modifier = Modifier.height(12.dp))
+                TextButton(
+                    onClick = onExit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        stringResource(R.string.precautions_back_home),
+                        color = TextMuted,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
             else -> {
                 if (state.revisionBlocked) {
-                    BentoCard(
-                        modifier = Modifier.fillMaxWidth(),
+MessageRow(
+                        icon = Icons.Filled.WarningAmber,
+                        title = stringResource(R.string.flows_revision_blocked),
                         containerColor = BentoBrickSoft,
                         contentColor = BentoBrick
-                    ) {
-                        Text(
-                            stringResource(R.string.flows_revision_blocked),
-                            color = BentoBrick,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                 }
                 if (state.scheduleError != null) {
-                    BentoCard(
-                        modifier = Modifier.fillMaxWidth(),
+MessageRow(
+                        icon = Icons.Filled.WarningAmber,
+                        title = stringResource(R.string.flows_schedule_required),
                         containerColor = BentoBrickSoft,
                         contentColor = BentoBrick
-                    ) {
-                        Text(
-                            stringResource(R.string.flows_schedule_required),
-                            color = BentoBrick,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                 }
                 BentoButton(
@@ -347,22 +358,28 @@ fun PrecautionsReviewScreen(
                 )
                 if (state.saveFailed) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    BentoCard(
-                        modifier = Modifier.fillMaxWidth(),
+MessageRow(
+                        icon = Icons.Filled.WarningAmber,
+                        title = stringResource(R.string.precautions_save_failed),
                         containerColor = BentoBrickSoft,
                         contentColor = BentoBrick
-                    ) {
-                        Text(
-                            stringResource(R.string.precautions_save_failed),
-                            color = BentoBrick,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                TextButton(onClick = onEditAnswers, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.precautions_change_answers), color = TextMuted, fontSize = 14.sp)
+                Spacer(modifier = Modifier.height(12.dp))
+                TextButton(
+                    onClick = onEditAnswers,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        stringResource(R.string.precautions_change_answers),
+                        color = TextMuted,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -371,11 +388,12 @@ fun PrecautionsReviewScreen(
 
 @Composable
 private fun TierCard(tier: RiskTier, intervalMinutes: Int) {
-    val (label, explanation) = when (tier) {
-        RiskTier.STANDARD -> stringResource(R.string.tier_standard) to stringResource(R.string.tier_standard_desc)
-        RiskTier.ELEVATED -> stringResource(R.string.tier_elevated) to stringResource(R.string.tier_elevated_desc)
-        RiskTier.HIGH -> stringResource(R.string.tier_high) to stringResource(R.string.tier_high_desc)
+    val label = when (tier) {
+        RiskTier.STANDARD -> stringResource(R.string.tier_standard)
+        RiskTier.ELEVATED -> stringResource(R.string.tier_elevated)
+        RiskTier.HIGH -> stringResource(R.string.tier_high)
     }
+    val explanation = if (tier == RiskTier.HIGH) stringResource(R.string.tier_high_desc) else null
     // Summary focal tile: tier and check-in rhythm in one teal block.
     BentoColumnCard(
         modifier = Modifier.fillMaxWidth(),
@@ -383,22 +401,40 @@ private fun TierCard(tier: RiskTier, intervalMinutes: Int) {
         contentColor = BentoOnTile
     ) {
         Text(stringResource(R.string.precautions_risk_tier, label), color = BentoOnTile, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(explanation, color = BentoOnTileMuted, fontSize = 14.sp, lineHeight = 19.sp)
+        if (explanation != null) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(explanation, color = BentoOnTileMuted, fontSize = 14.sp, lineHeight = 20.sp)
+        }
         Spacer(modifier = Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .background(BentoMustard, CircleShape)
+            BentoIconChip(icon = Icons.Filled.Schedule, containerColor = BentoSurface, contentColor = BentoTeal)
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                stringResource(R.string.precautions_checkin_label),
+                color = BentoOnTile,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
             )
+            Text(
+                stringResource(R.string.common_minutes, intervalMinutes),
+                color = BentoOnTile,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Shield, contentDescription = null, tint = BentoMustard, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                stringResource(R.string.precautions_checkin_every, intervalMinutes),
-                color = BentoOnTile,
+                stringResource(R.string.precautions_tier_disclaimer),
+                color = BentoOnTileMuted,
                 fontSize = 13.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.SemiBold
+                lineHeight = 17.sp,
+                modifier = Modifier.weight(1f)
             )
         }
     }
@@ -407,7 +443,7 @@ private fun TierCard(tier: RiskTier, intervalMinutes: Int) {
 @Composable
 private fun PrecautionGroup(
     title: String,
-    note: String,
+    note: String?,
     precautions: List<Precaution>,
     dismissals: Map<String, String>,
     dismissible: Boolean,
@@ -415,11 +451,15 @@ private fun PrecautionGroup(
     onRestore: (String) -> Unit
 ) {
     if (precautions.isEmpty()) return
-    Text(title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(note, color = TextMuted, fontSize = 13.sp)
-    Spacer(modifier = Modifier.height(10.dp))
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        EyebrowLabel(title, modifier = Modifier.weight(1f))
+        if (note != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            BentoPill(text = note, containerColor = BentoMustardSoft, contentColor = BentoMustardInk, showDot = false)
+        }
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         precautions.forEach { precaution ->
             PrecautionCard(
                 precaution = precaution,
@@ -468,25 +508,35 @@ private fun PrecautionCard(
             showDot = false
         )
         Spacer(modifier = Modifier.height(8.dp))
-        Text(precautionActionLabel(precaution), color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(precautionActionLabel(precaution), color = TextPrimary, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(4.dp))
-        Text(stringResource(R.string.precautions_because, precautionTriggerLabel(precaution)), color = TextSecondary, fontSize = 14.sp)
+        Text(stringResource(R.string.precautions_because, precautionTriggerLabel(precaution)), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp)
         when {
             dismissalReason != null -> {
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(stringResource(R.string.precautions_dismissed, dismissalReasonLabel(dismissalReason)), color = TextMuted, fontSize = 13.sp)
-                TextButton(onClick = { onRestore(precaution.ruleId) }) {
-                    Text(stringResource(R.string.precautions_undo_dismissal), color = BentoTeal, fontSize = 13.sp)
+                Text(stringResource(R.string.precautions_dismissed, dismissalReasonLabel(dismissalReason)), color = TextMuted, fontSize = 13.sp, lineHeight = 17.sp)
+                TextButton(
+                    onClick = { onRestore(precaution.ruleId) },
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.precautions_undo_dismissal),
+                        color = BentoTeal,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
             dismissible && choosingReason -> {
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(stringResource(R.string.precautions_why_dismiss), color = TextMuted, fontSize = 13.sp)
+                Text(stringResource(R.string.precautions_why_dismiss), color = TextMuted, fontSize = 13.sp, lineHeight = 17.sp)
                 Spacer(modifier = Modifier.height(6.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     DISMISSAL_REASONS.forEach { (reason, reasonRes) ->
                         Surface(
-                            shape = BarSentinelShapes.large,
+                            shape = RoundedCornerShape(16.dp),
                             color = BentoTealSoft,
                             contentColor = BentoInk,
                             onClick = { onDismiss(precaution.ruleId, reason) },
@@ -496,19 +546,40 @@ private fun PrecautionCard(
                                 stringResource(reasonRes),
                                 color = TextPrimary,
                                 fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                             )
                         }
                     }
                 }
-                TextButton(onClick = { choosingReason = false }) {
-                    Text(stringResource(R.string.precautions_keep_it), color = TextMuted, fontSize = 13.sp)
+                TextButton(
+                    onClick = { choosingReason = false },
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.precautions_keep_it),
+                        color = TextMuted,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
             dismissible -> {
-                TextButton(onClick = { choosingReason = true }) {
-                    Text(stringResource(R.string.precautions_dismiss_with_reason), color = TextMuted, fontSize = 13.sp)
+                TextButton(
+                    onClick = { choosingReason = true },
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.precautions_dismiss_with_reason),
+                        color = TextMuted,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -546,20 +617,30 @@ private fun WhatWouldChangePreview(
         containerColor = BentoSlate,
         contentColor = BentoOnTile
     ) {
-        Text(
-            stringResource(R.string.precautions_what_would_change),
-            color = BentoOnTile,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.precautions_what_would_change),
+                color = BentoOnTile,
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.weight(1f)
+            )
+            BentoPill(
+                text = stringResource(R.string.precautions_preview_only),
+                containerColor = BentoMustardSoft,
+                contentColor = BentoMustardInk,
+                showDot = false
+            )
+        }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             stringResource(R.string.precautions_what_would_change_hint),
             color = BentoOnTile.copy(alpha = 0.8f),
             fontSize = 13.sp,
-            lineHeight = 18.sp
+            lineHeight = 17.sp
         )
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         PreviewToggle(
             label = stringResource(R.string.compile_after_dark),
             checked = previewAfterDark,
@@ -581,20 +662,20 @@ private fun WhatWouldChangePreview(
                         previewResult.intervalMinutes
                     ),
                     color = BentoOnTile,
-                    fontSize = 14.sp
+                    fontSize = 14.sp, lineHeight = 20.sp
                 )
             } else {
                 if (added.isNotEmpty()) {
-                    Text(stringResource(R.string.precautions_would_add), color = BentoMustard, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.precautions_would_add), color = BentoMustard, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                     previewResult.precautions.filter { it.ruleId in added }.forEach { precaution ->
-                        Text(stringResource(R.string.precautions_would_add_item, precaution.ruleId, precautionActionLabel(precaution)), color = BentoOnTile, fontSize = 14.sp)
+                        Text(stringResource(R.string.precautions_would_add_item, precaution.ruleId, precautionActionLabel(precaution)), color = BentoOnTile, fontSize = 14.sp, lineHeight = 20.sp)
                     }
                 }
                 if (removed.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(stringResource(R.string.precautions_would_remove), color = BentoMustard, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.precautions_would_remove), color = BentoMustard, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                     removed.forEach { ruleId ->
-                        Text(stringResource(R.string.precautions_would_remove_item, ruleId), color = BentoOnTile.copy(alpha = 0.8f), fontSize = 14.sp)
+                        Text(stringResource(R.string.precautions_would_remove_item, ruleId), color = BentoOnTile.copy(alpha = 0.8f), fontSize = 14.sp, lineHeight = 20.sp)
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
@@ -605,12 +686,12 @@ private fun WhatWouldChangePreview(
                     previewResult.intervalMinutes
                 ),
                     color = BentoOnTile.copy(alpha = 0.8f),
-                    fontSize = 13.sp
+                    fontSize = 13.sp, lineHeight = 17.sp
                 )
             }
         } else {
             Spacer(modifier = Modifier.height(8.dp))
-            Text(stringResource(R.string.precautions_matches), color = BentoOnTile.copy(alpha = 0.65f), fontSize = 13.sp)
+            Text(stringResource(R.string.precautions_matches), color = BentoOnTile.copy(alpha = 0.65f), fontSize = 13.sp, lineHeight = 17.sp)
         }
     }
 }
@@ -627,7 +708,7 @@ private fun dismissalReasonLabel(reason: String): String = when (reason) {
 @Composable
 private fun PreviewToggle(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = BentoOnTile, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text(label, color = BentoOnTile, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,

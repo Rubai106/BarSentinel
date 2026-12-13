@@ -3,7 +3,7 @@
 
     <!-- Venue notes: the advocate's own notes, never checked by anyone -->
     <string name="venues_title">Venue notes</string>
-    <string name="venues_subtitle">Your own notes — not verified by anyone</string>
+    <string name="venues_subtitle">Your own notes · unverified</string>
     <string name="venues_add">Add a venue</string>
     <string name="venues_empty">No venue notes yet. Add a place you visit — where to wait, who to ask for, what to watch for — and it will be here next time.</string>
     <string name="venues_last_visited">Last visited %1$s</string>
@@ -11,7 +11,6 @@
     <string name="venues_pill_incident">Incident report</string>
     <string name="venues_not_found">This venue note could not be found.</string>
     <string name="venues_notes_label">Notes</string>
-    <string name="venues_no_notes">No notes yet.</string>
     <string name="venues_last_visited_label">Last visited</string>
     <string name="venues_link_missing">The linked record is no longer available.</string>
     <string name="venues_edit">Edit</string>
@@ -19,7 +18,6 @@
     <string name="venues_delete_title">Delete this venue note?</string>
     <string name="venues_delete_body">“%1$s” will be removed from this phone. This cannot be undone.</string>
     <string name="venues_edit_title">Edit venue note</string>
-    <string name="venues_section_place">Place</string>
     <string name="venues_name_label">Venue name</string>
     <string name="venues_name_placeholder">For example Dhaka Judge Court</string>
     <string name="venues_area_label">Area</string>

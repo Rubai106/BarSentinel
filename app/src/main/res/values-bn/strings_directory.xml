@@ -3,7 +3,7 @@
     <!-- Emergency resource directory: verified numbers only.
          The numbers themselves live in domain data, not here. -->
     <string name="directory_title">জরুরি নম্বর</string>
-    <string name="directory_intro">নম্বরে ট্যাপ করলে আপনার ডায়ালার খুলবে। অ্যাপ নিজে থেকে কখনো কল করে না।</string>
+    <string name="directory_intro">শুধু ডায়ালার খোলে</string>
     <string name="directory_group_emergency">জরুরি</string>
     <string name="directory_group_helplines">হেল্পলাইন</string>
     <string name="directory_group_legal_aid">আইনি সহায়তা</string>

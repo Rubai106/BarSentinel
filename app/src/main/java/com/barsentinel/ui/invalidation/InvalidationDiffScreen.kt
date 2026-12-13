@@ -13,12 +13,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import com.barsentinel.ui.theme.BentoSurfaceMuted
+import com.barsentinel.ui.theme.BarSentinelShapes
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -27,6 +34,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -93,6 +103,10 @@ import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
+import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.EyebrowLabel
+import com.barsentinel.ui.components.DisclosureRow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -427,13 +441,14 @@ fun InvalidationDiffScreen(
                 .widthIn(max = 560.dp)
                 .align(Alignment.CenterHorizontally)
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = onBack, modifier = Modifier.padding(start = 10.dp)) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
             }
             Text(
                 text = stringResource(R.string.invalidation_title),
                 color = TextPrimary,
                 fontSize = 20.sp,
+                lineHeight = 25.sp,
                 fontWeight = FontWeight.ExtraBold,
                 // The title takes the flexible share so it wraps inside
                 // its own space at large font scales instead of pushing
@@ -445,6 +460,7 @@ fun InvalidationDiffScreen(
                     stringResource(R.string.invalidation_version, version),
                     color = TextMuted,
                     fontSize = 13.sp,
+                    lineHeight = 17.sp,
                     maxLines = 1,
                     modifier = Modifier.padding(end = 16.dp)
                 )
@@ -453,48 +469,23 @@ fun InvalidationDiffScreen(
 
         when {
             state.isLoading -> {
-                Text(
-                    stringResource(R.string.invalidation_loading),
-                    color = TextMuted,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
-                )
+                LoadingRow(stringResource(R.string.invalidation_loading), modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
             }
             state.loadFailed || state.original == null || state.edited == null -> {
-                BentoCard(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
+                MessageRow(
+                    icon = Icons.Filled.WarningAmber,
+                    title = stringResource(R.string.invalidation_load_failed),
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
                     containerColor = BentoBrickSoft,
-                    contentColor = BentoInk
-                ) {
-                    Text(
-                        stringResource(R.string.invalidation_load_failed),
-                        color = TextPrimary,
-                        fontSize = 14.sp,
-                        lineHeight = 19.sp
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                TextButton(onClick = onBack) {
-                    Text(stringResource(R.string.invalidation_go_back), color = BentoTeal, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                }
+                    contentColor = BentoBrick
+                )
             }
             state.status != null && state.status !in setOf("DRAFT", "PROPOSED", "LIVE") -> {
-                BentoCard(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
-                    containerColor = BentoMustardSoft,
-                    contentColor = BentoInk
-                ) {
-                    Text(
-                        stringResource(R.string.invalidation_status_not_revisable),
-                        color = TextPrimary,
-                        fontSize = 14.sp,
-                        lineHeight = 19.sp
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                TextButton(onClick = onBack) {
-                    Text(stringResource(R.string.invalidation_go_back), color = BentoTeal, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                }
+                MessageRow(
+                    icon = Icons.Filled.Info,
+                    title = stringResource(R.string.invalidation_status_not_revisable),
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
+                )
             }
             else -> {
                 val edited = state.edited
@@ -512,20 +503,8 @@ fun InvalidationDiffScreen(
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 22.dp)
                 ) {
-                    BentoColumnCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = BentoTeal,
-                        contentColor = BentoOnTile
-                    ) {
-                        Text(
-                            stringResource(R.string.invalidation_edit_hint),
-                            color = BentoOnTile,
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(18.dp))
+                    DisclosureRow(icon = Icons.Filled.Edit, text = stringResource(R.string.invalidation_edit_hint))
+                    Spacer(modifier = Modifier.height(20.dp))
 
                     DiffFieldSection(
                         title = stringResource(R.string.invalidation_engagement),
@@ -560,12 +539,15 @@ fun InvalidationDiffScreen(
                         selected = edited.finishesAfterDark,
                         onSelect = { selected -> viewModel.updateEdited { input -> input.copy(finishesAfterDark = selected) } }
                     )
-                    Text(stringResource(R.string.compile_duration), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    EyebrowLabel(stringResource(R.string.compile_duration))
                     Spacer(modifier = Modifier.height(8.dp))
                     val durations = listOf(30, 60, 90, 120, 180, 240)
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         durations.chunked(3).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.height(IntrinsicSize.Max),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 row.forEach { minutes ->
                                     val label = if (minutes >= 60) {
                                         val hours = minutes / 60
@@ -577,7 +559,7 @@ fun InvalidationDiffScreen(
                                     }
                                     BentoCard(
                                         onClick = { viewModel.updateEdited { it.copy(durationMinutes = minutes) } },
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(1f).fillMaxHeight(),
                                         containerColor = if (edited.durationMinutes == minutes) BentoTeal else BentoSurface,
                                         contentColor = if (edited.durationMinutes == minutes) BentoOnTile else BentoInk
                                     ) {
@@ -585,9 +567,13 @@ fun InvalidationDiffScreen(
                                             label,
                                             color = if (edited.durationMinutes == minutes) BentoOnTile else TextPrimary,
                                             fontSize = 15.sp,
-                                            fontWeight = FontWeight.SemiBold,
+                                            lineHeight = 20.sp,
+                                            fontWeight = FontWeight.Bold,
                                             modifier = Modifier.weight(1f),
-                                            textAlign = TextAlign.Center
+                                            textAlign = TextAlign.Center,
+                                            minLines = 2,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -651,70 +637,121 @@ fun InvalidationDiffScreen(
                     // Area and schedule are accepted terms: editing
                     // them here goes through the same diff/materiality
                     // as answer edits, not around it.
-                    Text(
-                        stringResource(R.string.invalidation_area),
-                        color = TextMuted, fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    EyebrowLabel(stringResource(R.string.invalidation_area))
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = state.editedArea,
                         onValueChange = { viewModel.updateArea(it) },
+                        placeholder = {
+                            Text(
+                                stringResource(R.string.flows_schedule_area_hint),
+                                color = TextFaint,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp
+                            )
+                        },
                         singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                            focusedContainerColor = BentoSurface,
+                            unfocusedContainerColor = BentoSurfaceMuted,
+                            focusedBorderColor = BentoTeal,
+                            unfocusedBorderColor = BentoBorder,
+                            focusedLabelColor = BentoTeal,
+                            unfocusedLabelColor = TextMuted,
+                            cursorColor = BentoTeal
+                        ),
+                        shape = BarSentinelShapes.medium,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.schedule_area_shared_warning),
-                        color = TextMuted, fontSize = 13.sp
+                    Spacer(modifier = Modifier.height(12.dp))
+                    DisclosureRow(
+                        icon = Icons.Filled.WarningAmber,
+                        text = stringResource(R.string.schedule_area_shared_warning),
+                        containerColor = BentoMustardSoft,
+                        contentColor = BentoMustardInk
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         stringResource(R.string.flows_schedule_start) + ": " +
                             formatAppDateTime(state.editedStartEpochMillis),
-                        color = TextPrimary, fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                        color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextButton(onClick = { viewModel.shiftSchedule(-30, 0) }) {
-                            Text(stringResource(R.string.invalidation_start_earlier))
+                        TextButton(
+                            onClick = { viewModel.shiftSchedule(-30, 0) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                stringResource(R.string.invalidation_start_earlier),
+                                color = BentoTeal,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        TextButton(onClick = { viewModel.shiftSchedule(30, 0) }) {
-                            Text(stringResource(R.string.invalidation_start_later))
+                        TextButton(
+                            onClick = { viewModel.shiftSchedule(30, 0) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                stringResource(R.string.invalidation_start_later),
+                                color = BentoTeal,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                     Text(
                         stringResource(R.string.flows_schedule_end) + ": " +
                             formatAppDateTime(state.editedEndEpochMillis),
-                        color = TextPrimary, fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                        color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextButton(onClick = { viewModel.shiftSchedule(0, -30) }) {
-                            Text(stringResource(R.string.invalidation_end_earlier))
-                        }
-                        TextButton(onClick = { viewModel.shiftSchedule(0, 30) }) {
-                            Text(stringResource(R.string.invalidation_end_later))
-                        }
-                    }
-                    Text(
-                        stringResource(R.string.invalidation_schedule_hint),
-                        color = TextMuted, fontSize = 13.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Text(stringResource(R.string.invalidation_impact), color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    if (diff == null || diff.changedFields.isEmpty()) {
-                        BentoCard(modifier = Modifier.fillMaxWidth()) {
+                        TextButton(
+                            onClick = { viewModel.shiftSchedule(0, -30) },
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Text(
-                                stringResource(R.string.invalidation_nothing_changed),
-                                color = TextMuted,
-                                fontSize = 14.sp
+                                stringResource(R.string.invalidation_end_earlier),
+                                color = BentoTeal,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                    } else {
+                        TextButton(
+                            onClick = { viewModel.shiftSchedule(0, 30) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                stringResource(R.string.invalidation_end_later),
+                                color = BentoTeal,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    DisclosureRow(icon = Icons.Filled.Info, text = stringResource(R.string.invalidation_schedule_hint))
+
+                    Spacer(modifier = Modifier.height(20.dp))
+                    EyebrowLabel(stringResource(R.string.invalidation_impact))
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    if (diff != null && diff.changedFields.isNotEmpty()) {
                         val changedLabels = mutableListOf<String>()
                         for (field in diff.changedFields) {
                             changedLabels.add(changedFieldLabel(field))
@@ -743,18 +780,21 @@ fun InvalidationDiffScreen(
                                         stringResource(R.string.invalidation_unchanged_many, diff.unchanged.size)
                                     },
                                     color = BentoMustardInk.copy(alpha = 0.8f),
-                                    fontSize = 13.sp
+                                    fontSize = 13.sp, lineHeight = 17.sp
                                 )
                             }
                         }
                         val showTier = diff.tierChanged && originalResult != null && editedResult != null
                         val showInterval = diff.intervalChanged && originalResult != null && editedResult != null
                         if (showTier || showInterval) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.height(IntrinsicSize.Max),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
                                 if (showTier && originalResult != null && editedResult != null) {
                                     BentoColumnCard(
-                                        modifier = Modifier.weight(1.2f),
+                                        modifier = Modifier.weight(1.2f).fillMaxHeight(),
                                         containerColor = BentoSlate,
                                         contentColor = BentoOnTile
                                     ) {
@@ -769,7 +809,7 @@ fun InvalidationDiffScreen(
                                 }
                                 if (showInterval && originalResult != null && editedResult != null) {
                                     BentoColumnCard(
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(1f).fillMaxHeight(),
                                         containerColor = BentoTeal,
                                         contentColor = BentoOnTile
                                     ) {
@@ -786,52 +826,30 @@ fun InvalidationDiffScreen(
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         if (diff.invalidated.isNotEmpty()) {
-                            Text(stringResource(R.string.invalidation_no_longer), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            EyebrowLabel(stringResource(R.string.invalidation_no_longer))
                             Spacer(modifier = Modifier.height(8.dp))
                             diff.invalidated.forEach { precaution ->
                                 PrecautionRow(precaution, containerColor = BentoBrickSoft, accentColor = BentoBrick)
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(12.dp))
                             }
                         }
                         if (diff.newlyRequired.isNotEmpty()) {
-                            Text(stringResource(R.string.invalidation_newly_required), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            EyebrowLabel(stringResource(R.string.invalidation_newly_required))
                             Spacer(modifier = Modifier.height(8.dp))
                             diff.newlyRequired.forEach { precaution ->
                                 PrecautionRow(precaution, containerColor = BentoTealSoft, accentColor = BentoTeal)
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(12.dp))
                             }
                         }
                         if (diff.isMaterial) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            BentoCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                containerColor = BentoBrick,
-                                contentColor = BentoOnTile
-                            ) {
-                                Text(
-                                    stringResource(R.string.precautions_reacceptance_pending),
-                                    color = BentoOnTile,
-                                    fontSize = 14.sp,
-                                    lineHeight = 19.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            MessageRow(icon = Icons.Filled.WarningAmber, title = stringResource(R.string.precautions_reacceptance_pending), containerColor = BentoBrick, contentColor = BentoOnTile)
                         } else {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                stringResource(R.string.invalidation_not_material),
-                                color = TextSecondary,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp
-                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            DisclosureRow(icon = Icons.Filled.Info, text = stringResource(R.string.invalidation_not_material))
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            stringResource(R.string.invalidation_interval_kept),
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp
-                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        DisclosureRow(icon = Icons.Filled.Info, text = stringResource(R.string.invalidation_interval_kept))
                     }
                     Spacer(modifier = Modifier.height(24.dp))
                 }
@@ -863,18 +881,22 @@ fun InvalidationDiffScreen(
                     if (showDraftReplace) {
                         AlertDialog(
                             onDismissRequest = { showDraftReplace = false },
+                            containerColor = BentoSurface,
+                            shape = RoundedCornerShape(24.dp),
                             title = {
                                 Text(
                                     stringResource(
                                         R.string.invalidation_draft_replace_title
-                                    )
+                                    ),
+                                    color = TextPrimary
                                 )
                             },
                             text = {
                                 Text(
                                     stringResource(
                                         R.string.invalidation_draft_replace_body
-                                    )
+                                    ),
+                                    color = TextSecondary
                                 )
                             },
                             confirmButton = {
@@ -885,7 +907,11 @@ fun InvalidationDiffScreen(
                                     Text(
                                         stringResource(
                                             R.string.invalidation_draft_replace_confirm
-                                        )
+                                        ),
+                                        color = BentoTeal,
+                                        fontSize = 14.sp,
+                                        lineHeight = 20.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             },
@@ -893,7 +919,7 @@ fun InvalidationDiffScreen(
                                 TextButton(
                                     onClick = { showDraftReplace = false }
                                 ) {
-                                    Text(stringResource(R.string.common_cancel))
+                                    Text(stringResource(R.string.common_cancel), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         )
@@ -914,12 +940,6 @@ fun InvalidationDiffScreen(
                             }
                         }
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        stringResource(R.string.invalidation_revise_hint),
-                        color = TextFaint,
-                        fontSize = 12.sp
-                    )
                 }
             }
         }
@@ -933,7 +953,7 @@ private fun <T> DiffFieldSection(
     selected: T?,
     onSelect: (T) -> Unit
 ) {
-    Text(title, color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    EyebrowLabel(title)
     Spacer(modifier = Modifier.height(8.dp))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         options.forEach { (value, label) ->
@@ -967,14 +987,15 @@ private fun DiffSelectableOption(
                 label,
                 color = if (selected) BentoOnTile else TextPrimary,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Bold
             )
             if (description != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     description,
                     color = if (selected) BentoOnTileMuted else TextMuted,
-                    fontSize = 13.sp
+                    fontSize = 13.sp, lineHeight = 17.sp
                 )
             }
         }
@@ -1012,11 +1033,12 @@ private fun PrecautionRow(
             "${precaution.ruleId} · ${precautionLevelLabel(precaution.level.name)}",
             color = accentColor,
             fontSize = 13.sp,
+            lineHeight = 17.sp,
             fontWeight = FontWeight.ExtraBold
         )
         Spacer(modifier = Modifier.height(4.dp))
-        Text(precautionActionLabel(precaution), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(precautionActionLabel(precaution), color = TextPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(2.dp))
-        Text(precautionTriggerLabel(precaution), color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(precautionTriggerLabel(precaution), color = TextSecondary, fontSize = 13.sp, lineHeight = 17.sp)
     }
 }

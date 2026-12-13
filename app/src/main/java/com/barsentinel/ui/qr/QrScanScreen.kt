@@ -15,6 +15,9 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +32,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -74,7 +85,13 @@ import com.barsentinel.ui.toUiMessage
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.components.ProfileAvatar
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.FactRow
+import com.barsentinel.ui.components.DisclosureRow
 import com.barsentinel.ui.resolve
+import com.barsentinel.ui.theme.BentoBorder
+import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BarSentinelShapes
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoBrickSoft
@@ -82,7 +99,6 @@ import com.barsentinel.ui.theme.BentoInk
 import com.barsentinel.ui.theme.BentoMustardInk
 import com.barsentinel.ui.theme.BentoMustardSoft
 import com.barsentinel.ui.theme.BentoSlate
-import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealDeep
@@ -296,7 +312,7 @@ fun QrScanScreen(onBack: () -> Unit) {
             .fillMaxSize()
             .background(BentoBackground)
     ) {
-        IconButton(onClick = onBack) {
+        IconButton(onClick = onBack, modifier = Modifier.padding(start = 10.dp)) {
             Icon(
                 Icons.Filled.ArrowBack,
                 contentDescription = stringResource(R.string.common_back),
@@ -326,7 +342,7 @@ fun QrScanScreen(onBack: () -> Unit) {
                 lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             when {
                 permission == CameraPermission.Denied -> {
@@ -342,7 +358,7 @@ fun QrScanScreen(onBack: () -> Unit) {
                             permissionLauncher.launch(Manifest.permission.CAMERA)
                         }
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     BentoButton(
                         text = stringResource(R.string.qr_open_app_settings),
                         onClick = {
@@ -358,32 +374,31 @@ fun QrScanScreen(onBack: () -> Unit) {
                         containerColor = BentoSurface,
                         contentColor = BentoTeal
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    BentoButton(
-                        text = stringResource(R.string.common_back),
-                        onClick = onBack,
-                        containerColor = BentoSurfaceMuted,
-                        contentColor = BentoInk
-                    )
                 }
                 state.phase == QrScanPhase.Scanning -> {
-                    Text(
-                        stringResource(R.string.qr_scan_hint),
-                        color = TextSecondary,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
                     if (permission == CameraPermission.Granted) {
-                        QrCameraPreview(
-                            onDecoded = viewModel::onDecoded,
-                            onCameraFailed = viewModel::onCameraFailed,
+                        Box(
                             modifier = Modifier
                                 .widthIn(max = 420.dp)
                                 .fillMaxWidth()
                                 .align(Alignment.CenterHorizontally)
                                 .aspectRatio(3f / 4f)
-                        )
+                        ) {
+                            QrCameraPreview(
+                                onDecoded = viewModel::onDecoded,
+                                onCameraFailed = viewModel::onCameraFailed,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            BentoPill(
+                                text = stringResource(R.string.qr_scan_hint),
+                                containerColor = BentoSurface,
+                                contentColor = BentoInk,
+                                showDot = false,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(12.dp)
+                            )
+                        }
                     }
                     state.message?.let { message ->
                         Spacer(modifier = Modifier.height(12.dp))
@@ -419,10 +434,6 @@ fun QrScanScreen(onBack: () -> Unit) {
                         MessageTile(text = message.resolve(), isError = false)
                         Spacer(modifier = Modifier.height(16.dp))
                     }
-                    BentoButton(
-                        text = stringResource(R.string.common_back),
-                        onClick = onBack
-                    )
                 }
             }
         }
@@ -441,59 +452,42 @@ private fun ReviewCard(
     var phoneText by remember(card) { mutableStateOf(card.phone) }
 
     BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            card.name,
-            color = BentoInk,
-            fontSize = 20.sp,
-            lineHeight = 25.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            card.phone,
-            color = TextSecondary,
-            fontSize = 15.sp
-        )
-        if (card.chamber.isNotBlank()) {
-            Spacer(modifier = Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ProfileAvatar(name = card.name, size = 48.dp)
+            Spacer(modifier = Modifier.width(12.dp))
             Text(
-                stringResource(R.string.qr_detail_chamber, card.chamber),
-                color = TextMuted,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
+                stringResource(R.string.qr_scan_title),
+                color = BentoInk,
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+        if (card.chamber.isNotBlank()) {
+            FactRow(
+                icon = Icons.Filled.Place,
+                title = stringResource(R.string.profile_chamber_label),
+                value = card.chamber,
+                showDivider = card.practiceAreas.isNotBlank() || card.enrolmentYear.isNotBlank()
             )
         }
         if (card.practiceAreas.isNotBlank()) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                stringResource(R.string.qr_detail_areas, card.practiceAreas),
-                color = TextMuted,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
+            FactRow(
+                icon = Icons.Filled.Description,
+                title = stringResource(R.string.profile_areas_label),
+                value = card.practiceAreas,
+                showDivider = card.enrolmentYear.isNotBlank()
             )
         }
         if (card.enrolmentYear.isNotBlank()) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                stringResource(R.string.qr_detail_year, card.enrolmentYear),
-                color = TextMuted,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
+            FactRow(
+                icon = Icons.Filled.Schedule,
+                title = stringResource(R.string.profile_year_label),
+                value = card.enrolmentYear
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
-        BentoPill(
-            text = stringResource(R.string.qr_self_declared_pill),
-            containerColor = BentoMustardSoft,
-            contentColor = BentoMustardInk
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.qr_not_verified),
-            color = TextMuted,
-            fontSize = 13.sp,
-            lineHeight = 18.sp
-        )
+        DisclosureRow(icon = Icons.Filled.Shield, text = stringResource(R.string.qr_not_verified))
     }
     Spacer(modifier = Modifier.height(12.dp))
 
@@ -504,7 +498,7 @@ private fun ReviewCard(
             label = stringResource(R.string.qr_name_label),
             enabled = !isSaving
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         QrTextField(
             value = phoneText,
             onValueChange = { phoneText = it },
@@ -530,28 +524,24 @@ private fun ReviewCard(
 
 @Composable
 private fun MessageTile(text: String, isError: Boolean, isNotice: Boolean = false) {
-    val containerColor = when {
-        isError -> BentoBrickSoft
-        isNotice -> BentoMustardSoft
-        else -> BentoTealSoft
-    }
-    val contentColor = when {
-        isError -> Danger
-        isNotice -> BentoMustardInk
-        else -> BentoTealDeep
-    }
-    BentoColumnCard(
-        modifier = Modifier.fillMaxWidth(),
-        containerColor = containerColor,
-        contentColor = contentColor
-    ) {
-        Text(
-            text,
-            color = contentColor,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
-        )
-    }
+    MessageRow(
+        icon = when {
+            isError -> Icons.Filled.WarningAmber
+            isNotice -> Icons.Filled.Info
+            else -> Icons.Filled.CheckCircle
+        },
+        title = text,
+        containerColor = when {
+            isError -> BentoBrickSoft
+            isNotice -> BentoMustardSoft
+            else -> BentoTealSoft
+        },
+        contentColor = when {
+            isError -> Danger
+            isNotice -> BentoMustardInk
+            else -> BentoTealDeep
+        }
+    )
 }
 
 @Composable
@@ -565,7 +555,7 @@ private fun QrTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label, color = TextMuted, fontSize = 14.sp) },
+        label = { Text(label, color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp) },
         singleLine = true,
         enabled = enabled,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
@@ -573,11 +563,13 @@ private fun QrTextField(
             focusedTextColor = BentoInk,
             unfocusedTextColor = BentoInk,
             disabledTextColor = TextSecondary,
-            focusedContainerColor = BentoSurfaceMuted,
+            focusedContainerColor = BentoSurface,
             unfocusedContainerColor = BentoSurfaceMuted,
             disabledContainerColor = BentoSurfaceMuted,
             focusedBorderColor = BentoTeal,
-            unfocusedBorderColor = TextMuted,
+            unfocusedBorderColor = BentoBorder,
+            focusedLabelColor = BentoTeal,
+            unfocusedLabelColor = TextMuted,
             focusedLabelColor = BentoTeal,
             unfocusedLabelColor = TextMuted,
             cursorColor = BentoTeal

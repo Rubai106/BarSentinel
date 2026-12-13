@@ -3,7 +3,7 @@
 
     <!-- Profile -->
     <string name="profile_title">My profile</string>
-    <string name="profile_subtitle">What buddies see about you. Practice details are what you write here — nothing is checked against any register.</string>
+    <string name="profile_subtitle">Self-declared · unchecked</string>
     <string name="profile_photo">Photo</string>
     <string name="profile_photo_hint">A photo helps your buddy recognise you. It stays on this phone.</string>
     <string name="profile_take_photo">Take a photo</string>
@@ -16,8 +16,6 @@
     <string name="profile_phone_label">My phone number</string>
     <string name="profile_phone_placeholder">01XXXXXXXXX</string>
     <string name="profile_phone_hint">Your own number, so buddies can reach you. Leave it blank if you prefer not to share it here.</string>
-    <string name="profile_email_label">Email</string>
-    <string name="profile_email_hint">This is the email you signed in with. It cannot be changed here.</string>
     <string name="profile_chamber_label">Chamber</string>
     <string name="profile_chamber_placeholder">Where you practise, for example Dhaka Bar Association</string>
     <string name="profile_areas_label">Practice areas</string>

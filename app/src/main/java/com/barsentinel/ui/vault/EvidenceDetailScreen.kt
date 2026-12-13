@@ -24,6 +24,11 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -35,10 +40,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -60,6 +69,7 @@ import com.barsentinel.data.local.EvidenceItemEntity
 import com.barsentinel.domain.evidence.EvidenceHash
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoColumnCard
+import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.UiMessage
 import com.barsentinel.ui.resolve
 import com.barsentinel.ui.engagementLabel
@@ -79,6 +89,10 @@ import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
+import com.barsentinel.ui.components.EyebrowLabel
+import com.barsentinel.ui.components.FactRow
+import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.MessageRow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -330,7 +344,7 @@ fun EvidenceDetailScreen(
             .background(BentoBackground),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
+        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.Start).padding(start = 10.dp)) {
             Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
         }
         Column(
@@ -353,14 +367,8 @@ fun EvidenceDetailScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             when {
-                state.isLoading -> Text(stringResource(R.string.common_loading), color = TextMuted, fontSize = 14.sp)
-                item == null -> BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        stringResource(R.string.vault_item_not_found),
-                        color = TextMuted,
-                        fontSize = 14.sp
-                    )
-                }
+                state.isLoading -> LoadingRow(stringResource(R.string.common_loading))
+                item == null -> MessageRow(icon = Icons.Filled.WarningAmber, title = stringResource(R.string.vault_item_not_found))
                 else -> {
                     // Focal tile, coloured by the item's real type.
                     val containerColor = when (item.type) {
@@ -409,16 +417,16 @@ fun EvidenceDetailScreen(
                                     evidenceTypeLabel(item.type),
                                     color = primaryColor,
                                     fontSize = 22.sp,
-                                    lineHeight = 26.sp,
+                                    lineHeight = 27.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
-                                Spacer(modifier = Modifier.height(3.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     stringResource(R.string.vault_captured) +
                                         " · " + formatAppDateTime(item.capturedAtEpochMillis),
                                     color = secondaryColor,
                                     fontSize = 13.sp,
-                                    lineHeight = 18.sp
+                                    lineHeight = 17.sp
                                 )
                             }
                         }
@@ -427,21 +435,19 @@ fun EvidenceDetailScreen(
                     // Grouped metadata and the full hash, kept readable
                     // and selectable; the hash wraps rather than clips.
                     BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                        DetailRow(
-                            stringResource(R.string.vault_envelope),
-                            evidenceEnvelopeLabel(item.envelopeId)
+                        FactRow(
+                            icon = Icons.Filled.Folder,
+                            title = stringResource(R.string.vault_envelope),
+                            value = evidenceEnvelopeLabel(item.envelopeId),
+                            showDivider = true
                         )
-                        Text(
-                            "SHA-256",
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
+                        EyebrowLabel("SHA-256")
+                        Spacer(modifier = Modifier.height(8.dp))
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(BentoTealSoft, RoundedCornerShape(14.dp))
+                                .background(BentoTealSoft, RoundedCornerShape(16.dp))
                                 .padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
                             SelectionContainer {
@@ -449,7 +455,7 @@ fun EvidenceDetailScreen(
                                     item.sha256,
                                     color = BentoInk,
                                     fontSize = 13.sp,
-                                    lineHeight = 19.sp,
+                                    lineHeight = 17.sp,
                                     fontFamily = FontFamily.Monospace
                                 )
                             }
@@ -467,26 +473,36 @@ fun EvidenceDetailScreen(
                             enabled = !state.isOpening
                         )
                         state.message?.let { message ->
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(message.resolve(), color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+                            Spacer(modifier = Modifier.height(12.dp))
+                            FactRow(icon = Icons.Filled.Check, title = message.resolve())
                         }
-                        state.photoFile?.let { photoFile ->
-                            val bitmap = remember(photoFile) {
-                                decodeSampledPhoto(photoFile)
+                        val photoFile = state.photoFile
+                        if (photoFile != null) {
+                            // Decode off the main thread: even sampled,
+                            // a large photo must not jank or block the UI.
+                            var bitmap by remember(photoFile) {
+                                mutableStateOf<android.graphics.Bitmap?>(null)
+                            }
+                            LaunchedEffect(photoFile) {
+                                bitmap = withContext(Dispatchers.IO) {
+                                    decodeSampledPhoto(photoFile)
+                                }
                             }
                             if (bitmap != null) {
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Image(
-                                    bitmap = bitmap.asImageBitmap(),
+                                    bitmap = bitmap!!.asImageBitmap(),
                                     contentDescription = stringResource(R.string.vault_evidence_title),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
                                 )
                             }
                         }
                         state.noteText?.let { note ->
                             Spacer(modifier = Modifier.height(12.dp))
                             SelectionContainer {
-                                Text(note, color = BentoInk, fontSize = 15.sp, lineHeight = 21.sp)
+                                Text(note, color = BentoInk, fontSize = 15.sp, lineHeight = 20.sp)
                             }
                         }
                         state.openWithFile?.let { file ->
@@ -518,27 +534,23 @@ fun EvidenceDetailScreen(
                     if (state.envelopes.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
                         BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                stringResource(R.string.flows_evidence_attach_to),
-                                color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold
+                            EyebrowLabel(stringResource(R.string.flows_evidence_attach_to))
+                            FactRow(
+                                icon = Icons.Filled.Folder,
+                                title = stringResource(R.string.flows_evidence_unfiled),
+                                value = if (item.envelopeId == "unfiled") stringResource(R.string.common_selected) else null,
+                                showDivider = state.envelopes.isNotEmpty(),
+                                onClick = { viewModel.reassign("unfiled") }
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            TextButton(onClick = { viewModel.reassign("unfiled") }) {
-                                Text(
-                                    stringResource(R.string.flows_evidence_unfiled),
-                                    color = if (item.envelopeId == "unfiled") BentoTeal else TextPrimary,
-                                    fontSize = 14.sp
+                            state.envelopes.forEachIndexed { index, envelope ->
+                                FactRow(
+                                    icon = Icons.Filled.Description,
+                                    title = engagementLabel(envelope.type) + " · " + envelope.areaLabel,
+                                    subtitle = statusLabel(envelope.status),
+                                    value = if (item.envelopeId == envelope.id) stringResource(R.string.common_selected) else null,
+                                    showDivider = index < state.envelopes.lastIndex,
+                                    onClick = { viewModel.reassign(envelope.id) }
                                 )
-                            }
-                            state.envelopes.forEach { envelope ->
-                                TextButton(onClick = { viewModel.reassign(envelope.id) }) {
-                                    Text(
-                                        engagementLabel(envelope.type) + " · " + envelope.areaLabel +
-                                            " · " + statusLabel(envelope.status),
-                                        color = if (item.envelopeId == envelope.id) BentoTeal else TextPrimary,
-                                        fontSize = 14.sp
-                                    )
-                                }
                             }
                         }
                     }
@@ -548,13 +560,18 @@ fun EvidenceDetailScreen(
                         containerColor = BentoSlate,
                         contentColor = BentoOnTile
                     ) {
-                        Text(
-                            stringResource(R.string.vault_access_log),
-                            color = BentoOnTile.copy(alpha = 0.75f),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BentoIconChip(icon = Icons.Filled.History, containerColor = BentoSurface, contentColor = BentoSlate)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                stringResource(R.string.vault_access_log),
+                                color = BentoOnTile,
+                                fontSize = 15.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             item.accessLogReference?.let { accessLogLabel(it) }
                                 ?: stringResource(R.string.vault_no_access),
@@ -569,25 +586,17 @@ fun EvidenceDetailScreen(
     }
 }
 
-@Composable
-private fun DetailRow(label: String, value: String) {
-    Text(label, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-    Spacer(modifier = Modifier.height(2.dp))
-    Text(value, color = BentoInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-    Spacer(modifier = Modifier.height(14.dp))
-}
-
 /**
  * Sampled, EXIF-rotation-aware photo decode: bounds first, then a
  * power-of-two sample so a full-resolution photo never loads whole
  * into memory, then the EXIF orientation is applied.
  */
-private fun decodeSampledPhoto(file: File): android.graphics.Bitmap? {
+private fun decodeSampledPhoto(file: File): android.graphics.Bitmap? = runCatching {
     val bounds = android.graphics.BitmapFactory.Options().apply {
         inJustDecodeBounds = true
     }
     android.graphics.BitmapFactory.decodeFile(file.path, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
     var sample = 1
     while (bounds.outWidth / (sample * 2) >= MAX_PHOTO_DIMENSION ||
         bounds.outHeight / (sample * 2) >= MAX_PHOTO_DIMENSION
@@ -597,7 +606,7 @@ private fun decodeSampledPhoto(file: File): android.graphics.Bitmap? {
     val decoded = android.graphics.BitmapFactory.decodeFile(
         file.path,
         android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
-    ) ?: return null
+    ) ?: return@runCatching null
     val orientation = runCatching {
         android.media.ExifInterface(file.path).getAttributeInt(
             android.media.ExifInterface.TAG_ORIENTATION,
@@ -610,13 +619,13 @@ private fun decodeSampledPhoto(file: File): android.graphics.Bitmap? {
         android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
         else -> 0f
     }
-    if (degrees == 0f) return decoded
+    if (degrees == 0f) return@runCatching decoded
     val matrix = android.graphics.Matrix().apply { postRotate(degrees) }
     val rotated = android.graphics.Bitmap.createBitmap(
         decoded, 0, 0, decoded.width, decoded.height, matrix, true
     )
     if (rotated !== decoded) decoded.recycle()
-    return rotated
-}
+    rotated
+}.getOrNull()
 
 private const val MAX_PHOTO_DIMENSION = 1600

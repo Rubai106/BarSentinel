@@ -12,6 +12,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import com.barsentinel.ui.theme.BentoSurfaceMuted
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,10 +35,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -74,6 +83,9 @@ import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.DisclosureRow
+import com.barsentinel.ui.components.EyebrowLabel
+import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.theme.BentoBorder
 import com.barsentinel.ui.theme.BentoInk
 import com.barsentinel.ui.theme.BentoMustard
@@ -83,6 +95,8 @@ import com.barsentinel.ui.theme.BentoSlate
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoBackground
+import com.barsentinel.ui.theme.BentoBrickSoft
+import com.barsentinel.ui.theme.BentoBrick
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.TextFaint
@@ -102,7 +116,7 @@ import java.time.ZoneOffset
  * precautions review is the final page of this same flow.
  */
 @Composable
-fun CompileFlowScreen(onExit: () -> Unit) {
+fun CompileFlowScreen(onExit: () -> Unit, onOpenSavedPlan: (String) -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
     val viewModel: CompileViewModel = viewModel(
@@ -134,7 +148,8 @@ fun CompileFlowScreen(onExit: () -> Unit) {
             IconButton(
                 onClick = {
                     if (!viewModel.back()) onExit()
-                }
+                },
+                modifier = Modifier.padding(start = 10.dp)
             ) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
             }
@@ -142,14 +157,27 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                 text = if (state.step == CompileStep.REVIEW) stringResource(R.string.compile_your_precautions) else stringResource(R.string.compile_new_envelope),
                 color = TextPrimary,
                 fontSize = 20.sp,
+                lineHeight = 25.sp,
                 fontWeight = FontWeight.ExtraBold,
                 // Weighted so a long title (Bangla, large font scale) wraps
                 // instead of pushing "Clear answers" off the screen.
                 modifier = Modifier.weight(1f)
             )
             if (state.step != CompileStep.REVIEW) {
-                TextButton(onClick = { viewModel.clearAnswers() }) {
-                    Text(stringResource(R.string.compile_clear_answers), color = TextMuted, fontSize = 13.sp)
+                TextButton(
+                    onClick = { viewModel.clearAnswers() },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.compile_clear_answers),
+                        color = TextMuted,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -164,84 +192,43 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                     .padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LinearProgressIndicator(
-                    progress = { (stepIndex + 1) / 6f },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(50)),
-                    color = BentoMustard,
-                    trackColor = BentoSurface
-                )
-                Spacer(modifier = Modifier.size(12.dp))
+                Spacer(modifier = Modifier.weight(1f))
                 Text(
                     stringResource(R.string.compile_step, stepIndex + 1),
                     color = TextMuted,
-                    fontSize = 13.sp
+                    fontSize = 13.sp, lineHeight = 17.sp
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
 
         templateNotice?.let { notice ->
-            BentoCard(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .widthIn(max = 560.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 4.dp),
-                containerColor = BentoMustardSoft,
-                contentColor = BentoMustardInk
-            ) {
-                Text(
-                    notice.resolve(),
-                    color = BentoMustardInk,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+MessageRow(
+                icon = Icons.Filled.Info,
+                title = notice.resolve(),
+                modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 560.dp).padding(horizontal = 22.dp, vertical = 4.dp)
+            )
         }
         if (state.restoredDraft && state.step == CompileStep.TYPE) {
-            BentoCard(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .widthIn(max = 560.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 4.dp),
-                containerColor = BentoMustardSoft,
-                contentColor = BentoMustardInk
-            ) {
-                Text(
-                    stringResource(R.string.compile_draft_loaded),
-                    color = BentoMustardInk,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+MessageRow(
+                icon = Icons.Filled.Info,
+                title = stringResource(R.string.compile_draft_loaded),
+                modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 560.dp).padding(horizontal = 22.dp, vertical = 4.dp)
+            )
         }
 
         if (state.revisionBlocked) {
-            BentoCard(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .widthIn(max = 560.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 4.dp),
-                containerColor = BentoMustardSoft,
-                contentColor = BentoMustardInk
-            ) {
-                Text(
-                    stringResource(R.string.flows_revision_blocked),
-                    color = BentoMustardInk,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+MessageRow(
+                icon = Icons.Filled.Info,
+                title = stringResource(R.string.flows_revision_blocked),
+                modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 560.dp).padding(horizontal = 22.dp, vertical = 4.dp)
+            )
         }
         pendingTemplate?.let { (template, templateLabel) ->
             AlertDialog(
                 onDismissRequest = { pendingTemplate = null },
                 containerColor = BentoSurface,
+                shape = RoundedCornerShape(24.dp),
                 title = { Text(stringResource(R.string.flows_template_replace_title), color = TextPrimary) },
                 text = { Text(stringResource(R.string.flows_template_replace_body), color = TextSecondary) },
                 confirmButton = {
@@ -252,11 +239,11 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                             R.string.compile_template_applied,
                             listOf(templateLabel)
                         )
-                    }) { Text(stringResource(R.string.flows_template_replace_confirm), color = BentoTeal) }
+                    }) { Text(stringResource(R.string.flows_template_replace_confirm), color = BentoTeal, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
                 },
                 dismissButton = {
                     TextButton(onClick = { pendingTemplate = null }) {
-                        Text(stringResource(R.string.flows_template_replace_keep), color = TextSecondary)
+                        Text(stringResource(R.string.flows_template_replace_keep), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             )
@@ -281,7 +268,8 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                     onSave = viewModel::savePlan,
                     onSelectSecondContact = viewModel::selectSecondContact,
                     onEditAnswers = { viewModel.goTo(CompileStep.TRAVEL) },
-                    onExit = onExit
+                    onExit = onExit,
+                    onSendToBuddy = onOpenSavedPlan
                 )
             }
         } else {
@@ -360,30 +348,38 @@ fun CompileFlowScreen(onExit: () -> Unit) {
                         viewModel.next()
                     }
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    stringResource(R.string.compile_draft_autosaved),
-                    color = TextFaint,
-                    fontSize = 12.sp
-                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Lock, contentDescription = null, tint = BentoTeal, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        stringResource(R.string.compile_draft_autosaved),
+                        color = TextMuted,
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun StepHeading(title: String, help: String) {
+private fun StepHeading(title: String, pill: String? = null) {
     // The one focal tile of the step: the question itself, in teal.
     BentoColumnCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = BentoTeal,
         contentColor = BentoOnTile
     ) {
-        Text(title, color = BentoOnTile, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(help, color = BentoOnTileMuted, fontSize = 14.sp, lineHeight = 19.sp)
+        Text(title, color = BentoOnTile, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold)
+        if (pill != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            BentoPill(text = pill, containerColor = BentoMustardSoft, contentColor = BentoMustardInk, showDot = false)
+        }
     }
-    Spacer(modifier = Modifier.height(18.dp))
+    Spacer(modifier = Modifier.height(16.dp))
 }
 
 @Composable
@@ -432,14 +428,15 @@ private fun SelectableOption(
                 label,
                 color = if (selected) BentoOnTile else TextPrimary,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Bold
             )
             if (description != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     description,
                     color = if (selected) BentoOnTileMuted else TextMuted,
-                    fontSize = 13.sp
+                    fontSize = 13.sp, lineHeight = 17.sp
                 )
             }
         }
@@ -468,11 +465,8 @@ private fun TypeStep(
     onSelect: (EngagementType) -> Unit,
     onTemplate: (CompileTemplate, String) -> Unit
 ) {
-    StepHeading(
-        stringResource(R.string.compile_type_title),
-        stringResource(R.string.compile_type_help)
-    )
-    Text(stringResource(R.string.compile_start_template), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    StepHeading(stringResource(R.string.compile_type_title))
+    EyebrowLabel(stringResource(R.string.compile_start_template))
     Spacer(modifier = Modifier.height(8.dp))
     // Unequal bento tiles: the first template spans the row in teal, the
     // rest share rows in mustard, white and slate. The whole tile is the
@@ -483,12 +477,18 @@ private fun TypeStep(
     }
     templates.drop(1).chunked(2).forEachIndexed { rowIndex, row ->
         Spacer(modifier = Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             row.forEachIndexed { columnIndex, template ->
                 TemplateTile(
                     template,
                     index = 1 + rowIndex * 2 + columnIndex,
-                    modifier = Modifier.weight(if (columnIndex == 0) 1.15f else 1f),
+                    modifier = Modifier
+                        .weight(if (columnIndex == 0) 1.15f else 1f)
+                        .fillMaxHeight(),
+                    equalHeight = true,
                     onTemplate = onTemplate
                 )
             }
@@ -498,7 +498,7 @@ private fun TypeStep(
         }
     }
     Spacer(modifier = Modifier.height(20.dp))
-    Text(stringResource(R.string.compile_from_scratch), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    EyebrowLabel(stringResource(R.string.compile_from_scratch))
     Spacer(modifier = Modifier.height(8.dp))
     OptionList(
         options = listOf(
@@ -519,6 +519,7 @@ private fun TemplateTile(
     template: CompileTemplate,
     index: Int,
     modifier: Modifier,
+    equalHeight: Boolean = false,
     onTemplate: (CompileTemplate, String) -> Unit
 ) {
     val templateLabel = stringResource(template.labelRes)
@@ -539,7 +540,7 @@ private fun TemplateTile(
         containerColor = containerColor,
         contentColor = contentColor
     ) {
-        Text(templateLabel, color = contentColor, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        Text(templateLabel, color = contentColor, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             stringResource(template.descriptionRes),
@@ -547,7 +548,13 @@ private fun TemplateTile(
             fontSize = 13.sp,
             lineHeight = 17.sp
         )
-        Spacer(modifier = Modifier.height(12.dp))
+        if (equalHeight) {
+            // Pills bottom-align across the equal-height row.
+            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(12.dp))
+        } else {
+            Spacer(modifier = Modifier.height(12.dp))
+        }
         BentoPill(
             text = stringResource(R.string.compile_use),
             containerColor = when (index % 4) {
@@ -567,10 +574,7 @@ private fun TemplateTile(
 
 @Composable
 private fun VenueStep(selected: VenueFamiliarity?, onSelect: (VenueFamiliarity) -> Unit) {
-    StepHeading(
-        stringResource(R.string.compile_venue_title),
-        stringResource(R.string.compile_venue_help)
-    )
+    StepHeading(stringResource(R.string.compile_venue_title))
     OptionList(
         options = listOf(
             VenueFamiliarity.OWN_CHAMBER to stringResource(R.string.venue_own_chamber),
@@ -593,26 +597,35 @@ private fun TimeStep(
     onStart: (Long) -> Unit,
     onEnd: (Long) -> Unit
 ) {
-    StepHeading(
-        stringResource(R.string.compile_time_title),
-        stringResource(R.string.compile_time_help)
-    )
-    Text(stringResource(R.string.flows_schedule_area_label), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    StepHeading(stringResource(R.string.compile_time_title))
+    EyebrowLabel(stringResource(R.string.flows_schedule_area_label))
     Spacer(modifier = Modifier.height(8.dp))
     OutlinedTextField(
         value = areaLabel,
         onValueChange = onArea,
-        placeholder = { Text(stringResource(R.string.flows_schedule_area_hint), color = TextFaint, fontSize = 14.sp) },
+        placeholder = { Text(stringResource(R.string.flows_schedule_area_hint), color = TextFaint, fontSize = 14.sp, lineHeight = 20.sp) },
         singleLine = true,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = TextPrimary,
+            unfocusedTextColor = TextPrimary,
+            focusedContainerColor = BentoSurface,
+            unfocusedContainerColor = BentoSurfaceMuted,
+            focusedBorderColor = BentoTeal,
+            unfocusedBorderColor = BentoBorder,
+            focusedLabelColor = BentoTeal,
+            unfocusedLabelColor = TextMuted,
+            cursorColor = BentoTeal
+        ),
         shape = BarSentinelShapes.medium,
         modifier = Modifier.fillMaxWidth()
     )
-    Spacer(modifier = Modifier.height(6.dp))
+    Spacer(modifier = Modifier.height(12.dp))
     // The buddy sees this exact text on the proposal: broad area only.
-    Text(
-        stringResource(R.string.schedule_area_shared_warning),
-        color = TextMuted,
-        fontSize = 13.sp
+    DisclosureRow(
+        icon = Icons.Filled.WarningAmber,
+        text = stringResource(R.string.schedule_area_shared_warning),
+        containerColor = BentoMustardSoft,
+        contentColor = BentoMustardInk
     )
     Spacer(modifier = Modifier.height(16.dp))
     SchedulePickerRow(
@@ -621,7 +634,7 @@ private fun TimeStep(
         epochMillis = startEpochMillis,
         onPicked = onStart
     )
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(12.dp))
     SchedulePickerRow(
         label = stringResource(R.string.flows_schedule_end),
         pickLabel = stringResource(R.string.flows_schedule_pick_end),
@@ -648,13 +661,8 @@ private fun TimeStep(
             ),
             color = TextSecondary,
             fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-    } else {
-        Text(
-            stringResource(R.string.schedule_pick_times_first),
-            color = TextMuted,
-            fontSize = 13.sp
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold
         )
     }
     val errorText = when (scheduleError) {
@@ -676,8 +684,13 @@ private fun TimeStep(
         null -> null
     }
     if (errorText != null) {
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(errorText, color = TextMuted, fontSize = 13.sp)
+        Spacer(modifier = Modifier.height(12.dp))
+        MessageRow(
+            icon = Icons.Filled.WarningAmber,
+            title = errorText,
+            containerColor = BentoBrickSoft,
+            contentColor = BentoBrick
+        )
     }
 }
 
@@ -702,12 +715,13 @@ private fun SchedulePickerRow(
         contentColor = BentoInk
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(label, color = TextMuted, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(2.dp))
-            Text(display, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(display, color = TextPrimary, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
         }
+        Spacer(modifier = Modifier.width(12.dp))
         BentoPill(
-            text = pickLabel,
+            text = stringResource(R.string.common_pick),
             containerColor = BentoTeal,
             contentColor = BentoOnTile,
             showDot = false
@@ -721,16 +735,17 @@ private fun SchedulePickerRow(
         val dateState = rememberDatePickerState(initialSelectedDateMillis = initial)
         DatePickerDialog(
             onDismissRequest = { showDate = false },
+            shape = RoundedCornerShape(24.dp),
             confirmButton = {
                 TextButton(onClick = {
                     pickedDateUtcMillis = dateState.selectedDateMillis
                     showDate = false
                     if (pickedDateUtcMillis != null) showTime = true
-                }) { Text(stringResource(android.R.string.ok), color = BentoTeal) }
+                }) { Text(stringResource(android.R.string.ok), color = BentoTeal, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showDate = false }) {
-                    Text(stringResource(android.R.string.cancel), color = TextSecondary)
+                    Text(stringResource(android.R.string.cancel), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         ) {
@@ -748,6 +763,7 @@ private fun SchedulePickerRow(
         AlertDialog(
             onDismissRequest = { showTime = false },
             containerColor = BentoSurface,
+            shape = RoundedCornerShape(24.dp),
             title = { Text(pickLabel, color = TextPrimary) },
             text = { TimePicker(state = timeState) },
             confirmButton = {
@@ -759,11 +775,11 @@ private fun SchedulePickerRow(
                         val local = LocalDateTime.of(date, java.time.LocalTime.of(timeState.hour, timeState.minute))
                         onPicked(local.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
                     }
-                }) { Text(stringResource(android.R.string.ok), color = BentoTeal) }
+                }) { Text(stringResource(android.R.string.ok), color = BentoTeal, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showTime = false }) {
-                    Text(stringResource(android.R.string.cancel), color = TextSecondary)
+                    Text(stringResource(android.R.string.cancel), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -780,9 +796,9 @@ private fun PeopleStep(
 ) {
     StepHeading(
         stringResource(R.string.compile_people_title),
-        stringResource(R.string.compile_people_help)
+        pill = stringResource(R.string.compile_people_help)
     )
-    Text(stringResource(R.string.compile_with_whom), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    EyebrowLabel(stringResource(R.string.compile_with_whom))
     Spacer(modifier = Modifier.height(8.dp))
     OptionList(
         options = listOf(
@@ -795,7 +811,7 @@ private fun PeopleStep(
         onSelect = onCompany
     )
     Spacer(modifier = Modifier.height(20.dp))
-    Text(stringResource(R.string.compile_other_side), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    EyebrowLabel(stringResource(R.string.compile_other_side))
     Spacer(modifier = Modifier.height(8.dp))
     OptionList(
         options = listOf(
@@ -823,11 +839,8 @@ private fun TravelStep(
     onTravel: (Travel) -> Unit,
     onConnectivity: (Connectivity) -> Unit
 ) {
-    StepHeading(
-        stringResource(R.string.compile_travel_title),
-        stringResource(R.string.compile_travel_help)
-    )
-    Text(stringResource(R.string.compile_travel), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    StepHeading(stringResource(R.string.compile_travel_title))
+    EyebrowLabel(stringResource(R.string.compile_travel))
     Spacer(modifier = Modifier.height(8.dp))
     OptionList(
         options = listOf(
@@ -841,7 +854,7 @@ private fun TravelStep(
         onSelect = onTravel
     )
     Spacer(modifier = Modifier.height(20.dp))
-    Text(stringResource(R.string.compile_signal), color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    EyebrowLabel(stringResource(R.string.compile_signal))
     Spacer(modifier = Modifier.height(8.dp))
     OptionList(
         options = listOf(

@@ -8,8 +8,13 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import com.barsentinel.ui.components.ProfileAvatar
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +30,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.PhoneOff
+import androidx.compose.material.icons.filled.PersonOff
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,6 +85,10 @@ import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.nearby.NearbyAdvocates
 import com.barsentinel.ui.UiMessage
 import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.FactRow
+import com.barsentinel.ui.components.EmptyState
+import com.barsentinel.ui.components.DisclosureRow
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoPill
@@ -713,8 +734,16 @@ fun NearbyScreen(
                 showRationale = false
                 pendingAction = null
             },
-            title = { Text(stringResource(R.string.nearby_permission_rationale_title)) },
-            text = { Text(stringResource(R.string.nearby_permission_rationale_body)) },
+            containerColor = BentoSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.nearby_permission_rationale_title), color = TextPrimary) },
+            text = {
+                Column {
+                    FactRow(Icons.Filled.Group, stringResource(R.string.nearby_rationale_sort_t), subtitle = stringResource(R.string.nearby_rationale_sort_b), showDivider = true)
+                    FactRow(Icons.Filled.LocationOn, stringResource(R.string.nearby_rationale_publish_t), subtitle = stringResource(R.string.nearby_rationale_publish_b), showDivider = true)
+                    FactRow(Icons.Filled.VisibilityOff, stringResource(R.string.nearby_rationale_never_t), subtitle = stringResource(R.string.nearby_rationale_never_b))
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     showRationale = false
@@ -724,13 +753,13 @@ fun NearbyScreen(
                             Manifest.permission.ACCESS_COARSE_LOCATION
                         )
                     )
-                }) { Text(stringResource(R.string.common_allow)) }
+                }) { Text(stringResource(R.string.common_allow), color = BentoTeal, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showRationale = false
                     pendingAction = null
-                }) { Text(stringResource(R.string.common_cancel)) }
+                }) { Text(stringResource(R.string.common_cancel), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
             }
         )
     }
@@ -740,7 +769,7 @@ fun NearbyScreen(
             .fillMaxSize()
             .background(BentoBackground)
     ) {
-        IconButton(onClick = onBack) {
+        IconButton(onClick = onBack, modifier = Modifier.padding(start = 10.dp)) {
             Icon(
                 Icons.Filled.ArrowBack,
                 contentDescription = stringResource(R.string.common_back),
@@ -765,27 +794,14 @@ fun NearbyScreen(
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.nearby_intro),
-                color = TextSecondary,
-                fontSize = 14.sp,
-                lineHeight = 20.sp
-            )
-            Spacer(modifier = Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BentoPill(text = stringResource(R.string.nearby_pill_discoverable), containerColor = BentoTealSoft, contentColor = BentoTeal, showDot = false)
+                BentoPill(text = stringResource(R.string.nearby_pill_approx), containerColor = BentoMustardSoft, contentColor = BentoMustardInk, showDot = false)
+            }
+            Spacer(modifier = Modifier.height(16.dp))
 
             if (state.notSignedIn) {
-                BentoColumnCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = BentoMustardSoft
-                ) {
-                    Text(
-                        stringResource(R.string.nearby_not_signed_in),
-                        color = BentoInk,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                MessageRow(icon = Icons.Filled.PersonOff, title = stringResource(R.string.nearby_not_signed_in))
             } else {
                 DiscoverableCard(
                     state = state,
@@ -799,7 +815,7 @@ fun NearbyScreen(
                     onShowPhone = { show -> viewModel.setShowPhone(show) },
                     onOpenProfile = onOpenProfile
                 )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 val searching = state.searchState == NearbySearchState.SEARCHING
                 BentoButton(
@@ -818,89 +834,44 @@ fun NearbyScreen(
 
                 if (permissionDenied) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    BentoColumnCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = BentoBrickSoft
-                    ) {
-                        Text(
-                            stringResource(R.string.nearby_permission_denied),
-                            color = BentoInk,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        TextButton(onClick = {
+                    MessageRow(
+                        icon = Icons.Filled.LocationOn,
+                        title = stringResource(R.string.nearby_permission_denied),
+                        actionLabel = stringResource(R.string.common_open_app_settings),
+                        onAction = {
                             val intent = Intent(
                                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                 Uri.fromParts("package", context.packageName, null)
                             )
                             runCatching { context.startActivity(intent) }
-                        }) {
-                            Text(stringResource(R.string.common_open_app_settings))
-                        }
-                    }
+                        },
+                        containerColor = BentoBrickSoft,
+                        contentColor = BentoBrick
+                    )
                 }
 
                 val message = state.message
                 if (message != null) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    BentoColumnCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = BentoBrickSoft
-                    ) {
-                        Text(
-                            message.resolve(),
-                            color = BentoInk,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    MessageRow(icon = Icons.Filled.WarningAmber, title = message.resolve(), containerColor = BentoBrickSoft, contentColor = BentoBrick)
                 }
 
                 if (state.searchState == NearbySearchState.DONE) {
-                    if (approximateOnly) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            stringResource(R.string.nearby_approximate),
-                            color = TextMuted,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp
-                        )
-                    }
                     if (state.results.isEmpty()) {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                            BentoIconChip(
-                                icon = Icons.Filled.People,
-                                containerColor = BentoTealSoft,
-                                contentColor = BentoTeal
+                        Spacer(modifier = Modifier.height(12.dp))
+                        EmptyState(
+                            icon = Icons.Filled.People,
+                            title = stringResource(
+                                if (state.searchMaybeMore) {
+                                    R.string.nearby_empty_body_capped
+                                } else {
+                                    R.string.nearby_empty_body
+                                }
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                stringResource(R.string.nearby_empty_title),
-                                color = BentoInk,
-                                fontSize = 17.sp,
-                                lineHeight = 22.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                stringResource(
-                                    if (state.searchMaybeMore) {
-                                        R.string.nearby_empty_body_capped
-                                    } else {
-                                        R.string.nearby_empty_body
-                                    }
-                                ),
-                                color = TextSecondary,
-                                fontSize = 13.5.sp,
-                                lineHeight = 19.sp
-                            )
-                        }
+                        )
                     } else {
                         for (result in state.results) {
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             NearbyTile(
                                 result = result,
                                 expanded = expandedUid == result.listing.uid,
@@ -938,12 +909,7 @@ fun NearbyScreen(
                         }
                         if (state.searchMaybeMore) {
                             Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                stringResource(R.string.nearby_results_capped),
-                                color = TextMuted,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp
-                            )
+                            DisclosureRow(icon = Icons.Filled.Info, text = stringResource(R.string.nearby_results_capped))
                         }
                     }
                 }
@@ -994,26 +960,33 @@ private fun DiscoverableCard(
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            stringResource(
-                if (on) R.string.nearby_discoverable_on
-                else R.string.nearby_discoverable_explain
-            ),
-            color = bodyColor,
-            fontSize = 13.5.sp,
-            lineHeight = 19.sp
-        )
-        if (!on && !state.hasProfileName && !state.isLoading) {
-            Spacer(modifier = Modifier.height(10.dp))
+        if (on) {
             Text(
-                stringResource(R.string.nearby_needs_profile_name),
-                color = BentoBrick,
-                fontSize = 13.5.sp,
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.Bold
+                stringResource(R.string.nearby_discoverable_on),
+                color = bodyColor,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
             )
-            TextButton(onClick = onOpenProfile) {
-                Text(stringResource(R.string.nearby_open_profile))
+        } else {
+            FactRow(Icons.Filled.Visibility, stringResource(R.string.nearby_fact_see_t), subtitle = stringResource(R.string.nearby_fact_see_b), showDivider = true)
+            FactRow(Icons.Filled.VisibilityOff, stringResource(R.string.nearby_fact_never_t), subtitle = stringResource(R.string.nearby_fact_never_b), showDivider = true)
+            FactRow(Icons.Filled.Delete, stringResource(R.string.nearby_fact_off_t), subtitle = stringResource(R.string.nearby_fact_off_b))
+        }
+        if (!on && !state.hasProfileName && !state.isLoading) {
+            Spacer(modifier = Modifier.height(12.dp))
+            FactRow(icon = Icons.Filled.WarningAmber, title = stringResource(R.string.nearby_needs_profile_name))
+            TextButton(
+                onClick = onOpenProfile,
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text(
+                    stringResource(R.string.nearby_open_profile),
+                    color = BentoTeal,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
         run {
@@ -1031,10 +1004,10 @@ private fun DiscoverableCard(
                         stringResource(R.string.nearby_show_phone_explain),
                         color = bodyColor,
                         fontSize = 13.sp,
-                        lineHeight = 18.sp
+                        lineHeight = 17.sp
                     )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(12.dp))
                 val phoneSwitchLabel = stringResource(R.string.nearby_show_phone)
                 Switch(
                     checked = state.showPhone,
@@ -1043,8 +1016,10 @@ private fun DiscoverableCard(
                     modifier = Modifier.semantics { contentDescription = phoneSwitchLabel },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = BentoOnTile,
-                        checkedTrackColor = BentoMustard,
-                        checkedBorderColor = BentoMustard,
+                        // Teal on the white card; mustard only where the
+                        // card itself is teal, so the track stays visible.
+                        checkedTrackColor = if (on) BentoMustard else BentoTeal,
+                        checkedBorderColor = if (on) BentoMustard else BentoTeal,
                         uncheckedThumbColor = BentoOnTile,
                         uncheckedTrackColor = BentoBorder,
                         uncheckedBorderColor = BentoBorder
@@ -1072,19 +1047,7 @@ private fun NearbyTile(
         onClick = onToggleExpand
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .background(BentoMustard, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    initialsOf(listing.name),
-                    color = BentoMustardInk,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            }
+            ProfileAvatar(name = listing.name, size = 48.dp)
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1092,49 +1055,51 @@ private fun NearbyTile(
                     color = BentoInk,
                     fontSize = 16.sp,
                     lineHeight = 21.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 val subtitle = listOf(listing.practiceAreas, listing.chamberArea)
                     .filter { it.isNotEmpty() }
                     .joinToString(" · ")
-                if (subtitle.isNotEmpty()) {
+                if (subtitle.isNotEmpty() && !expanded) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         subtitle,
                         color = TextSecondary,
                         fontSize = 13.sp,
-                        lineHeight = 18.sp
+                        lineHeight = 17.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
             Spacer(modifier = Modifier.width(8.dp))
             BentoPill(
-                text = bandText.uppercase(),
+                text = bandText,
                 containerColor = BentoTealSoft,
                 contentColor = BentoTeal,
                 showDot = false
             )
         }
         if (expanded) {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             if (listing.practiceAreas.isNotEmpty()) {
-                DetailLine(
-                    label = stringResource(R.string.nearby_detail_practice),
-                    value = listing.practiceAreas
+                FactRow(
+                    icon = Icons.Filled.Description,
+                    title = stringResource(R.string.nearby_detail_practice),
+                    value = listing.practiceAreas,
+                    showDivider = listing.chamberArea.isNotEmpty()
                 )
             }
             if (listing.chamberArea.isNotEmpty()) {
-                DetailLine(
-                    label = stringResource(R.string.nearby_detail_area),
+                FactRow(
+                    icon = Icons.Filled.Place,
+                    title = stringResource(R.string.nearby_detail_area),
                     value = listing.chamberArea
                 )
             }
-            Text(
-                stringResource(R.string.nearby_self_declared),
-                color = TextMuted,
-                fontSize = 12.5.sp,
-                lineHeight = 17.sp
-            )
+            DisclosureRow(icon = Icons.Filled.Shield, text = stringResource(R.string.nearby_self_declared))
             Spacer(modifier = Modifier.height(12.dp))
             val phone = listing.phone
             if (phone != null) {
@@ -1144,7 +1109,7 @@ private fun NearbyTile(
                         onClick = { onCall(phone) },
                         modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     BentoButton(
                         text = stringResource(R.string.nearby_message),
                         onClick = { onMessage(phone) },
@@ -1154,47 +1119,26 @@ private fun NearbyTile(
                     )
                 }
                 if (contactFailure != null) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        stringResource(
+                    Spacer(modifier = Modifier.height(12.dp))
+                    MessageRow(
+                        icon = Icons.Filled.WarningAmber,
+                        title = stringResource(
                             if (contactFailure) R.string.nearby_no_sms_app
                             else R.string.nearby_no_dialler
                         ),
-                        color = BentoBrick,
-                        fontSize = 13.5.sp,
-                        lineHeight = 19.sp,
-                        fontWeight = FontWeight.Bold
+                        containerColor = BentoBrickSoft,
+                        contentColor = BentoBrick
                     )
                 }
             } else {
-                Text(
-                    stringResource(R.string.nearby_no_number),
-                    color = TextSecondary,
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.sp
+                FactRow(
+                    icon = Icons.Filled.PhoneOff,
+                    title = stringResource(R.string.nearby_call) + " / " + stringResource(R.string.nearby_message),
+                    subtitle = stringResource(R.string.nearby_no_number)
                 )
             }
         }
     }
-}
-
-@Composable
-private fun DetailLine(label: String, value: String) {
-    Text(
-        label.uppercase(),
-        color = TextMuted,
-        fontSize = 11.sp,
-        lineHeight = 15.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = 1.sp
-    )
-    Text(
-        value,
-        color = BentoInk,
-        fontSize = 14.5.sp,
-        lineHeight = 20.sp
-    )
-    Spacer(modifier = Modifier.height(8.dp))
 }
 
 @Composable
@@ -1204,10 +1148,3 @@ private fun bandLabel(band: NearbyAdvocates.DistanceBand): String = when (band) 
     NearbyAdvocates.DistanceBand.KM_5_TO_20 -> stringResource(R.string.nearby_band_5_20)
 }
 
-/** First letters of the first two name words, for the avatar tile. */
-private fun initialsOf(name: String): String =
-    name.trim().split(Regex("\\s+"))
-        .filter { it.isNotEmpty() }
-        .take(2)
-        .joinToString("") { it.first().uppercase() }
-        .ifEmpty { "?" }
