@@ -91,6 +91,10 @@ private class FakeUserDao : UserDao {
         users[user.id] = user
     }
 
+    override suspend fun update(user: UserEntity) {
+        users[user.id] = user
+    }
+
     override suspend fun getById(id: String): UserEntity? = users[id]
 
     override suspend fun getByPhone(phone: String): UserEntity? =
@@ -231,7 +235,7 @@ class AuthModeEnforcementTest {
             }
             assertTrue(repo.resetCalled)
             assertEquals(
-                UiMessage.Res(R.string.auth_notice_reset_sent, listOf("test@example.com")),
+                UiMessage.Res(R.string.auth_notice_reset_maybe_sent, listOf("test@example.com")),
                 final.notice
             )
             assertNull(final.error)
