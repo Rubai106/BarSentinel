@@ -103,6 +103,7 @@ import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
+import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary

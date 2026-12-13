@@ -78,6 +78,7 @@ import com.barsentinel.ui.theme.BentoInk
 import com.barsentinel.ui.theme.BentoMustard
 import com.barsentinel.ui.theme.BentoMustardInk
 import com.barsentinel.ui.theme.BentoMustardSoft
+import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealDeep

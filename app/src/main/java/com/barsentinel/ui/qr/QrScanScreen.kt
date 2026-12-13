@@ -570,8 +570,6 @@ private fun QrTextField(
             unfocusedBorderColor = BentoBorder,
             focusedLabelColor = BentoTeal,
             unfocusedLabelColor = TextMuted,
-            focusedLabelColor = BentoTeal,
-            unfocusedLabelColor = TextMuted,
             cursorColor = BentoTeal
         ),
         shape = BarSentinelShapes.medium,

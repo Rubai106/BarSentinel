@@ -35,7 +35,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.PhoneOff
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Info
@@ -1132,7 +1132,7 @@ private fun NearbyTile(
                 }
             } else {
                 FactRow(
-                    icon = Icons.Filled.PhoneOff,
+                    icon = Icons.Filled.Call,
                     title = stringResource(R.string.nearby_call) + " / " + stringResource(R.string.nearby_message),
                     subtitle = stringResource(R.string.nearby_no_number)
                 )

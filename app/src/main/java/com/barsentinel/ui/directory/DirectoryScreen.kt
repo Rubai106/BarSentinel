@@ -132,7 +132,7 @@ fun DirectoryScreen(onBack: () -> Unit) {
                     showDot = false
                 )
             }
-            EmergencyDirectory.grouped().forEachIndexed { groupIndex, (group, groupEntries) ->
+            EmergencyDirectory.grouped().entries.forEachIndexed { groupIndex, (group, groupEntries) ->
                 Spacer(modifier = Modifier.height(if (groupIndex == 0) 16.dp else 20.dp))
                 EyebrowLabel(groupLabel(group))
                 groupEntries.forEach { entry ->
