@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -41,6 +42,7 @@ import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.components.LoadingRow
 import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.theme.BentoBrick
 import com.barsentinel.ui.theme.BentoBrickSoft
@@ -106,6 +108,11 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(16.dp))
 
+            if (state.isLoading) {
+                LoadingRow(label = stringResource(R.string.common_loading))
+                return@Column
+            }
+
             if (state.notFound) {
                 MessageRow(icon = Icons.Filled.History, title = stringResource(R.string.timeline_not_found))
                 return@Column
@@ -168,10 +175,37 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 BentoButton(
-                    text = stringResource(R.string.timeline_reverify),
+                    text = stringResource(
+                        if (state.isVerifying) R.string.timeline_verifying
+                        else R.string.timeline_reverify
+                    ),
                     onClick = { viewModel.reverify() },
+                    enabled = !state.isVerifying,
                     containerColor = BentoSurface,
                     contentColor = if (verdictOnContainer == BentoBrick) BentoBrick else BentoInk
+                )
+                val lastCheckedAt = state.lastCheckedAtEpochMillis
+                if (lastCheckedAt != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        stringResource(
+                            R.string.timeline_last_checked,
+                            formatAppDateTime(lastCheckedAt, "d MMM yyyy, HH:mm:ss")
+                        ),
+                        color = verdictDetailColor,
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+            }
+
+            if (state.verifyFailed) {
+                Spacer(modifier = Modifier.height(12.dp))
+                MessageRow(
+                    icon = Icons.Filled.WarningAmber,
+                    title = stringResource(R.string.timeline_verify_failed),
+                    containerColor = BentoBrickSoft,
+                    contentColor = BentoBrick
                 )
             }
 

@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +36,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Emergency
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Message
@@ -55,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.DialogProperties
 import com.barsentinel.ui.components.EyebrowLabel
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
@@ -101,8 +107,10 @@ import java.time.LocalTime
 /**
  * Home dashboard (Direction A): greeting, status hero for every state
  * (escalating included), buddy card, six quick actions, recent activity
- * from the real timeline. Everything shown is real Room state; SOS
- * stays inside the live plan, reached through the hero.
+ * from the real timeline. Everything shown is real Room state. SOS
+ * has its own state-aware card under the hero in every state — armed
+ * and red while a plan is live, explained (not faked) while it is
+ * not — so it is never hidden inside the plan.
  */
 @Composable
 fun HomeScreen(
@@ -210,12 +218,39 @@ fun HomeScreen(
                         }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
+                    SosNotArmedCard(
+                        hint = stringResource(R.string.home_sos_not_armed_hint),
+                        actionLabel = if (current.draftCount > 0) {
+                            stringResource(R.string.home_sos_open_draft_to_arm)
+                        } else {
+                            stringResource(R.string.home_sos_start_to_arm)
+                        },
+                        onAction = {
+                            val draftId = current.draftId
+                            if (current.draftCount > 0 && draftId != null) {
+                                onOpenEnvelope(draftId)
+                            } else if (current.draftCount > 0) {
+                                onOpenPlans()
+                            } else {
+                                onStartEnvelope()
+                            }
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
                     BuddySetupCard(onOpenBuddyTab = onOpenBuddyTab)
                 }
                 is HomeUiState.Proposed -> {
                     ProposedHero(
                         current = current,
                         onOpenEnvelope = { onOpenEnvelope(current.envelope.id) }
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SosNotArmedCard(
+                        hint = stringResource(R.string.home_sos_proposed_hint),
+                        actionLabel = stringResource(
+                            R.string.home_sos_open_plan_to_go_live
+                        ),
+                        onAction = { onOpenEnvelope(current.envelope.id) }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     if (current.buddyName.isNullOrBlank()) {
@@ -242,6 +277,8 @@ fun HomeScreen(
                         onCheckIn = { viewModel.checkIn() },
                         onOpenEnvelope = { onOpenEnvelope(current.envelope.id) }
                     )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SosArmedCard(onOpenSos = { onOpenSos(current.envelope.id) })
                     Spacer(modifier = Modifier.height(12.dp))
                     BuddyCard(
                         buddyName = current.buddyName,
@@ -295,6 +332,8 @@ fun HomeScreen(
 
     if (showTimelineNoPlan) {
         AlertDialog(
+            modifier = Modifier.safeDrawingPadding().imePadding(),
+            properties = DialogProperties(decorFitsSystemWindows = false),
             onDismissRequest = { showTimelineNoPlan = false },
             containerColor = BentoSurface,
             shape = RoundedCornerShape(24.dp),
@@ -539,6 +578,142 @@ private fun LiveHero(
             onClick = onOpenEnvelope,
             containerColor = BentoTealDeep,
             contentColor = BentoOnTile
+        )
+    }
+}
+
+/**
+ * SOS while a plan is live: the one saturated-red card on Home, one
+ * tap from the real SOS flow (category, hold/tap, device-auth gate,
+ * cancel window). The button opens that flow — nothing sends from
+ * here, and the hint says so.
+ */
+@Composable
+private fun SosArmedCard(onOpenSos: () -> Unit) {
+    BentoColumnCard(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = BentoSos,
+        contentColor = BentoOnTile
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BentoIconChip(
+                icon = Icons.Filled.Emergency,
+                containerColor = BentoSosDeep,
+                contentColor = BentoOnTile
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Text(
+                text = stringResource(R.string.home_sos_ready_title),
+                color = BentoOnTile,
+                fontSize = 20.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = stringResource(R.string.home_sos_ready_hint),
+            color = BentoOnTileMuted,
+            fontSize = 14.sp,
+            lineHeight = 20.sp
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        BentoButton(
+            text = stringResource(R.string.envelope_detail_sos),
+            onClick = onOpenSos,
+            containerColor = BentoSurface,
+            contentColor = BentoSos
+        )
+    }
+}
+
+/**
+ * SOS while no plan is live: plainly not armed, what it will do once
+ * armed as structured icon rows, and one tap towards arming it
+ * (start a plan, open the draft, or open the proposed plan to send
+ * it and go live). No demo, no fake armed state: the card stays
+ * white and only the SOS chip carries the red.
+ */
+@Composable
+private fun SosNotArmedCard(
+    hint: String,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BentoIconChip(
+                icon = Icons.Filled.Emergency,
+                containerColor = BentoBrickSoft,
+                contentColor = BentoBrick
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Text(
+                text = stringResource(R.string.home_sos_not_armed_title),
+                color = TextPrimary,
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = hint,
+            color = TextMuted,
+            fontSize = 14.sp,
+            lineHeight = 20.sp
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        EyebrowLabel(stringResource(R.string.home_sos_what_title))
+        Spacer(modifier = Modifier.height(6.dp))
+        SosWhatRow(
+            icon = Icons.Filled.Lock,
+            text = stringResource(R.string.home_sos_what_confirm)
+        )
+        SosWhatRow(
+            icon = Icons.Filled.Message,
+            text = stringResource(R.string.home_sos_what_sms)
+        )
+        SosWhatRow(
+            icon = Icons.Filled.Place,
+            text = stringResource(R.string.home_sos_what_location)
+        )
+        SosWhatRow(
+            icon = Icons.Filled.Mic,
+            text = stringResource(R.string.home_sos_what_recording)
+        )
+        SosWhatRow(
+            icon = Icons.Filled.Call,
+            text = stringResource(R.string.home_sos_what_999)
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        BentoButton(text = actionLabel, onClick = onAction)
+    }
+}
+
+@Composable
+private fun SosWhatRow(icon: ImageVector, text: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BentoIconChip(
+            icon = icon,
+            containerColor = BentoTealSoft,
+            contentColor = BentoTeal
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = text,
+            color = TextSecondary,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            modifier = Modifier.weight(1f)
         )
     }
 }

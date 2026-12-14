@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -722,6 +724,8 @@ fun VenueDetailScreen(
 
                 if (showDeleteConfirm) {
                     AlertDialog(
+                        modifier = Modifier.safeDrawingPadding().imePadding(),
+                        properties = DialogProperties(decorFitsSystemWindows = false),
                         onDismissRequest = { showDeleteConfirm = false },
                         containerColor = BentoSurface,
                         shape = RoundedCornerShape(24.dp),

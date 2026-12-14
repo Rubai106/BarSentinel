@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SOS discoverability: the state-aware SOS card on Home. Honest
+         wording only — no delivery or response is ever promised. -->
+    <string name="home_sos_ready_title">SOS প্রস্তুত</string>
+    <string name="home_sos_ready_hint">আপনার পরিকল্পনা লাইভ, তাই SOS সক্রিয়। আপনি নিজেকে নিশ্চিত না করা পর্যন্ত এবং বাতিলের সময় শেষ না হওয়া পর্যন্ত কিছুই পাঠানো হয় না।</string>
+    <string name="home_sos_not_armed_title">লাইভ পরিকল্পনার সঙ্গে SOS সক্রিয় হয়</string>
+    <string name="home_sos_not_armed_hint">পরিকল্পনা লাইভ থাকলেই SOS সক্রিয় হয়, যাতে আপনার বাডি জানেন কীসের দিকে নজর রাখতে হবে।</string>
+    <string name="home_sos_proposed_hint">এই পরিকল্পনা এখনো লাইভ নয়, তাই SOS সক্রিয় নয়। বাডিকে পাঠিয়ে লাইভ করুন — তাহলেই SOS সক্রিয় হবে।</string>
+    <string name="home_sos_start_to_arm">SOS সক্রিয় করতে পরিকল্পনা শুরু করুন</string>
+    <string name="home_sos_open_draft_to_arm">খসড়া খুলে SOS সক্রিয় করুন</string>
+    <string name="home_sos_open_plan_to_go_live">লাইভ করতে পরিকল্পনা খুলুন</string>
+    <string name="home_sos_what_title">সক্রিয় হলে SOS যা করে</string>
+    <string name="home_sos_what_confirm">ধরন বেছে নিন, ৩ সেকেন্ড চেপে ধরুন (বা সেট করা থাকলে এক ট্যাপ), নিজেকে নিশ্চিত করুন — তারপর কিছু পাঠানোর আগে বাতিলের সময় চলে</string>
+    <string name="home_sos_what_sms">এই ফোন থেকে আপনার বাডি ও বিশ্বস্ত যোগাযোগদের বার্তা পাঠায় — পৌঁছানো নিশ্চিত নয়</string>
+    <string name="home_sos_what_location">ফোন অবস্থান পেলে বার্তায় আপনার অবস্থান যোগ করে</string>
+    <string name="home_sos_what_recording">মাইক্রোফোন ও ক্যামেরার অনুমতি দিলে অডিও ও ভিডিও আপনার প্রমাণ ভল্টে রেকর্ড করে</string>
+    <string name="home_sos_what_999">৯৯৯ ডায়ালারের বোতাম দেয় — কল আপনাকেই চাপতে হয়</string>
+</resources>

@@ -49,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +70,7 @@ import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.resolve
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.text.style.TextOverflow
 import com.barsentinel.ui.components.ProfileAvatar
 import com.barsentinel.ui.theme.BentoBorder
@@ -524,6 +526,8 @@ fun ProfileScreen(
 
     if (showUnsavedQrWarning) {
         AlertDialog(
+            modifier = Modifier.safeDrawingPadding().imePadding(),
+            properties = DialogProperties(decorFitsSystemWindows = false),
             onDismissRequest = { showUnsavedQrWarning = false },
             containerColor = BentoSurface,
             shape = RoundedCornerShape(24.dp),

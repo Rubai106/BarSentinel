@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -528,12 +530,23 @@ internal fun VenueMapPickerDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        // A dialog is its own window: the Scaffold insets behind it
+        // do not apply. decorFitsSystemWindows = false makes the
+        // window edge-to-edge and delivers the real system insets,
+        // and safeDrawingPadding below keeps the header clear of
+        // the status bar and "Use this place" clear of the gesture
+        // bar (it sat underneath it, unclickable, with only the
+        // column's fixed 20dp bottom padding).
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
       BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(BentoBackground)
+            .safeDrawingPadding()
       ) {
         // Landscape / 200% font: the header, pin card and confirm
         // button together can exceed the height, so the column
@@ -760,6 +773,8 @@ internal fun VenueMapPickerDialog(
 
     if (showRationale) {
         AlertDialog(
+            modifier = Modifier.safeDrawingPadding().imePadding(),
+            properties = DialogProperties(decorFitsSystemWindows = false),
             onDismissRequest = { showRationale = false },
             containerColor = BentoSurface,
             shape = RoundedCornerShape(24.dp),

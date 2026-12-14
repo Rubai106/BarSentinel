@@ -13,6 +13,8 @@ import com.barsentinel.domain.timeline.TimelineChain
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -36,6 +38,16 @@ data class TimelineVerifyUiState(
     val verdict: HashChain.Verification = HashChain.Verification.Empty,
     val events: List<HashChain.ChainEvent> = emptyList(),
     val isLoading: Boolean = true,
+    /** True while a manual re-verification is running (button progress). */
+    val isVerifying: Boolean = false,
+    /**
+     * When the verdict on screen was last computed. Without this a
+     * re-verify that finds the same verdict produces an equal state,
+     * StateFlow emits nothing, and the tap looks dead.
+     */
+    val lastCheckedAtEpochMillis: Long? = null,
+    /** True when the last verification attempt itself failed to run. */
+    val verifyFailed: Boolean = false,
     /** True when the envelope is not this account's: nothing is shown or anchored. */
     val notFound: Boolean = false
 )
@@ -53,30 +65,44 @@ class TimelineVerifyViewModel(
 
     init {
         viewModelScope.launch {
-            // Owner check first: another account's envelope reads as
-            // not found, its events are never loaded, and its anchor
-            // is never adopted/advanced by this account.
-            if (envelopeDao != null && authRepository != null) {
-                val uid = authRepository.currentUser()?.uid
-                val envelope = envelopeDao.getLatestVersion(envelopeId)
-                if (uid == null || envelope == null || envelope.ownerId != uid) {
+            try {
+                // Owner check first: another account's envelope reads as
+                // not found, its events are never loaded, and its anchor
+                // is never adopted/advanced by this account.
+                if (!isOwner()) {
                     _state.update {
                         it.copy(isLoading = false, notFound = true, events = emptyList())
                     }
                     return@launch
                 }
-            }
-            timelineDao.getByEnvelope(envelopeId).collect { entities ->
-                val chain = entities.map { it.toChainEvent() }
-                _state.update {
-                    it.copy(
-                        verdict = verdictFor(chain),
-                        events = chain,
-                        isLoading = false
-                    )
+                timelineDao.getByEnvelope(envelopeId).collect { entities ->
+                    val chain = entities.map { it.toChainEvent() }
+                    _state.update {
+                        it.copy(
+                            verdict = verdictFor(chain),
+                            events = chain,
+                            isLoading = false,
+                            lastCheckedAtEpochMillis = System.currentTimeMillis(),
+                            verifyFailed = false
+                        )
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Never leave the initial Empty verdict standing as if
+                // it were a real result when verification never ran.
+                _state.update { it.copy(isLoading = false, verifyFailed = true) }
             }
         }
+    }
+
+    /** True when no owner check is wired, or the envelope is this account's. */
+    private suspend fun isOwner(): Boolean {
+        if (envelopeDao == null || authRepository == null) return true
+        val uid = authRepository.currentUser()?.uid ?: return false
+        val envelope = envelopeDao.getLatestVersion(envelopeId) ?: return false
+        return envelope.ownerId == uid
     }
 
     /**
@@ -132,16 +158,60 @@ class TimelineVerifyViewModel(
         }
     }
 
-    /** Re-reads the events fresh from Room, then re-runs the verifier. */
+    /**
+     * Re-reads the events fresh from Room, then re-runs the verifier.
+     * Progress is published synchronously so the tap always shows, the
+     * result is held briefly so that progress is actually perceptible
+     * (a local re-check otherwise finishes inside one frame), and the
+     * fresh checked-at time makes even an unchanged verdict a new,
+     * visible result. A failure is shown, never swallowed.
+     */
     fun reverify() {
-        if (_state.value.notFound) return
+        val current = _state.value
+        if (current.notFound || current.isLoading || current.isVerifying) return
+        _state.update { it.copy(isVerifying = true, verifyFailed = false) }
         viewModelScope.launch {
-            val entities = timelineDao.getByEnvelope(envelopeId).first()
-            val chain = entities.map { it.toChainEvent() }
-            _state.update {
-                it.copy(verdict = verdictFor(chain), events = chain, isLoading = false)
+            val startedAt = System.currentTimeMillis()
+            try {
+                // Re-check ownership: the account may have changed, and
+                // another account's events must never load or anchor.
+                if (!isOwner()) {
+                    _state.update {
+                        it.copy(
+                            isVerifying = false,
+                            notFound = true,
+                            events = emptyList()
+                        )
+                    }
+                    return@launch
+                }
+                val entities = timelineDao.getByEnvelope(envelopeId).first()
+                val chain = entities.map { it.toChainEvent() }
+                val verdict = verdictFor(chain)
+                val elapsed = System.currentTimeMillis() - startedAt
+                if (elapsed < MIN_VERIFY_VISIBLE_MILLIS) {
+                    delay(MIN_VERIFY_VISIBLE_MILLIS - elapsed)
+                }
+                _state.update {
+                    it.copy(
+                        verdict = verdict,
+                        events = chain,
+                        isLoading = false,
+                        isVerifying = false,
+                        lastCheckedAtEpochMillis = System.currentTimeMillis(),
+                        verifyFailed = false
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(isVerifying = false, verifyFailed = true) }
             }
         }
+    }
+
+    private companion object {
+        const val MIN_VERIFY_VISIBLE_MILLIS = 600L
     }
 }
 

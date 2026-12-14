@@ -462,6 +462,9 @@
     <!-- Timeline verify -->
     <string name="timeline_title">Timeline + verify</string>
     <string name="timeline_reverify">Re-verify</string>
+    <string name="timeline_verifying">Verifying…</string>
+    <string name="timeline_last_checked">Last checked %1$s</string>
+    <string name="timeline_verify_failed">Couldn’t verify. Tap Re-verify to try again.</string>
     <string name="timeline_chain_note">The chain shows this record has not changed since it was written, and a separate record of the last event’s hash — kept apart from the database — catches events cut off the end. It does not show the events themselves were true, and it cannot rule out someone rewriting the database and that separate record together.</string>
     <string name="timeline_verdict_valid">Chain intact · Events: %1$d</string>
     <string name="timeline_verdict_empty">No events yet</string>

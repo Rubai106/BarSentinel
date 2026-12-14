@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -52,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -434,6 +437,10 @@ fun InvalidationDiffScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(BentoBackground)
+            // The area field is typed into: keep the scroll area and
+            // the Revise button above the keyboard instead of letting
+            // it cover them (same pattern as the compile wizard).
+            .imePadding()
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -880,6 +887,8 @@ fun InvalidationDiffScreen(
                     }
                     if (showDraftReplace) {
                         AlertDialog(
+                            modifier = Modifier.safeDrawingPadding().imePadding(),
+                            properties = DialogProperties(decorFitsSystemWindows = false),
                             onDismissRequest = { showDraftReplace = false },
                             containerColor = BentoSurface,
                             shape = RoundedCornerShape(24.dp),

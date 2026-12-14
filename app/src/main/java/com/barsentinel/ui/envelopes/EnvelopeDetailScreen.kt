@@ -59,6 +59,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -66,6 +68,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.History
@@ -92,6 +95,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -121,6 +125,7 @@ import com.barsentinel.ui.theme.BentoMustardInk
 import com.barsentinel.ui.theme.BentoMustardSoft
 import com.barsentinel.ui.theme.BentoSlate
 import com.barsentinel.ui.theme.BentoSos
+import com.barsentinel.ui.theme.BentoSosDeep
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealDeep
@@ -388,6 +393,8 @@ fun EnvelopeDetailScreen(
 
     if (showLocationRationale) {
         AlertDialog(
+            modifier = Modifier.safeDrawingPadding().imePadding(),
+            properties = DialogProperties(decorFitsSystemWindows = false),
             onDismissRequest = { showLocationRationale = false },
             containerColor = BentoSurface,
             shape = RoundedCornerShape(24.dp),
@@ -549,6 +556,8 @@ fun EnvelopeDetailScreen(
         val blockedByRequiredBuddy = state.requiresBuddyAcceptance &&
             !state.hasAcceptance
         AlertDialog(
+            modifier = Modifier.safeDrawingPadding().imePadding(),
+            properties = DialogProperties(decorFitsSystemWindows = false),
             onDismissRequest = { showGoLiveWarning = false },
             containerColor = BentoSurface,
             shape = RoundedCornerShape(24.dp),
@@ -752,6 +761,67 @@ private fun DetailContent(
         )
     }
     Spacer(modifier = Modifier.height(12.dp))
+
+    // SOS, directly under the focal tile while the plan is live or
+    // escalating: the one saturated-red card on the screen, one tap
+    // from the real SOS flow. It used to sit at the bottom of the
+    // actions card, below check-in / extend / close, where it was
+    // easy to miss entirely.
+    if (status == EnvelopeLifecycle.LIVE ||
+        status == EnvelopeLifecycle.ESCALATING
+    ) {
+        val escalating = status == EnvelopeLifecycle.ESCALATING
+        BentoColumnCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = BentoSos,
+            contentColor = BentoOnTile
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BentoIconChip(
+                    icon = Icons.Filled.Emergency,
+                    containerColor = BentoSosDeep,
+                    contentColor = BentoOnTile
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Text(
+                    text = if (escalating) {
+                        stringResource(R.string.sos_title)
+                    } else {
+                        stringResource(R.string.home_sos_ready_title)
+                    },
+                    color = BentoOnTile,
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = if (escalating) {
+                    stringResource(R.string.home_escalating_hint)
+                } else {
+                    stringResource(R.string.home_sos_ready_hint)
+                },
+                color = BentoOnTileMuted,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            BentoButton(
+                text = if (escalating) {
+                    stringResource(R.string.sos_send_again)
+                } else {
+                    stringResource(R.string.envelope_detail_sos)
+                },
+                onClick = onOpenSos,
+                enabled = !isBusy,
+                containerColor = BentoSurface,
+                contentColor = BentoSos
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+    }
 
     // Buddy tile, directly under the focal tile: title, one state
     // line, and the actions that state allows. Sending from here is
@@ -1143,15 +1213,6 @@ private fun DetailContent(
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                // The one saturated-red action on the screen.
-                BentoButton(
-                    text = stringResource(R.string.envelope_detail_sos),
-                    onClick = onOpenSos,
-                    enabled = !isBusy,
-                    containerColor = BentoSos,
-                    contentColor = BentoOnTile
-                )
             }
             Spacer(modifier = Modifier.height(12.dp))
             // Live location sharing: per-envelope switch, on only
@@ -1248,17 +1309,9 @@ private fun DetailContent(
             Spacer(modifier = Modifier.height(12.dp))
         }
         EnvelopeLifecycle.ESCALATING -> {
-            // Re-SOS stays reachable after SOS has fired, and the plan
+            // Re-SOS is the red card under the focal tile; the plan
             // can still be closed (CLOSED_SOS) from here.
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                BentoButton(
-                    text = stringResource(R.string.envelope_detail_sos),
-                    onClick = onOpenSos,
-                    enabled = !isBusy,
-                    containerColor = BentoSos,
-                    contentColor = BentoOnTile
-                )
-                Spacer(modifier = Modifier.height(12.dp))
                 GhostButton(
                     text = stringResource(R.string.envelope_detail_close),
                     onClick = onClose,
@@ -1294,6 +1347,8 @@ private fun DetailContent(
         // disabled rather than silently missing.
         val pickerContacts = contacts.filter { it.id != envelope.secondContactId }
         AlertDialog(
+            modifier = Modifier.safeDrawingPadding().imePadding(),
+            properties = DialogProperties(decorFitsSystemWindows = false),
             onDismissRequest = { showBuddyPicker = false },
             containerColor = BentoSurface,
             shape = RoundedCornerShape(24.dp),

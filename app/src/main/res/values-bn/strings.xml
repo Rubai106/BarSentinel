@@ -462,6 +462,9 @@
     <!-- Timeline verify -->
     <string name="timeline_title">টাইমলাইন + যাচাই</string>
     <string name="timeline_reverify">আবার যাচাই করুন</string>
+    <string name="timeline_verifying">যাচাই চলছে…</string>
+    <string name="timeline_last_checked">সর্বশেষ যাচাই %1$s</string>
+    <string name="timeline_verify_failed">যাচাই করা যায়নি। আবার চেষ্টা করতে ‘আবার যাচাই করুন’ চাপুন।</string>
     <string name="timeline_chain_note">চেইন দেখায় এই রেকর্ড লেখার পর থেকে বদলায়নি, এবং শেষ ইভেন্টের হ্যাশের একটি আলাদা রেকর্ড — ডেটাবেস থেকে আলাদা রাখা — শেষ থেকে কেটে ফেলা ইভেন্ট ধরে। এটি দেখায় না যে ইভেন্টগুলো নিজে সত্য ছিল, এবং ডেটাবেস ও সেই আলাদা রেকর্ড একসঙ্গে আবার লিখে ফেলা কেউ — তা বাতিল করতে পারে না।</string>
     <string name="timeline_verdict_valid">চেইন অক্ষত · ইভেন্ট: %1$dটি</string>
     <string name="timeline_verdict_empty">এখনো কোনো ইভেন্ট নেই</string>

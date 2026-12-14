@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SOS discoverability: the state-aware SOS card on Home. Honest
+         wording only — no delivery or response is ever promised. -->
+    <string name="home_sos_ready_title">SOS is ready</string>
+    <string name="home_sos_ready_hint">Your plan is live, so SOS is armed. Nothing sends until you confirm it\'s you and the cancel window ends.</string>
+    <string name="home_sos_not_armed_title">SOS arms with a live plan</string>
+    <string name="home_sos_not_armed_hint">SOS only arms while a plan is live, so your buddy knows what to watch for.</string>
+    <string name="home_sos_proposed_hint">This plan isn\'t live yet, so SOS isn\'t armed. Send it to your buddy and go live to arm SOS.</string>
+    <string name="home_sos_start_to_arm">Start a plan to arm SOS</string>
+    <string name="home_sos_open_draft_to_arm">Open draft to arm SOS</string>
+    <string name="home_sos_open_plan_to_go_live">Open plan to go live</string>
+    <string name="home_sos_what_title">What SOS does when armed</string>
+    <string name="home_sos_what_confirm">Pick a category, hold 3 seconds (or one tap, if you set that), confirm it\'s you — then a cancel window runs before anything sends</string>
+    <string name="home_sos_what_sms">Texts your buddy and trusted contacts from this phone — delivery isn\'t guaranteed</string>
+    <string name="home_sos_what_location">Includes your location in the text when this phone can get a fix</string>
+    <string name="home_sos_what_recording">Records audio and video to your evidence vault, if you allow the microphone and camera</string>
+    <string name="home_sos_what_999">Gives you a 999 dialler button — you press call yourself</string>
+</resources>

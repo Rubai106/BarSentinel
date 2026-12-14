@@ -49,9 +49,16 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.BarSentinel">
+        <!-- adjustResize, never the system default: with no mode set
+             Android may pan the whole window up for the keyboard,
+             which shoves the bottom bar and form around and shows a
+             pale band above the keys. Edge-to-edge insets
+             (imePadding in Compose) do the real work; this just
+             rules panning out. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.BarSentinel">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

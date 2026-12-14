@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -61,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -230,6 +232,8 @@ MessageRow(
         }
         pendingTemplate?.let { (template, templateLabel) ->
             AlertDialog(
+                modifier = Modifier.safeDrawingPadding().imePadding(),
+                properties = DialogProperties(decorFitsSystemWindows = false),
                 onDismissRequest = { pendingTemplate = null },
                 containerColor = BentoSurface,
                 shape = RoundedCornerShape(24.dp),
@@ -745,6 +749,8 @@ private fun SchedulePickerRow(
         }
         val dateState = rememberDatePickerState(initialSelectedDateMillis = initial)
         DatePickerDialog(
+            modifier = Modifier.safeDrawingPadding().imePadding(),
+            properties = DialogProperties(decorFitsSystemWindows = false),
             onDismissRequest = { showDate = false },
             shape = RoundedCornerShape(24.dp),
             confirmButton = {
@@ -772,6 +778,8 @@ private fun SchedulePickerRow(
             initialMinute = initialTime?.minute ?: 0
         )
         AlertDialog(
+            modifier = Modifier.safeDrawingPadding().imePadding(),
+            properties = DialogProperties(decorFitsSystemWindows = false),
             onDismissRequest = { showTime = false },
             containerColor = BentoSurface,
             shape = RoundedCornerShape(24.dp),

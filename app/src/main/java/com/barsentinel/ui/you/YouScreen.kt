@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -74,6 +75,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -1614,6 +1616,8 @@ fun YouScreen(
     val pendingDelete = contactPendingDelete
     if (pendingDelete != null) {
         AlertDialog(
+            modifier = Modifier.safeDrawingPadding().imePadding(),
+            properties = DialogProperties(decorFitsSystemWindows = false),
             onDismissRequest = { contactPendingDelete = null },
             containerColor = BentoSurface,
             shape = RoundedCornerShape(24.dp),
@@ -1644,6 +1648,8 @@ fun YouScreen(
 
     if (showSignOutConfirm) {
         AlertDialog(
+            modifier = Modifier.safeDrawingPadding().imePadding(),
+            properties = DialogProperties(decorFitsSystemWindows = false),
             // While cleanup runs the dialog stays: dismissing it would
             // hide that sign-out is still working.
             onDismissRequest = {
@@ -1710,6 +1716,8 @@ fun YouScreen(
 
     if (showDeleteConfirm) {
         AlertDialog(
+            modifier = Modifier.safeDrawingPadding().imePadding(),
+            properties = DialogProperties(decorFitsSystemWindows = false),
             onDismissRequest = { showDeleteConfirm = false },
             containerColor = BentoSurface,
             shape = RoundedCornerShape(24.dp),
@@ -1741,6 +1749,8 @@ fun YouScreen(
 
     if (state.deleteNeedsPassword) {
         AlertDialog(
+            modifier = Modifier.safeDrawingPadding().imePadding(),
+            properties = DialogProperties(decorFitsSystemWindows = false),
             onDismissRequest = {
                 deletePassword = ""
                 viewModel.dismissDeletePassword()

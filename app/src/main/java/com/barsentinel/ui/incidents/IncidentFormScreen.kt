@@ -3,8 +3,25 @@ package com.barsentinel.ui.incidents
 import com.barsentinel.ui.formatAppDateTime
 import com.barsentinel.ui.evidenceTypeLabel
 import com.barsentinel.ui.engagementLabel
+import com.barsentinel.ui.UiMessage
+import com.barsentinel.ui.resolve
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.ContentResolver
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import com.barsentinel.data.evidence.EvidenceStore
+import java.io.File
+import java.util.UUID
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -40,7 +57,6 @@ import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,6 +67,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -111,8 +130,10 @@ import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.components.FactRow
 import com.barsentinel.ui.components.DisclosureRow
 import com.barsentinel.ui.components.BentoPill
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -149,6 +170,10 @@ data class IncidentFormUiState(
     val evidenceItems: List<EvidenceItemEntity> = emptyList(),
     val selectedEvidenceIds: Set<String> = emptySet(),
     val errors: List<IncidentError> = emptyList(),
+    /** Plain result of the last add-photo attempt; never silent. */
+    val attachMessage: UiMessage? = null,
+    val attachMessageIsError: Boolean = true,
+    val isAttaching: Boolean = false,
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val saved: Boolean = false,
@@ -169,8 +194,13 @@ class IncidentFormViewModel(
     private val authRepository: AuthRepository? = null,
     private val database: BarSentinelDatabase? = null,
     private val timelineWriter: TimelineWriter? = null,
-    private val chainHeadAnchor: ChainHeadAnchor? = null
+    private val chainHeadAnchor: ChainHeadAnchor? = null,
+    /** Application context, for the evidence dir; null only in tests. */
+    private val context: Context? = null
 ) : ViewModel() {
+
+    private val evidenceDir: File?
+        get() = context?.let { File(it.filesDir, "evidence") }
 
     private val _state = MutableStateFlow(IncidentFormUiState())
     val state: StateFlow<IncidentFormUiState> = _state.asStateFlow()
@@ -260,6 +290,183 @@ class IncidentFormViewModel(
         }
     }
 
+    fun showAttachMessage(message: UiMessage, isError: Boolean = true) {
+        _state.update { it.copy(attachMessage = message, attachMessageIsError = isError) }
+    }
+
+    /**
+     * A fresh file for the camera to write into; the id becomes the
+     * vault row id. Null (with a plain error shown) when there is no
+     * evidence directory to write to.
+     */
+    fun newPhotoFile(): Pair<String, File>? {
+        val dir = evidenceDir
+        if (dir == null) {
+            showAttachMessage(UiMessage.Res(R.string.vault_save_failed))
+            return null
+        }
+        val id = UUID.randomUUID().toString()
+        if (!dir.exists()) dir.mkdirs()
+        return id to File(dir, "$id.jpg")
+    }
+
+    /** Camera cancelled/denied: the pending plaintext file goes at once. */
+    fun onPhotoCaptureAbandoned(file: File) {
+        file.delete()
+    }
+
+    /**
+     * Camera reported success: hash + encrypt the file into the vault
+     * (same streaming path as VaultScreen), store the row on THIS
+     * envelope, and select it so it is attached to the report.
+     */
+    fun onPhotoCaptured(id: String, file: File) {
+        if (_state.value.isAttaching) return
+        _state.update { it.copy(isAttaching = true, attachMessage = null) }
+        viewModelScope.launch {
+            try {
+                val dir = evidenceDir ?: throw IllegalStateException("No evidence dir")
+                if (!file.exists() || file.length() == 0L) {
+                    file.delete()
+                    showAttachMessage(UiMessage.Res(R.string.vault_photo_not_saved))
+                    return@launch
+                }
+                if (file.length() > MAX_PHOTO_BYTES) {
+                    file.delete()
+                    showAttachMessage(UiMessage.Res(R.string.vault_photo_too_large))
+                    return@launch
+                }
+                // The camera wrote plaintext straight to disk: re-save
+                // through EvidenceStore so the stored file is the
+                // encrypted envelope; hash is over the plaintext.
+                val (storedFile, hash) = withContext(Dispatchers.IO) {
+                    EvidenceStore.saveEvidenceFileStreaming(dir, id, file, "jpg")
+                }
+                insertAttached(id, storedFile.name, hash)
+            } catch (_: Exception) {
+                // Never strand the camera plaintext or crash on a save.
+                file.delete()
+                showAttachMessage(UiMessage.Res(R.string.vault_save_failed))
+            } finally {
+                _state.update { it.copy(isAttaching = false) }
+            }
+        }
+    }
+
+    /**
+     * Gallery pick: bounded streaming copy to a temp file (size cap
+     * enforced while copying), then the same encrypted vault save,
+     * row on this envelope, auto-selected.
+     */
+    fun onGalleryUri(resolver: ContentResolver, uri: Uri) {
+        if (_state.value.isAttaching) return
+        val appContext = context
+        if (appContext == null) {
+            showAttachMessage(UiMessage.Res(R.string.vault_save_failed))
+            return
+        }
+        _state.update { it.copy(isAttaching = true, attachMessage = null) }
+        viewModelScope.launch {
+            val id = UUID.randomUUID().toString()
+            val tempFile = File(appContext.cacheDir, "incident-gallery-$id.tmp")
+            var tooLarge = false
+            val copied = try {
+                withContext(Dispatchers.IO) {
+                    resolver.openInputStream(uri)?.use { input ->
+                        tempFile.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                total += read
+                                if (total > MAX_PHOTO_BYTES) {
+                                    tooLarge = true
+                                    break
+                                }
+                                output.write(buffer, 0, read)
+                            }
+                        }
+                        !tooLarge && tempFile.length() > 0L
+                    } ?: false
+                }
+            } catch (_: Exception) {
+                false
+            }
+            try {
+                if (tooLarge) {
+                    showAttachMessage(UiMessage.Res(R.string.vault_photo_too_large))
+                    return@launch
+                }
+                if (!copied) {
+                    showAttachMessage(UiMessage.Res(R.string.vault_gallery_read_failed))
+                    return@launch
+                }
+                val dir = evidenceDir ?: throw IllegalStateException("No evidence dir")
+                val extension = if (resolver.getType(uri) == "image/png") "png" else "jpg"
+                val (file, hash) = withContext(Dispatchers.IO) {
+                    EvidenceStore.saveEvidenceFileStreaming(dir, id, tempFile, extension)
+                }
+                insertAttached(id, file.name, hash)
+            } catch (_: Exception) {
+                showAttachMessage(UiMessage.Res(R.string.vault_save_failed))
+            } finally {
+                tempFile.delete()
+                _state.update { it.copy(isAttaching = false) }
+            }
+        }
+    }
+
+    /**
+     * Stores the vault row bound to this envelope and owner, then
+     * selects it. On any failure the stored file is removed and a
+     * plain error is shown — an added photo is never silently lost.
+     */
+    private suspend fun insertAttached(id: String, fileName: String, sha256: String) {
+        try {
+            val uid = authRepository?.currentUser()?.uid
+            val envelope = envelopeDao.getLatestVersion(envelopeId)
+            if (uid == null || envelope == null || envelope.ownerId != uid) {
+                evidenceDir?.let { File(it, fileName).delete() }
+                showAttachMessage(UiMessage.Res(R.string.flows_incident_error_envelope))
+                return
+            }
+            val now = System.currentTimeMillis()
+            evidenceDao.insert(
+                EvidenceItemEntity(
+                    id = id,
+                    envelopeId = envelopeId,
+                    type = "PHOTO",
+                    fileReference = fileName,
+                    sha256 = sha256,
+                    capturedAtEpochMillis = now,
+                    accessLogReference = context?.let {
+                        "Captured ${formatAppDateTime(it, now)}"
+                    },
+                    ownerId = uid
+                )
+            )
+            // Attached means selected: the new row shows ticked in the
+            // list below and its id lands in the saved record (and so
+            // in the incident detail and PDF). Unticking removes it.
+            _state.update {
+                it.copy(
+                    selectedEvidenceIds = it.selectedEvidenceIds + id,
+                    attachMessage = UiMessage.Res(R.string.vault_photo_saved),
+                    attachMessageIsError = false
+                )
+            }
+        } catch (_: Exception) {
+            evidenceDir?.let { File(it, fileName).delete() }
+            showAttachMessage(UiMessage.Res(R.string.vault_save_failed))
+        }
+    }
+
+    companion object {
+        /** Gallery/camera import cap, same as the vault's. */
+        const val MAX_PHOTO_BYTES = 25L * 1024 * 1024
+    }
+
     /** The type as stored: "Other" means the free-text value. */
     private fun IncidentFormUiState.effectiveType(): String =
         if (type == "Other") typeOther else type
@@ -269,7 +476,12 @@ class IncidentFormViewModel(
         if (impact == "Other") impactOther else impact
 
     fun save() {
-        if (_state.value.isSaving || _state.value.saved) return
+        // Not while a photo is still being attached: it would land
+        // selected but after the record was written, so it would
+        // silently not be in the report.
+        if (_state.value.isSaving || _state.value.saved ||
+            _state.value.isAttaching
+        ) return
         val current = _state.value
         val form = IncidentForm(
             type = current.effectiveType(),
@@ -344,7 +556,8 @@ class IncidentFormViewModel(
 
 class IncidentFormViewModelFactory(
     private val container: AppContainer,
-    private val envelopeId: String
+    private val envelopeId: String,
+    private val context: Context? = null
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -359,7 +572,8 @@ class IncidentFormViewModelFactory(
             container.authRepository,
             container.database,
             TimelineWriter(container.timelineDao),
-            container.chainHeadAnchor
+            container.chainHeadAnchor,
+            context
         ) as T
     }
 }
@@ -370,9 +584,135 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
     val viewModel: IncidentFormViewModel = viewModel(
-        factory = IncidentFormViewModelFactory(app.container, envelopeId)
+        factory = IncidentFormViewModelFactory(
+            app.container, envelopeId, context.applicationContext
+        )
     )
     val state by viewModel.state.collectAsState()
+
+    // Supporting material can be added right here, not only picked
+    // from vault items that already exist for this envelope (the old
+    // section dead-ended at "No vault items…" with no way to add).
+    // Saveable id + path, so rotating (or the process dying) while
+    // the camera app is open does not lose which file the photo
+    // lands in; the File and Uri are rebuilt from the path.
+    var pendingPhotoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingPhotoPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var galleryInFlight by rememberSaveable { mutableStateOf(false) }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        val pendingId = pendingPhotoId
+        val pendingPath = pendingPhotoPath
+        pendingPhotoId = null
+        pendingPhotoPath = null
+        if (success && pendingId != null && pendingPath != null) {
+            viewModel.onPhotoCaptured(pendingId, File(pendingPath))
+        } else if (success) {
+            // Camera says a photo was taken but the pending file is
+            // gone: say so plainly instead of silently dropping it.
+            viewModel.showAttachMessage(
+                UiMessage.Res(R.string.vault_photo_not_saved)
+            )
+        } else {
+            pendingPath?.let { viewModel.onPhotoCaptureAbandoned(File(it)) }
+            viewModel.showAttachMessage(
+                UiMessage.Res(R.string.vault_photo_not_taken)
+            )
+        }
+    }
+
+    // A launch that never reaches another app must not strand the
+    // pending plaintext file or crash: clear it and say so plainly.
+    fun failPhotoCapture(messageRes: Int) {
+        pendingPhotoPath?.let { viewModel.onPhotoCaptureAbandoned(File(it)) }
+        pendingPhotoId = null
+        pendingPhotoPath = null
+        viewModel.showAttachMessage(UiMessage.Res(messageRes))
+    }
+
+    fun launchTakePicture() {
+        val pendingPath = pendingPhotoPath ?: return
+        try {
+            val uri = FileProvider.getUriForFile(
+                context, "com.barsentinel.fileprovider", File(pendingPath)
+            )
+            takePictureLauncher.launch(uri)
+        } catch (_: ActivityNotFoundException) {
+            failPhotoCapture(R.string.vault_photo_not_taken)
+        } catch (_: SecurityException) {
+            failPhotoCapture(R.string.vault_camera_off)
+        } catch (_: IllegalArgumentException) {
+            // FileProvider has no path covering the pending file.
+            failPhotoCapture(R.string.vault_photo_not_taken)
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchTakePicture()
+        } else {
+            failPhotoCapture(R.string.vault_camera_off)
+        }
+    }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        galleryInFlight = false
+        // Null uri = the user backed out of the picker; that is not
+        // a failure, so no error (same as the vault).
+        if (uri != null) viewModel.onGalleryUri(context.contentResolver, uri)
+    }
+
+    fun startPhotoCapture() {
+        // A capture already in flight keeps its pending file: a
+        // double tap must not overwrite it and orphan the first.
+        if (pendingPhotoPath != null || state.isAttaching) return
+        val (id, file) = viewModel.newPhotoFile() ?: return
+        pendingPhotoId = id
+        pendingPhotoPath = file.absolutePath
+        // The manifest declares CAMERA, so Android requires the
+        // runtime permission before TakePicture may launch — without
+        // it the launch throws SecurityException (the profile-camera
+        // crash class fixed 13 Dec).
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            launchTakePicture()
+        } else {
+            try {
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            } catch (_: ActivityNotFoundException) {
+                failPhotoCapture(R.string.vault_photo_not_taken)
+            } catch (_: SecurityException) {
+                failPhotoCapture(R.string.vault_camera_off)
+            }
+        }
+    }
+
+    fun startGalleryPick() {
+        if (galleryInFlight || state.isAttaching) return
+        galleryInFlight = true
+        try {
+            galleryLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } catch (_: ActivityNotFoundException) {
+            galleryInFlight = false
+            viewModel.showAttachMessage(
+                UiMessage.Res(R.string.vault_gallery_read_failed)
+            )
+        } catch (_: SecurityException) {
+            galleryInFlight = false
+            viewModel.showAttachMessage(
+                UiMessage.Res(R.string.vault_gallery_read_failed)
+            )
+        }
+    }
 
     // The confirmation stays visible briefly so the user sees the save
     // land before leaving the screen.
@@ -616,6 +956,53 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                         }
                     }
                 }
+                // Add supporting material here: the photo is saved to
+                // the vault on this envelope and ticked above, so it
+                // is attached when the report is saved. Unticking a
+                // row removes it from the report.
+                Spacer(modifier = Modifier.height(12.dp))
+                BentoButton(
+                    text = stringResource(R.string.vault_take_photo),
+                    onClick = ::startPhotoCapture,
+                    enabled = !state.isAttaching && !state.isSaving &&
+                        pendingPhotoPath == null,
+                    containerColor = BentoTeal,
+                    contentColor = BentoOnTile
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                BentoButton(
+                    text = stringResource(R.string.vault_choose_gallery),
+                    onClick = ::startGalleryPick,
+                    enabled = !state.isAttaching && !state.isSaving &&
+                        !galleryInFlight,
+                    containerColor = BentoSurface,
+                    contentColor = BentoTeal
+                )
+                if (state.isAttaching) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    LoadingRow(stringResource(R.string.common_saving))
+                }
+                state.attachMessage?.let { message ->
+                    Spacer(modifier = Modifier.height(12.dp))
+                    MessageRow(
+                        icon = if (state.attachMessageIsError) {
+                            Icons.Filled.WarningAmber
+                        } else {
+                            Icons.Filled.CheckCircle
+                        },
+                        title = message.resolve(),
+                        containerColor = if (state.attachMessageIsError) {
+                            BentoBrickSoft
+                        } else {
+                            BentoTealSoft
+                        },
+                        contentColor = if (state.attachMessageIsError) {
+                            BentoBrick
+                        } else {
+                            BentoTeal
+                        }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -664,7 +1051,7 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
             BentoButton(
                 text = stringResource(R.string.incident_form_save),
                 onClick = { viewModel.save() },
-                enabled = !state.isSaving && !state.saved,
+                enabled = !state.isSaving && !state.saved && !state.isAttaching,
                 containerColor = BentoTeal,
                 contentColor = BentoOnTile
             )

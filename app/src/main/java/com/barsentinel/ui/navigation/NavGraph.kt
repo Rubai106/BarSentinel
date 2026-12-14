@@ -9,12 +9,18 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -58,7 +64,21 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = currentRoute in Routes.bottomNavRoutes
+    // While the keyboard is open the bottom bar hides. Scaffold
+    // reserves the bar's full height (~88dp) in the content padding,
+    // and each typing screen then adds imePadding on top of that, so
+    // the form stopped a bar-height short of the keyboard and a pale
+    // empty band popped up above it (on devices that resize the
+    // window for the keyboard, the white pill itself sat there).
+    // Hiding the bar collapses the reserved space; the bar returns
+    // as soon as the keyboard closes.
+    // derivedStateOf so the keyboard animation only recomposes this
+    // when visibility flips, not on every inset frame.
+    val density = LocalDensity.current
+    val imeVisible by remember(density) {
+        derivedStateOf { WindowInsets.ime.getBottom(density) > 0 }
+    }
+    val showBottomBar = currentRoute in Routes.bottomNavRoutes && !imeVisible
 
     val reducedMotion = LocalReducedMotion.current
     // Tab switching the same way the bottom bar does it, so tab
@@ -91,6 +111,14 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                 .fillMaxSize()
                 .background(BentoBackground)
                 .padding(padding)
+                // The Scaffold padding already accounts for the status
+                // bar, navigation bar and bottom bar. Consuming it
+                // here means a screen's imePadding only adds the part
+                // of the keyboard height not already reserved, so
+                // typing content lands flush on top of the keyboard
+                // instead of floating a bar-height above it with a
+                // pale strip in between.
+                .consumeWindowInsets(padding)
         ) {
             NavHost(
                 navController = navController,
