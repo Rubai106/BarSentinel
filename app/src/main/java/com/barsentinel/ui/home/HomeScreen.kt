@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -63,6 +64,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -85,6 +87,8 @@ import com.barsentinel.ui.theme.BentoMustardSoft
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoSos
+import com.barsentinel.ui.theme.BentoSosDeep
+import com.barsentinel.ui.theme.BentoTealDeep
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
@@ -345,16 +349,15 @@ private fun NoEnvelopeHero(
         )
         if (draftCount > 0) {
             Spacer(modifier = Modifier.height(12.dp))
-            Text(
+            BentoPill(
                 text = if (draftCount == 1) {
                     stringResource(R.string.home_draft_one)
                 } else {
                     stringResource(R.string.home_drafts_many, draftCount)
                 },
-                color = BentoOnTileMuted,
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                fontWeight = FontWeight.Bold
+                containerColor = BentoMustardSoft,
+                contentColor = BentoMustardInk,
+                showDot = false
             )
         }
         Spacer(modifier = Modifier.height(16.dp))
@@ -511,19 +514,30 @@ private fun LiveHero(
         )
         if (checkInFailed) {
             Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = stringResource(R.string.home_checkin_failed),
-                color = BentoOnTile,
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BentoIconChip(
+                    icon = Icons.Filled.Warning,
+                    containerColor = BentoMustardSoft,
+                    contentColor = BentoMustardInk
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = stringResource(R.string.home_checkin_failed),
+                    color = BentoOnTile,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
         Spacer(modifier = Modifier.height(12.dp))
+        // Deep teal on the teal hero: same-colour read as plain
+        // text with a shadow, not a button.
         BentoButton(
             text = stringResource(R.string.home_open_envelope),
             onClick = onOpenEnvelope,
-            containerColor = BentoTeal,
+            containerColor = BentoTealDeep,
             contentColor = BentoOnTile
         )
     }
@@ -566,7 +580,7 @@ private fun EscalatingHero(
         BentoButton(
             text = stringResource(R.string.home_open_envelope),
             onClick = onOpenEnvelope,
-            containerColor = BentoSos,
+            containerColor = BentoSosDeep,
             contentColor = BentoOnTile
         )
     }
@@ -797,11 +811,25 @@ private fun QuickAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Centred chip and label with 10dp side padding: at 360dp each tile
+    // is ~97dp wide, so the standard 18dp card padding left only ~61dp
+    // for text and the longest single-word label (Emergency) crowded
+    // the edges / broke, while shorter siblings sat left with spare
+    // room. 10dp leaves ~77dp, every label fits or wraps at a space,
+    // and centring puts each word in the same place in its tile.
+    // minLines reserves the same two-line label height in every tile,
+    // so first baselines line up across the row at any font scale.
     BentoColumnCard(
         modifier = modifier.heightIn(min = 92.dp),
-        onClick = onClick
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp)
     ) {
-        BentoIconChip(icon = icon, containerColor = chipColor, contentColor = chipContent)
+        BentoIconChip(
+            icon = icon,
+            containerColor = chipColor,
+            contentColor = chipContent,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
         Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = label,
@@ -809,9 +837,11 @@ private fun QuickAction(
             fontSize = 13.sp,
             lineHeight = 17.sp,
             fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
             minLines = 2,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }

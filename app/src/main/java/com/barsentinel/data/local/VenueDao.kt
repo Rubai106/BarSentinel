@@ -29,6 +29,7 @@ interface VenueDao {
         "UPDATE venue_notes SET name = :name, area = :area, " +
             "notes = :notes, lastVisitedEpochMillis = :lastVisitedEpochMillis, " +
             "linkKind = :linkKind, linkedId = :linkedId, " +
+            "latitude = :latitude, longitude = :longitude, " +
             "updatedAtEpochMillis = :updatedAtEpochMillis " +
             "WHERE id = :id AND ownerId = :ownerId"
     )
@@ -41,6 +42,8 @@ interface VenueDao {
         lastVisitedEpochMillis: Long?,
         linkKind: String,
         linkedId: String?,
+        latitude: Double?,
+        longitude: Double?,
         updatedAtEpochMillis: Long
     ): Int
 

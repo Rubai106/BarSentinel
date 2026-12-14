@@ -73,6 +73,7 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.androidx.camera.core)
     implementation(libs.zxing.core)
+    implementation(libs.osmdroid.android)
     implementation(libs.guava)
     implementation(libs.androidx.appcompat)
 

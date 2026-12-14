@@ -4,7 +4,6 @@
     <!-- Profile -->
     <string name="profile_title">My profile</string>
     <string name="profile_subtitle">Self-declared · unchecked</string>
-    <string name="profile_photo">Photo</string>
     <string name="profile_photo_hint">A photo helps your buddy recognise you. It stays on this phone.</string>
     <string name="profile_take_photo">Take a photo</string>
     <string name="profile_choose_gallery">Choose from gallery</string>

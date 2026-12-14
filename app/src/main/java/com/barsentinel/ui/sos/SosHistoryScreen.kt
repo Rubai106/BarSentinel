@@ -45,7 +45,6 @@ import com.barsentinel.ui.theme.BentoSlate
 import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
-import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 import com.barsentinel.ui.components.DisclosureRow
@@ -96,11 +95,10 @@ fun SosHistoryScreen(onBack: () -> Unit) {
                 lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.soshistory_intro),
-                color = TextMuted,
-                fontSize = 14.sp, lineHeight = 20.sp
+            Spacer(modifier = Modifier.height(12.dp))
+            DisclosureRow(
+                icon = Icons.Filled.Info,
+                text = stringResource(R.string.soshistory_intro)
             )
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -133,7 +131,9 @@ fun SosHistoryScreen(onBack: () -> Unit) {
                                     text = sosOutcomeLabel(entry.outcome),
                                     containerColor = outcomeColors.first,
                                     contentColor = outcomeColors.second,
-                                    modifier = Modifier.padding(start = 8.dp),
+                                    modifier = Modifier
+                                        .padding(start = 8.dp)
+                                        .widthIn(max = 150.dp),
                                     showDot = false
                                 )
                             }

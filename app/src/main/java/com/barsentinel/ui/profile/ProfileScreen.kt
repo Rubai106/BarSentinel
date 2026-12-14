@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -39,6 +40,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,8 +78,6 @@ import com.barsentinel.ui.theme.BarSentinelShapes
 import com.barsentinel.ui.theme.BentoBrickSoft
 import com.barsentinel.ui.theme.BentoInk
 import com.barsentinel.ui.theme.BentoMustard
-import com.barsentinel.ui.theme.BentoMustardInk
-import com.barsentinel.ui.theme.BentoMustardSoft
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTeal
@@ -116,11 +116,24 @@ fun ProfileScreen(
     var pendingPhotoPath by rememberSaveable { mutableStateOf<String?>(null) }
     var showUnsavedQrWarning by remember { mutableStateOf(false) }
 
-    var nameText by remember(state.displayName, state.isLoading) { mutableStateOf(state.displayName) }
-    var phoneText by remember(state.phone, state.isLoading) { mutableStateOf(state.phone) }
-    var chamberText by remember(state.chamber, state.isLoading) { mutableStateOf(state.chamber) }
-    var areasText by remember(state.practiceAreas, state.isLoading) { mutableStateOf(state.practiceAreas) }
-    var yearText by remember(state.enrolmentYear, state.isLoading) { mutableStateOf(state.enrolmentYear) }
+    // Saveable + seeded once when loading finishes: plain remember
+    // keyed on the saved values lost unsaved edits on rotation.
+    var nameText by rememberSaveable { mutableStateOf("") }
+    var phoneText by rememberSaveable { mutableStateOf("") }
+    var chamberText by rememberSaveable { mutableStateOf("") }
+    var areasText by rememberSaveable { mutableStateOf("") }
+    var yearText by rememberSaveable { mutableStateOf("") }
+    var fieldsSeeded by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.isLoading, state.notSignedIn) {
+        if (!state.isLoading && !state.notSignedIn && !fieldsSeeded) {
+            nameText = state.displayName
+            phoneText = state.phone
+            chamberText = state.chamber
+            areasText = state.practiceAreas
+            yearText = state.enrolmentYear
+            fieldsSeeded = true
+        }
+    }
 
     var galleryInFlight by remember { mutableStateOf(false) }
 
@@ -252,9 +265,11 @@ fun ProfileScreen(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .widthIn(max = 560.dp)
+                    // widthIn BEFORE fillMaxWidth: after it the cap
+                    // is a no-op and the form stretches on tablets.
                     .align(Alignment.CenterHorizontally)
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth()
                     .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp)
@@ -435,14 +450,26 @@ fun ProfileScreen(
                         enabled = !state.isSaving,
                         keyboardType = KeyboardType.Phone
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        stringResource(R.string.profile_phone_hint),
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        modifier = Modifier.padding(start = 16.dp)
-                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 4.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Phone,
+                            contentDescription = null,
+                            tint = BentoTeal,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.profile_phone_hint),
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     ProfileTextField(
                         value = chamberText,

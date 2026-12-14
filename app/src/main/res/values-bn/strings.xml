@@ -20,7 +20,6 @@
     <string name="nav_vault">ভল্ট</string>
 
     <!-- Countdown ring -->
-    <string name="countdown_min_left">মিনিট বাকি</string>
 
     <!-- Auth -->
     <string name="auth_checking_sign_in">আপনার সাইন-ইন যাচাই করা হচ্ছে…</string>
@@ -181,9 +180,6 @@
 
     <!-- Envelopes list -->
     <string name="envelopes_title">পরিকল্পনা</string>
-    <string name="envelopes_none">এখনো কোনো খাম নেই</string>
-    <string name="envelopes_start">খাম শুরু করুন</string>
-    <string name="envelopes_row_times">%1$s – %2$s · প্রতি %3$d মিনিটে চেক-ইন</string>
 
     <!-- Envelope detail -->
     <string name="envelope_detail_not_found">এই খামটি পাওয়া যায়নি।</string>
@@ -296,7 +292,6 @@
     <string name="settings_interval">চেক-ইন ডিফল্ট</string>
     <string name="settings_interval_hint">নতুন পরিকল্পনা এই চেক-ইন ব্যবধান দিয়ে শুরু হয়। নিরাপত্তা নিয়ম শুধু কমাতে পারে, বাড়াতে পারে না।</string>
     <string name="settings_sos_window">SOS বাতিলের সময়</string>
-    <string name="settings_phone">আমার ফোন নম্বর</string>
     <string name="settings_phone_label">ফোন নম্বর</string>
     <string name="settings_phone_placeholder">01XXXXXXXXX</string>
     <string name="settings_contacts">বিশ্বস্ত যোগাযোগ</string>
@@ -482,7 +477,6 @@
     <string name="envelope_add_trusted_contact">বিশ্বস্ত যোগাযোগ যোগ করুন</string>
     <string name="envelope_not_sent_yet">এখনো পাঠানো হয়নি।</string>
     <string name="envelope_send_revised_plan">সংশোধিত পরিকল্পনা পাঠান</string>
-    <string name="envelope_not_sent_line">এখনো বাডির কাছে পাঠানো হয়নি →</string>
     <string name="home_open_draft_plan">খসড়া পরিকল্পনা খুলুন</string>
     <string name="home_send_plan_to_buddy">এই পরিকল্পনাটি বাডির কাছে পাঠান</string>
     <string name="envelope_no_buddy_accepted">কোনো বাডি গ্রহণ করেনি।</string>

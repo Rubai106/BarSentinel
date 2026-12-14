@@ -4,7 +4,6 @@
     <!-- Profile -->
     <string name="profile_title">আমার প্রোফাইল</string>
     <string name="profile_subtitle">নিজের দেওয়া · যাচাই নয়</string>
-    <string name="profile_photo">ছবি</string>
     <string name="profile_photo_hint">একটি ছবি আপনার বাডিকে আপনাকে চিনতে সাহায্য করে। এটি এই ফোনেই থাকবে।</string>
     <string name="profile_take_photo">ছবি তুলুন</string>
     <string name="profile_choose_gallery">গ্যালারি থেকে নিন</string>

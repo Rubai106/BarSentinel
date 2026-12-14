@@ -41,6 +41,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,6 +121,9 @@ data class VenueFormUiState(
     val lastVisitedEpochMillis: Long? = null,
     val linkKind: String = "",
     val linkedId: String? = null,
+    /** Optional map pin; both null = no pin. */
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     val envelopes: List<EnvelopeEntity> = emptyList(),
     val incidents: List<IncidentRecordEntity> = emptyList(),
     val error: VenueError? = null,
@@ -197,7 +201,13 @@ class VenueFormViewModel(
                                 notes = existing.notes,
                                 lastVisitedEpochMillis = existing.lastVisitedEpochMillis,
                                 linkKind = existing.linkKind,
-                                linkedId = existing.linkedId
+                                linkedId = existing.linkedId,
+                                latitude = validVenuePin(
+                                    existing.latitude, existing.longitude
+                                )?.first,
+                                longitude = validVenuePin(
+                                    existing.latitude, existing.longitude
+                                )?.second
                             )
                         }
                     }
@@ -277,7 +287,13 @@ class VenueFormViewModel(
                             linkedId = current.linkedId,
                             createdAtEpochMillis = now,
                             updatedAtEpochMillis = now,
-                            ownerId = ownerId
+                            ownerId = ownerId,
+                            latitude = validVenuePin(
+                                current.latitude, current.longitude
+                            )?.first,
+                            longitude = validVenuePin(
+                                current.latitude, current.longitude
+                            )?.second
                         )
                     )
                 } else {
@@ -294,6 +310,12 @@ class VenueFormViewModel(
                         lastVisitedEpochMillis = current.lastVisitedEpochMillis,
                         linkKind = linkKind,
                         linkedId = current.linkedId,
+                        latitude = validVenuePin(
+                            current.latitude, current.longitude
+                        )?.first,
+                        longitude = validVenuePin(
+                            current.latitude, current.longitude
+                        )?.second,
                         updatedAtEpochMillis = now
                     )
                     if (updated == 0) throw VenueGoneException()
@@ -368,7 +390,11 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
         factory = VenueFormViewModelFactory(app.container, venueId)
     )
     val state by viewModel.state.collectAsState()
-    var showDatePicker by remember { mutableStateOf(false) }
+    // Saveable: rotating with a picker open reopens it (the map
+    // picker's dropped pin is saveable too) instead of silently
+    // closing it and losing the pick.
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showMapPicker by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.saved) {
         if (state.saved) onBack()
@@ -444,6 +470,86 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
                         singleLine = true,
                         enabled = !state.isSaving && !state.saved
                     )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                FormSection(
+                    title = stringResource(R.string.venue_map_preview_title),
+                    icon = Icons.Filled.Place,
+                    chipColor = BentoTealSoft,
+                    chipContentColor = BentoTeal
+                ) {
+                    val pin = validVenuePin(state.latitude, state.longitude)
+                    if (pin != null) {
+                        VenueMapPreview(
+                            latitude = pin.first,
+                            longitude = pin.second
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            venueCoordinatesText(pin.first, pin.second),
+                            color = TextMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    } else {
+                        Text(
+                            stringResource(R.string.venue_map_no_pin),
+                            color = TextMuted,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = { showMapPicker = true },
+                            enabled = !state.isSaving && !state.saved,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (pin != null) {
+                                        R.string.venue_map_change_pin
+                                    } else {
+                                        R.string.venue_map_pick
+                                    }
+                                ),
+                                color = BentoTeal,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (pin != null) {
+                            TextButton(
+                                onClick = {
+                                    viewModel.update {
+                                        it.copy(latitude = null, longitude = null)
+                                    }
+                                },
+                                enabled = !state.isSaving && !state.saved,
+                                contentPadding = PaddingValues(
+                                    horizontal = 8.dp, vertical = 8.dp
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    stringResource(R.string.venue_map_clear_pin),
+                                    color = TextMuted,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -646,6 +752,31 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
                 )
             }
         }
+    }
+
+    if (showMapPicker) {
+        VenueMapPickerDialog(
+            initialLatitude = state.latitude,
+            initialLongitude = state.longitude,
+            onDismiss = { showMapPicker = false },
+            onConfirm = { latitude, longitude, suggestedArea ->
+                viewModel.update {
+                    it.copy(
+                        latitude = latitude,
+                        longitude = longitude,
+                        // Suggestion fills an empty Area box only;
+                        // typed text is never overwritten, and the
+                        // filled value stays editable.
+                        area = if (it.area.isBlank() && !suggestedArea.isNullOrBlank()) {
+                            suggestedArea
+                        } else {
+                            it.area
+                        }
+                    )
+                }
+                showMapPicker = false
+            }
+        )
     }
 
     if (showDatePicker) {

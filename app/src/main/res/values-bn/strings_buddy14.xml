@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="buddy14_subtitle">কে আপনার উপর নজর রাখছেন — আর আপনি কার উপর নজর রাখছেন।</string>
+    <string name="buddy14_nobody_hint">পরিকল্পনা করার সময় একজন বাডির নাম দিন। তিনি গ্রহণ করার পরই নজর রাখবেন, আর তখন এখানে দেখা যাবে।</string>
+    <string name="buddy14_waiting_accept">গ্রহণের অপেক্ষায়</string>
+    <string name="buddy14_declined_pill">প্রত্যাখ্যান করেছেন</string>
+    <string name="buddy14_sos_in_progress">SOS চলছে</string>
+    <string name="buddy14_call">কল</string>
+    <string name="buddy14_message">বার্তা</string>
+    <string name="buddy14_requests_hint">যেসব অ্যাডভোকেট আপনাকে বাডি হিসেবে নাম দেবেন, তাঁরা গ্রহণ বা প্রত্যাখ্যানের জন্য এখানে আসবেন।</string>
+    <string name="buddy14_watching_hint">আপনি যেসব পরিকল্পনা গ্রহণ করেছেন, লাইভ স্ট্যাটাসসহ।</string>
+    <string name="buddy14_contacts_hint">যাঁদের আপনার SOS বার্তাও পাওয়া উচিত, তাঁদের যোগ করুন।</string>
+    <string name="buddy14_contacts_saved">%1$d জন সংরক্ষিত</string>
+    <string name="buddy14_contacts_more">+%1$d</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Venue map picker (osmdroid / OpenStreetMap), 14 Dec 2026 -->
+    <string name="venue_map_title">Pick on the map</string>
+    <string name="venue_map_hint">Tap the map, or press and hold, to drop a pin on the venue.</string>
+    <string name="venue_map_pick">Pick on map</string>
+    <string name="venue_map_change_pin">Move pin</string>
+    <string name="venue_map_clear_pin">Remove pin</string>
+    <string name="venue_map_no_pin">No map pin yet.</string>
+    <string name="venue_map_coordinates">%1$s, %2$s</string>
+    <string name="venue_map_confirm">Use this place</string>
+    <string name="venue_map_my_location">My location</string>
+    <string name="venue_map_finding_location">Finding your location…</string>
+    <string name="venue_map_location_denied">Location is off for BarSentinel, so the map cannot centre on you. You can still drop a pin by hand.</string>
+    <string name="venue_map_location_unavailable">Your location could not be found just now. You can still drop a pin by hand.</string>
+    <string name="venue_map_permission_title">Use your location?</string>
+    <string name="venue_map_permission_body">BarSentinel uses your location only to centre this map on you while you pick the venue. It is not saved unless you drop the pin there and save the note.</string>
+    <string name="venue_map_offline">No internet connection, so map tiles may not load. Cached parts of the map may still show, and you can still drop a pin.</string>
+    <string name="venue_map_attribution">© OpenStreetMap contributors</string>
+    <string name="venue_map_suggested_area">Area near this pin: %1$s</string>
+    <string name="venue_map_suggestion_note">If the Area box is empty, this fills it in. You can change it afterwards.</string>
+    <string name="venue_map_no_area_found">No area name was found for this pin. You can type the area yourself.</string>
+    <string name="venue_map_preview_title">Map</string>
+    <string name="venue_map_open_in_maps">Open in Maps</string>
+    <string name="venue_map_open_failed">No maps app could open this place.</string>
+</resources>

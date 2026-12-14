@@ -42,6 +42,12 @@ appcompat = "1.7.0"
 # QR identity card (three-features build): encode + decode.
 # Verified on Maven Central (pom 200). Pure Java, no Android deps.
 zxing = "3.5.3"
+# Live venue map picker: OpenStreetMap tiles, no API key.
+# 6.1.20 POM declares no dependencies and its classes reference no
+# slf4j/androidx (checked in the AAR, 14 Dec 2026), so this is the
+# only artifact needed. Tiles need INTERNET (manifest) and a real
+# user-agent value (set in VenueMapPicker) per OSM tile policy.
+osmdroid = "6.1.20"
 google-services = "4.6.0"
 
 [libraries]
@@ -75,6 +81,7 @@ androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycl
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camera" }
 androidx-camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "camera" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
+osmdroid-android = { group = "org.osmdroid", name = "osmdroid-android", version.ref = "osmdroid" }
 guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
 # Per-app locales (Settings language switch). AppCompatDelegate only; no AppCompat UI.
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }

@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -47,6 +48,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
@@ -94,6 +96,7 @@ import com.barsentinel.ui.theme.BentoMustardSoft
 import com.barsentinel.ui.theme.BentoSlate
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoTeal
+import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoBrickSoft
 import com.barsentinel.ui.theme.BentoBrick
@@ -193,10 +196,11 @@ fun CompileFlowScreen(onExit: () -> Unit, onOpenSavedPlan: (String) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Spacer(modifier = Modifier.weight(1f))
-                Text(
-                    stringResource(R.string.compile_step, stepIndex + 1),
-                    color = TextMuted,
-                    fontSize = 13.sp, lineHeight = 17.sp
+                BentoPill(
+                    text = stringResource(R.string.compile_step, stepIndex + 1),
+                    containerColor = BentoTealSoft,
+                    contentColor = BentoTeal,
+                    showDot = false
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -349,16 +353,26 @@ MessageRow(
                     }
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Lock, contentDescription = null, tint = BentoTeal, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        stringResource(R.string.compile_draft_autosaved),
-                        color = TextMuted,
-                        fontSize = 13.sp,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.weight(1f)
-                    )
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = BentoTealSoft,
+                    contentColor = BentoInk,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Icon(Icons.Filled.Lock, contentDescription = null, tint = BentoTeal, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            stringResource(R.string.compile_draft_autosaved),
+                            color = BentoInk,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -647,8 +661,9 @@ private fun TimeStep(
     if (startEpochMillis != null && endEpochMillis != null &&
         endEpochMillis > startEpochMillis
     ) {
-        Text(
-            stringResource(
+        DisclosureRow(
+            icon = Icons.Filled.Schedule,
+            text = stringResource(
                 R.string.schedule_derived,
                 PlanSchedule.durationMinutes(startEpochMillis, endEpochMillis),
                 stringResource(
@@ -658,11 +673,7 @@ private fun TimeStep(
                         R.string.schedule_before_dark
                     }
                 )
-            ),
-            color = TextSecondary,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            fontWeight = FontWeight.Bold
+            )
         )
     }
     val errorText = when (scheduleError) {
@@ -741,11 +752,11 @@ private fun SchedulePickerRow(
                     pickedDateUtcMillis = dateState.selectedDateMillis
                     showDate = false
                     if (pickedDateUtcMillis != null) showTime = true
-                }) { Text(stringResource(android.R.string.ok), color = BentoTeal, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
+                }) { Text(stringResource(R.string.common_ok), color = BentoTeal, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showDate = false }) {
-                    Text(stringResource(android.R.string.cancel), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.common_cancel), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         ) {
@@ -775,11 +786,11 @@ private fun SchedulePickerRow(
                         val local = LocalDateTime.of(date, java.time.LocalTime.of(timeState.hour, timeState.minute))
                         onPicked(local.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
                     }
-                }) { Text(stringResource(android.R.string.ok), color = BentoTeal, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
+                }) { Text(stringResource(R.string.common_ok), color = BentoTeal, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showTime = false }) {
-                    Text(stringResource(android.R.string.cancel), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.common_cancel), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         )

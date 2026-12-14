@@ -20,6 +20,10 @@
     <!-- Network state for Firestore/WorkManager constraints. SMS itself
          needs cellular only and is attempted regardless of internet. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Venue map picker: OpenStreetMap tiles load over the internet
+         (osmdroid). Firebase/Firestore already merged INTERNET in;
+         declared here so the map does not depend on that. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Location: read when SOS fires, or while the advocate has live
          sharing switched on for a LIVE envelope (visible foreground
          service, persistent notification). Never while healthy and

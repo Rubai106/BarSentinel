@@ -31,5 +31,14 @@ data class VenueNoteEntity(
     val updatedAtEpochMillis: Long,
     /** Owning account uid (v5). "" only on unattributable legacy rows. */
     @ColumnInfo(defaultValue = "''")
-    val ownerId: String = ""
+    val ownerId: String = "",
+    /**
+     * Optional map pin (v6), picked by the advocate on the venue map.
+     * Both null = no pin; readers must treat a half-set or
+     * out-of-range pair as no pin, never guess the missing half.
+     * Appended after ownerId so MIGRATION_5_6's columns land in the
+     * same position as the entity.
+     */
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )

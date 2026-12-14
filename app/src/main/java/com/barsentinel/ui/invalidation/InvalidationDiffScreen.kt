@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -106,7 +107,9 @@ import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.components.LoadingRow
 import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.components.EyebrowLabel
+import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.components.DisclosureRow
+import com.barsentinel.ui.components.FactRow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -435,11 +438,10 @@ fun InvalidationDiffScreen(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .fillMaxWidth()
-                // Wide screens (600dp+): keep the header aligned with the
-                // content below instead of stretching edge to edge.
-                .widthIn(max = 560.dp)
+                // widthIn BEFORE fillMaxWidth, or the cap is a no-op.
                 .align(Alignment.CenterHorizontally)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
         ) {
             IconButton(onClick = onBack, modifier = Modifier.padding(start = 10.dp)) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
@@ -456,13 +458,12 @@ fun InvalidationDiffScreen(
                 modifier = Modifier.weight(1f)
             )
             state.version?.let { version ->
-                Text(
-                    stringResource(R.string.invalidation_version, version),
-                    color = TextMuted,
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
-                    maxLines = 1,
-                    modifier = Modifier.padding(end = 16.dp)
+                BentoPill(
+                    text = stringResource(R.string.invalidation_version, version),
+                    containerColor = BentoSurfaceMuted,
+                    contentColor = BentoInk,
+                    modifier = Modifier.padding(end = 16.dp),
+                    showDot = false
                 )
             }
         }
@@ -495,11 +496,9 @@ fun InvalidationDiffScreen(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        // Wide screens (600dp+): keep the form at a
-                        // readable width instead of stretching edge to edge.
-                        .widthIn(max = 560.dp)
                         .align(Alignment.CenterHorizontally)
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 22.dp)
                 ) {
@@ -673,78 +672,79 @@ fun InvalidationDiffScreen(
                         contentColor = BentoMustardInk
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        stringResource(R.string.flows_schedule_start) + ": " +
-                            formatAppDateTime(state.editedStartEpochMillis),
-                        color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextButton(
-                            onClick = { viewModel.shiftSchedule(-30, 0) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                stringResource(R.string.invalidation_start_earlier),
-                                color = BentoTeal,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        FactRow(
+                            icon = Icons.Filled.Schedule,
+                            title = stringResource(R.string.flows_schedule_start),
+                            subtitle = formatAppDateTime(state.editedStartEpochMillis)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TextButton(
+                                onClick = { viewModel.shiftSchedule(-30, 0) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    stringResource(R.string.invalidation_start_earlier),
+                                    color = BentoTeal,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            TextButton(
+                                onClick = { viewModel.shiftSchedule(30, 0) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    stringResource(R.string.invalidation_start_later),
+                                    color = BentoTeal,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                        TextButton(
-                            onClick = { viewModel.shiftSchedule(30, 0) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                stringResource(R.string.invalidation_start_later),
-                                color = BentoTeal,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        FactRow(
+                            icon = Icons.Filled.Schedule,
+                            title = stringResource(R.string.flows_schedule_end),
+                            subtitle = formatAppDateTime(state.editedEndEpochMillis)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TextButton(
+                                onClick = { viewModel.shiftSchedule(0, -30) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    stringResource(R.string.invalidation_end_earlier),
+                                    color = BentoTeal,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            TextButton(
+                                onClick = { viewModel.shiftSchedule(0, 30) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    stringResource(R.string.invalidation_end_later),
+                                    color = BentoTeal,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
-                    Text(
-                        stringResource(R.string.flows_schedule_end) + ": " +
-                            formatAppDateTime(state.editedEndEpochMillis),
-                        color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextButton(
-                            onClick = { viewModel.shiftSchedule(0, -30) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                stringResource(R.string.invalidation_end_earlier),
-                                color = BentoTeal,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        TextButton(
-                            onClick = { viewModel.shiftSchedule(0, 30) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                stringResource(R.string.invalidation_end_later),
-                                color = BentoTeal,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                    Spacer(modifier = Modifier.height(12.dp))
                     DisclosureRow(icon = Icons.Filled.Info, text = stringResource(R.string.invalidation_schedule_hint))
 
                     Spacer(modifier = Modifier.height(20.dp))
@@ -856,9 +856,9 @@ fun InvalidationDiffScreen(
 
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 560.dp)
                         .align(Alignment.CenterHorizontally)
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth()
                         .padding(horizontal = 22.dp, vertical = 16.dp)
                 ) {
                     var showDraftReplace by remember { mutableStateOf(false) }

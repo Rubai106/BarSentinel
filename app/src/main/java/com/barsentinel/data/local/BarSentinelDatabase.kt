@@ -6,7 +6,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Room database (spec §13), version 5. Schema export is on and the
+ * Room database (spec §13), version 6. Schema export is on and the
  * build passes room.schemaLocation to KSP (app/schemas), but no
  * generated schema JSON is committed yet — app/schemas holds only
  * .gitkeep, and the JSON can only be produced by a real Room/KSP
@@ -23,7 +23,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * database and a fresh install describe the same schema to Room.
  * MIGRATION_3_4's venue_notes CREATE matches VenueNoteEntity
  * (types, nullability, primary key) apart from ownerId, which
- * MIGRATION_4_5 appends last — the same position as the entity.
+ * MIGRATION_4_5 appends, and latitude/longitude, which
+ * MIGRATION_5_6 appends after it — the same positions as the
+ * entity. The v6 columns are nullable REAL with no default,
+ * matching the entity's Double? fields with no defaultValue.
  *
  * Migrations are additive where possible; the timeline hash chain and
  * vault must survive every upgrade intact (v5 never touches
@@ -44,7 +47,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         IncidentRecordEntity::class,
         VenueNoteEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class BarSentinelDatabase : RoomDatabase() {
@@ -145,6 +148,21 @@ abstract class BarSentinelDatabase : RoomDatabase() {
                 )
                 db.execSQL("DROP TABLE IF EXISTS escalations")
                 db.execSQL("DROP TABLE IF EXISTS location_fixes")
+            }
+        }
+
+        /**
+         * v5 -> v6 (14 Dec 2026, venue map pin): venue_notes gains
+         * optional latitude/longitude for the pin the advocate drops
+         * on the map picker. Nullable, no default: existing notes
+         * simply have no pin. Additive only — no other table is
+         * touched. The builder must register this migration
+         * (AppContainer.addMigrations) or Room will refuse the upgrade.
+         */
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE venue_notes ADD COLUMN latitude REAL")
+                db.execSQL("ALTER TABLE venue_notes ADD COLUMN longitude REAL")
             }
         }
 

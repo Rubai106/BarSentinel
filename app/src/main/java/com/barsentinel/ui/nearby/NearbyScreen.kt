@@ -9,7 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import com.barsentinel.ui.components.ProfileAvatar
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,9 +105,9 @@ import com.barsentinel.ui.theme.BentoMustardSoft
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
-import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -651,6 +652,7 @@ class NearbyViewModelFactory(
 
 private enum class PendingAction { ENABLE_DISCOVERABLE, SEARCH }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NearbyScreen(
     onBack: () -> Unit,
@@ -794,7 +796,12 @@ fun NearbyScreen(
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // FlowRow: at 200% font / Bangla the two pills wrap
+            // instead of squeezing each other into ellipses.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 BentoPill(text = stringResource(R.string.nearby_pill_discoverable), containerColor = BentoTealSoft, contentColor = BentoTeal, showDot = false)
                 BentoPill(text = stringResource(R.string.nearby_pill_approx), containerColor = BentoMustardSoft, contentColor = BentoMustardInk, showDot = false)
             }
@@ -961,12 +968,21 @@ private fun DiscoverableCard(
         }
         Spacer(modifier = Modifier.height(4.dp))
         if (on) {
-            Text(
-                stringResource(R.string.nearby_discoverable_on),
-                color = bodyColor,
-                fontSize = 14.sp,
-                lineHeight = 20.sp
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BentoIconChip(
+                    icon = Icons.Filled.Visibility,
+                    containerColor = BentoSurface,
+                    contentColor = BentoTeal
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    stringResource(R.string.nearby_discoverable_on),
+                    color = bodyColor,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         } else {
             FactRow(Icons.Filled.Visibility, stringResource(R.string.nearby_fact_see_t), subtitle = stringResource(R.string.nearby_fact_see_b), showDivider = true)
             FactRow(Icons.Filled.VisibilityOff, stringResource(R.string.nearby_fact_never_t), subtitle = stringResource(R.string.nearby_fact_never_b), showDivider = true)
@@ -1079,6 +1095,7 @@ private fun NearbyTile(
                 text = bandText,
                 containerColor = BentoTealSoft,
                 contentColor = BentoTeal,
+                modifier = Modifier.widthIn(max = 140.dp),
                 showDot = false
             )
         }
@@ -1114,7 +1131,9 @@ private fun NearbyTile(
                         text = stringResource(R.string.nearby_message),
                         onClick = { onMessage(phone) },
                         modifier = Modifier.weight(1f),
-                        containerColor = BentoSurface,
+                        // Muted, not surface: white on the white
+                        // card read as plain text.
+                        containerColor = BentoSurfaceMuted,
                         contentColor = BentoInk
                     )
                 }

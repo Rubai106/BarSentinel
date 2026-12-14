@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plans14_subtitle">প্রতিটি পরিকল্পনার বাডি, চেক-ইন ও সময় এক জায়গায়।</string>
+    <string name="plans14_new_plan">নতুন পরিকল্পনা</string>
+    <string name="plans14_start">পরিকল্পনা শুরু করুন</string>
+    <string name="plans14_section_live">এখন লাইভ</string>
+    <string name="plans14_section_upcoming">আসন্ন</string>
+    <string name="plans14_section_drafts">খসড়া</string>
+    <string name="plans14_section_past">আগের পরিকল্পনা</string>
+    <string name="plans14_starts">শুরু</string>
+    <string name="plans14_ends">সম্ভাব্য শেষ</string>
+    <string name="plans14_interval_grace">প্রতি %1$d মিনিটে চেক-ইন · %2$d মিনিট ছাড়</string>
+    <string name="plans14_next_checkin">পরের চেক-ইন %1$s · আর %2$d মিনিট</string>
+    <string name="plans14_checkin_overdue">চেক-ইন দেরি হয়ে গেছে · সময় ছিল %1$s</string>
+    <string name="plans14_checkins_count">চেক-ইন: %1$d</string>
+    <string name="plans14_not_sent_title">এখনো বাডির কাছে পাঠানো হয়নি</string>
+    <string name="plans14_not_sent_chosen">বাছাই করা বাডি: %1$s · পাঠাতে খুলুন</string>
+    <string name="plans14_not_sent_open">বাডি বেছে পাঠাতে এই পরিকল্পনা খুলুন</string>
+    <string name="plans14_buddy_fallback">বাডি</string>
+    <string name="plans14_chip_accepted">গৃহীত</string>
+    <string name="plans14_chip_waiting">অপেক্ষায়</string>
+    <string name="plans14_chip_declined">প্রত্যাখ্যাত</string>
+    <string name="plans14_buddy_watching">এই পরিকল্পনা দেখছেন</string>
+    <string name="plans14_buddy_waiting_sub">পাঠানো হয়েছে — গ্রহণের অপেক্ষায়</string>
+    <string name="plans14_buddy_declined_sub">প্রত্যাখ্যান করেছেন — অন্য বাডি বাছতে খুলুন</string>
+    <string name="plans14_buddy_on_plan">এই পরিকল্পনার বাডি</string>
+    <string name="plans14_no_buddy_title">এই পরিকল্পনায় কোনো বাডি নেই</string>
+    <string name="plans14_no_buddy_sub">বাডি যোগ করতে খুলুন</string>
+    <string name="plans14_empty_title">এখনো কোনো পরিকল্পনা নেই</string>
+    <string name="plans14_empty_body">কাজে যাওয়ার আগে একটি পরিকল্পনা বানান, যাতে আপনার বাডি জানেন কোথায় থাকবেন ও কখন চেক-ইন করবেন।</string>
+    <string name="plans14_empty_step1">এলাকা ও সময় যোগ করুন</string>
+    <string name="plans14_empty_step2">গ্রহণ করার জন্য বাডির কাছে পাঠান</string>
+    <string name="plans14_empty_step3">পরিকল্পনা লাইভ থাকলে চেক-ইন করুন</string>
+    <string name="common_ok">ঠিক আছে</string>
+</resources>

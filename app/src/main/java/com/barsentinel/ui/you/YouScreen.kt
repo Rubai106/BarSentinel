@@ -53,11 +53,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,6 +70,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -151,7 +150,6 @@ import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
-import com.barsentinel.ui.theme.Success
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
@@ -1041,26 +1039,35 @@ fun YouScreen(
     )
     val state by viewModel.state.collectAsState()
 
-    var expandedRow by remember {
+    var expandedRow by rememberSaveable {
         mutableStateOf<String?>(if (expandContacts) ROW_CONTACTS else null)
     }
-    var contactName by remember { mutableStateOf("") }
-    var contactPhone by remember { mutableStateOf("") }
-    var contactLabel by remember { mutableStateOf("") }
-    var editingContact by remember { mutableStateOf<ContactEntity?>(null) }
+    var contactName by rememberSaveable { mutableStateOf("") }
+    var contactPhone by rememberSaveable { mutableStateOf("") }
+    var contactLabel by rememberSaveable { mutableStateOf("") }
+    // The edited contact by id, saveable: holding the entity in
+    // plain remember lost it on rotation while the typed fields
+    // stayed, so Save would add a duplicate instead of updating.
+    var editingContactId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingContact = state.contacts.firstOrNull { it.id == editingContactId }
     var contactPendingDelete by remember { mutableStateOf<ContactEntity?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var deletePassword by remember { mutableStateOf("") }
 
     val editing = editingContact
+    // Seed the form once per edited contact: re-seeding on every
+    // recomposition/rotation would overwrite typed corrections.
+    var seededContactId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(editing) {
         val contact = editing
-        if (contact != null) {
+        if (contact != null && seededContactId != contact.id) {
             contactName = contact.name
             contactPhone = contact.phone
             contactLabel = contact.relationshipLabel
+            seededContactId = contact.id
         }
+        if (contact == null) seededContactId = null
     }
     LaunchedEffect(expandContacts) {
         if (expandContacts) expandedRow = ROW_CONTACTS
@@ -1072,7 +1079,7 @@ fun YouScreen(
     // failure (duplicate, write error) keeps what was typed.
     LaunchedEffect(state.contactSavedCount) {
         if (state.contactSavedCount > 0) {
-            editingContact = null
+            editingContactId = null
             contactName = ""
             contactPhone = ""
             contactLabel = ""
@@ -1258,7 +1265,7 @@ fun YouScreen(
                                     }
                                 }
                                 IconButton(
-                                    onClick = { editingContact = contact },
+                                    onClick = { editingContactId = contact.id },
                                     enabled = !state.isBusy
                                 ) {
                                     Icon(
@@ -1333,7 +1340,7 @@ fun YouScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         TextButton(
                             onClick = {
-                                editingContact = null
+                                editingContactId = null
                                 contactName = ""
                                 contactPhone = ""
                                 contactLabel = ""
@@ -1364,12 +1371,9 @@ fun YouScreen(
                 )
                 if (expandedRow == ROW_INTERVAL) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.settings_interval_hint),
-                        color = TextMuted,
-                        fontSize = 13.sp,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.padding(start = 52.dp)
+                    DisclosureRow(
+                        icon = Icons.Filled.Notifications,
+                        text = stringResource(R.string.settings_interval_hint)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     ChoiceChips(
@@ -1399,12 +1403,9 @@ fun YouScreen(
                 )
                 if (expandedRow == ROW_SOS_CONFIRMATION) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.settings_sos_confirmation_hint),
-                        color = TextMuted,
-                        fontSize = 13.sp,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.padding(start = 52.dp)
+                    DisclosureRow(
+                        icon = Icons.Filled.Shield,
+                        text = stringResource(R.string.settings_sos_confirmation_hint)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     ChoiceChips(
@@ -1492,14 +1493,13 @@ fun YouScreen(
                     val readyFile = state.exportFile
                     if (readyFile != null) {
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            stringResource(
+                        FactRow(
+                            icon = Icons.Filled.CheckCircle,
+                            title = stringResource(
                                 R.string.settings_export_ready_line,
                                 readyFile.name,
                                 formatFileSize(state.exportSizeBytes)
-                            ),
-                            color = Success,
-                            fontSize = 13.sp, lineHeight = 17.sp
+                            )
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         BentoButton(
@@ -1759,7 +1759,12 @@ fun YouScreen(
                     val deleteError = state.error
                     if (deleteError != null) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(deleteError.resolve(), color = DangerText, fontSize = 13.sp, lineHeight = 17.sp)
+                        MessageRow(
+                            icon = Icons.Filled.WarningAmber,
+                            title = deleteError.resolve(),
+                            containerColor = BentoBrickSoft,
+                            contentColor = BentoInk
+                        )
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
@@ -1829,18 +1834,6 @@ private const val ROW_SOS_WINDOW = "sos_window"
 private const val ROW_EXPORT = "export"
 private const val ROW_LANGUAGE = "language"
 
-@Composable
-private fun EyebrowLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        color = TextMuted,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = 0.8.sp
-    )
-}
-
 /** Grouped settings row: icon chip, title, current value, chevron. */
 @Composable
 private fun YouRow(
@@ -1886,7 +1879,10 @@ private fun YouRow(
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    // Cap: a long value ellipsises instead of
+                    // crushing the row title at 200% font.
+                    modifier = Modifier.widthIn(max = 150.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
             }
@@ -1967,7 +1963,8 @@ private fun ChoiceChips(
                     1.dp,
                     if (isSelected) BentoTeal else BentoBorder
                 ),
-                onClick = { if (enabled) onSelect(value) },
+                onClick = { onSelect(value) },
+                enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {

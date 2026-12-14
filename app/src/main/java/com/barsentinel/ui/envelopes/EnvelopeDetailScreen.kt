@@ -419,14 +419,14 @@ fun EnvelopeDetailScreen(
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    // widthIn BEFORE fillMaxWidth/scroll/padding, or
+                    // the 560dp cap is a no-op on wide screens.
+                    .align(Alignment.CenterHorizontally)
+                    .widthIn(max = 560.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp)
                     .padding(bottom = 32.dp)
-                    // Wide screens (600dp+): keep the detail at a readable
-                    // width instead of stretching the cards edge to edge.
-                    .widthIn(max = 560.dp)
-                    .align(Alignment.CenterHorizontally)
             ) {
                 if (state.isLoading) {
                     LoadingRow(stringResource(R.string.common_loading))

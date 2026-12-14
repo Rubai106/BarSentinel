@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Venue map picker (osmdroid / OpenStreetMap), 14 Dec 2026 -->
+    <string name="venue_map_title">মানচিত্রে বেছে নিন</string>
+    <string name="venue_map_hint">জায়গাটিতে পিন বসাতে মানচিত্রে ট্যাপ করুন, অথবা চেপে ধরে রাখুন।</string>
+    <string name="venue_map_pick">মানচিত্রে বেছে নিন</string>
+    <string name="venue_map_change_pin">পিন সরান</string>
+    <string name="venue_map_clear_pin">পিন মুছুন</string>
+    <string name="venue_map_no_pin">এখনো মানচিত্রে পিন নেই।</string>
+    <string name="venue_map_coordinates">%1$s, %2$s</string>
+    <string name="venue_map_confirm">এই জায়গাটি ব্যবহার করুন</string>
+    <string name="venue_map_my_location">আমার অবস্থান</string>
+    <string name="venue_map_finding_location">আপনার অবস্থান খোঁজা হচ্ছে…</string>
+    <string name="venue_map_location_denied">BarSentinel-এর জন্য অবস্থান বন্ধ আছে, তাই মানচিত্র আপনার অবস্থানে যেতে পারছে না। নিজে হাতে পিন বসাতে পারবেন।</string>
+    <string name="venue_map_location_unavailable">এখন আপনার অবস্থান পাওয়া যায়নি। নিজে হাতে পিন বসাতে পারবেন।</string>
+    <string name="venue_map_permission_title">আপনার অবস্থান ব্যবহার করবেন?</string>
+    <string name="venue_map_permission_body">জায়গা বাছার সময় মানচিত্রটি আপনার অবস্থানে নিতে BarSentinel শুধু তখনই আপনার অবস্থান ব্যবহার করে। সেখানে পিন বসিয়ে নোটটি সংরক্ষণ না করলে এটি সংরক্ষণ করা হয় না।</string>
+    <string name="venue_map_offline">ইন্টারনেট সংযোগ নেই, তাই মানচিত্রের অংশ লোড নাও হতে পারে। আগের দেখা অংশ দেখাতে পারে, আর পিনও বসাতে পারবেন।</string>
+    <string name="venue_map_attribution">© OpenStreetMap contributors</string>
+    <string name="venue_map_suggested_area">এই পিনের কাছের এলাকা: %1$s</string>
+    <string name="venue_map_suggestion_note">এলাকার ঘরটি খালি থাকলে এটি সেখানে বসে যাবে। পরে বদলাতে পারবেন।</string>
+    <string name="venue_map_no_area_found">এই পিনের জন্য এলাকার নাম পাওয়া যায়নি। এলাকার নাম নিজে লিখতে পারবেন।</string>
+    <string name="venue_map_preview_title">মানচিত্র</string>
+    <string name="venue_map_open_in_maps">Maps-এ খুলুন</string>
+    <string name="venue_map_open_failed">কোনো মানচিত্র অ্যাপ এই জায়গাটি খুলতে পারেনি।</string>
+</resources>

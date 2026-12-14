@@ -20,7 +20,6 @@
     <string name="nav_vault">Vault</string>
 
     <!-- Countdown ring -->
-    <string name="countdown_min_left">MIN LEFT</string>
 
     <!-- Auth -->
     <string name="auth_checking_sign_in">Checking your sign-in…</string>
@@ -181,9 +180,6 @@
 
     <!-- Envelopes list -->
     <string name="envelopes_title">Plans</string>
-    <string name="envelopes_none">No envelopes yet</string>
-    <string name="envelopes_start">Start an envelope</string>
-    <string name="envelopes_row_times">%1$s – %2$s · check-in every %3$d min</string>
 
     <!-- Envelope detail -->
     <string name="envelope_detail_not_found">This envelope couldn’t be found.</string>
@@ -296,7 +292,6 @@
     <string name="settings_interval">Check-in default</string>
     <string name="settings_interval_hint">New plans start with this check-in gap. Safety rules can only make it shorter, never longer.</string>
     <string name="settings_sos_window">SOS cancel window</string>
-    <string name="settings_phone">My phone number</string>
     <string name="settings_phone_label">Phone number</string>
     <string name="settings_phone_placeholder">01XXXXXXXXX</string>
     <string name="settings_contacts">Trusted contacts</string>
@@ -482,7 +477,6 @@
     <string name="envelope_add_trusted_contact">Add trusted contact</string>
     <string name="envelope_not_sent_yet">Not sent yet.</string>
     <string name="envelope_send_revised_plan">Send revised plan</string>
-    <string name="envelope_not_sent_line">Not sent to a buddy yet →</string>
     <string name="home_open_draft_plan">Open draft plan</string>
     <string name="home_send_plan_to_buddy">Send this plan to a buddy</string>
     <string name="envelope_no_buddy_accepted">No buddy accepted.</string>

@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
@@ -73,6 +74,7 @@ fun BentoColumnCard(
     onClick: (() -> Unit)? = null,
     containerColor: Color = BentoSurface,
     contentColor: Color = BentoInk,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     BentoSurface(
@@ -82,7 +84,7 @@ fun BentoColumnCard(
         contentColor = contentColor
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            modifier = Modifier.padding(contentPadding),
             content = content
         )
     }

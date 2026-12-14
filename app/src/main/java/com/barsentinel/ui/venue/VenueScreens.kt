@@ -4,7 +4,6 @@ import com.barsentinel.ui.appLocale
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ColumnScope
@@ -31,7 +30,6 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -463,13 +461,33 @@ fun VenuesScreen(
                                 tint = TextFaint
                             )
                         }
-                        if (pillText != null) {
+                        val hasPin = validVenuePin(
+                            venue.latitude, venue.longitude
+                        ) != null
+                        if (pillText != null || hasPin) {
                             Spacer(modifier = Modifier.height(12.dp))
-                            BentoPill(
-                                text = pillText,
-                                containerColor = BentoTealSoft,
-                                contentColor = BentoTeal
-                            )
+                            Row(
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (pillText != null) {
+                                    BentoPill(
+                                        text = pillText,
+                                        containerColor = BentoTealSoft,
+                                        contentColor = BentoTeal
+                                    )
+                                }
+                                if (hasPin) {
+                                    BentoPill(
+                                        text = stringResource(
+                                            R.string.venue_map_preview_title
+                                        ),
+                                        containerColor = BentoMustardSoft,
+                                        contentColor = BentoMustardInk,
+                                        showDot = false
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -492,6 +510,7 @@ fun VenueDetailScreen(
     )
     val state by viewModel.state.collectAsState()
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var openMapsFailed by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.deleted) {
         if (state.deleted) onBack()
@@ -599,6 +618,66 @@ fun VenueDetailScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                             }
+                        }
+                    }
+                }
+
+                val pin = validVenuePin(venue.latitude, venue.longitude)
+                if (pin != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BentoIconChip(
+                                icon = Icons.Filled.Place,
+                                containerColor = BentoTealSoft,
+                                contentColor = BentoTeal
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                stringResource(R.string.venue_map_preview_title),
+                                color = BentoInk,
+                                fontSize = 15.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        VenueMapPreview(
+                            latitude = pin.first,
+                            longitude = pin.second
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            venueCoordinatesText(pin.first, pin.second),
+                            color = TextMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        TextButton(
+                            onClick = {
+                                openMapsFailed = !openVenueInMaps(
+                                    context, pin.first, pin.second
+                                )
+                            }
+                        ) {
+                            Text(
+                                stringResource(R.string.venue_map_open_in_maps),
+                                color = BentoTeal,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (openMapsFailed) {
+                            Text(
+                                stringResource(R.string.venue_map_open_failed),
+                                color = TextMuted,
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp
+                            )
                         }
                     }
                 }
