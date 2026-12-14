@@ -9,7 +9,6 @@ import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,7 +46,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -71,7 +69,6 @@ import com.barsentinel.ui.theme.BentoSlate
 import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
-import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 import com.barsentinel.ui.components.LoadingRow
@@ -169,7 +166,12 @@ class BuddyIncomingViewModel(container: AppContainer) : ViewModel() {
                                 _state.update {
                                     it.copy(
                                         isLoading = false,
-                                        incoming = update.proposals,
+                                        // Never your own request: you
+                                        // cannot be your own buddy.
+                                        incoming = update.proposals.filter {
+                                            proposal ->
+                                            proposal.advocateUid != myUid
+                                        },
                                         listUnavailable = false
                                     )
                                 }
@@ -198,6 +200,12 @@ class BuddyIncomingViewModel(container: AppContainer) : ViewModel() {
         val stateValue = _state.value
         if (stateValue.workingProposalId != null) return
         val uid = myUid
+        if (uid != null && proposal.advocateUid == uid) {
+            _state.update {
+                it.copy(error = UiMessage.Res(R.string.buddy_error_self))
+            }
+            return
+        }
         if (uid == null) {
             _state.update { it.copy(error = UiMessage.Res(R.string.buddy_incoming_sign_in)) }
             return

@@ -20,6 +20,9 @@ rules_version = '2';
 //     app writes
 //     (FirestoreBuddyRepository payload builders, LocationMirrorWriter,
 //     LocationSharing publish/clear payloads);
+//   - a proposal can never be answered by its own advocate
+//     (advocateUid != request.auth.uid on answer), so self-acceptance
+//     is refused server-side as well as in the app;
 //   - discoverable updatedAt may not be in the future (5-minute
 //     clock-skew allowance), so a listing cannot be made to look
 //     fresh forever.
@@ -209,6 +212,7 @@ service cloud.firestore {
         && request.resource.data.get('decidedAt', null) == null;
       // Answer once (accept or decline), buddy only, binding own uid.
       allow update: if isBuddyOfProposal()
+        && resource.data.advocateUid != request.auth.uid
         && resource.data.status == 'PENDING'
         && request.resource.data.status in ['ACCEPTED', 'DECLINED']
         && request.resource.data.diff(resource.data).affectedKeys()

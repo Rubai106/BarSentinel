@@ -8,6 +8,7 @@ import androidx.room.withTransaction
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.draft.CompileDraftStore
 import com.barsentinel.data.draft.DraftAnswers
+import com.barsentinel.data.draft.DraftKind
 import com.barsentinel.data.draft.RevisionStore
 import com.barsentinel.data.local.BarSentinelDatabase
 import com.barsentinel.data.local.ChainHeadAnchor
@@ -81,8 +82,18 @@ data class CompileUiState(
     val savedRevisionVersion: Int? = null,
     /** True when a restored draft supplied the starting answers. */
     val restoredDraft: Boolean = false,
+    /** Which kind of run the restored draft belongs to, for its banner. */
+    val restoredDraftKind: DraftKind? = null,
+    /** Banner shown until the advocate moves off the restored step. */
+    val showRestoredDraftBanner: Boolean = false,
     /** True when this run is revising an existing envelope. */
     val isRevision: Boolean = false,
+    /**
+     * True while the revision target's metadata (interval, practice-ness,
+     * second contact, original answers) is still loading. Compile and
+     * save are gated until it arrives, so neither runs on guessed values.
+     */
+    val revisionMetadataLoading: Boolean = false,
     /** Set when the revision target can no longer be revised (closed/escalating). */
     val revisionBlocked: Boolean = false,
     /** This account's trusted contacts, for the R-05 second-contact picker. */
@@ -91,6 +102,13 @@ data class CompileUiState(
     val secondContactId: String? = null,
     /** Schedule validation failure for the current answers, if any. */
     val scheduleError: PlanSchedule.Error? = null,
+    /**
+     * The picked start is already past (beyond a small tolerance for
+     * picking "now"). Kept beside [scheduleError] because PlanSchedule
+     * has no such case; a revision keeping its original, already-started
+     * start time is exempt.
+     */
+    val scheduleStartInPast: Boolean = false,
     /**
      * Practice run: the saved plan is practice (sentinel buddy, stays
      * on this phone). From the route for a fresh run, or from the
@@ -142,8 +160,34 @@ class CompileViewModel(
      * envelope id there (with the edited answers in the draft store)
      * before opening the wizard. Null means a fresh compile — the
      * fresh-save path below is unchanged in that case.
+     *
+     * A practice run never revises: a stored revision target is ignored
+     * and cleared, so an abandoned revision cannot hijack the practice
+     * wizard and save its answers as a new version of a real plan.
+     * Mutable because clearing the answers abandons the revision too.
      */
-    private val revisingEnvelopeId: String? = revisionStore?.get()
+    private var revisingEnvelopeId: String? = if (practiceRun) {
+        revisionStore?.clear()
+        null
+    } else {
+        revisionStore?.get()
+    }
+
+    /**
+     * Which fresh slot this run drafts into once it is not revising.
+     * Starts from the route; revising a practice plan makes it PRACTICE
+     * so clearing that revision starts a practice draft, not a real one.
+     */
+    private var freshDraftKind: DraftKind =
+        if (practiceRun) DraftKind.PRACTICE else DraftKind.REAL
+
+    /** The draft slot this run currently reads and writes. */
+    private val draftKind: DraftKind
+        get() = if (revisingEnvelopeId != null) {
+            DraftKind.REVISION
+        } else {
+            freshDraftKind
+        }
 
     /**
      * Interval a revision compiles from: the accepted plan's interval,
@@ -153,23 +197,60 @@ class CompileViewModel(
      */
     private var revisionBaseIntervalMinutes: Int? = null
 
+    /** The revised plan's original start, exempt from start-in-past. */
+    private var revisionOriginalStartEpochMillis: Long? = null
+
+    /** The revised plan's original company, for the R-11 alone check. */
+    private var revisionOriginalCompany: Company? = null
+
+    /**
+     * True when a revision draft was restored: its dismissals (including
+     * an empty map, after every dismissal was undone) are authoritative
+     * and the stored version's dismissals must not be merged back in.
+     */
+    private var revisionDraftRestored: Boolean = false
+
+    /** True once dismissals are edited in this run; same authority rule. */
+    private var dismissalsTouched: Boolean = false
+
+    /** True once the trusted-contact list has emitted at least once. */
+    private var contactsLoaded: Boolean = false
+
     init {
-        val draft = draftStore.load()
-        val hasAnything = draft != DraftAnswers()
+        // Only this run's slot is read: a draft of another kind (or
+        // another account) is absent here and left untouched.
+        val snapshot = draftStore.load(draftKind, revisingEnvelopeId)
+        val hasAnything = snapshot.hasContent
+        revisionDraftRestored =
+            revisingEnvelopeId != null && hasAnything
         _state.update {
             val answers = deriveScheduleAnswers(
-                if (hasAnything) draft else it.answers
+                if (hasAnything) snapshot.answers else it.answers
             )
+            val step = restoredStep(snapshot.stepName, answers)
             it.copy(
                 answers = answers,
+                step = step,
                 restoredDraft = hasAnything,
-                dismissals = draftStore.loadDismissals(),
+                restoredDraftKind = if (hasAnything) draftKind else null,
+                showRestoredDraftBanner = hasAnything,
+                dismissals = snapshot.dismissals,
+                secondContactId = snapshot.secondContactId,
                 isRevision = revisingEnvelopeId != null,
+                revisionMetadataLoading = revisingEnvelopeId != null,
                 // A revision takes practice-ness from its envelope
                 // (loaded below), never from the route.
                 isPractice = practiceRun && revisingEnvelopeId == null,
-                scheduleError = scheduleErrorFor(answers)
+                scheduleError = scheduleErrorFor(answers),
+                scheduleStartInPast = startInPastFor(answers)
             )
+        }
+        // Resuming on the review page recompiles at once, unless the
+        // revision metadata is still loading (it recompiles on arrival).
+        if (_state.value.step == CompileStep.REVIEW &&
+            !_state.value.revisionMetadataLoading
+        ) {
+            compile()
         }
         // Trusted contacts for the R-05 second-contact picker,
         // owner-scoped like every other contact read.
@@ -178,7 +259,26 @@ class CompileViewModel(
             viewModelScope.launch {
                 val uid = authRepository.currentUser()?.uid ?: return@launch
                 contacts.getAllForOwner(uid).collect { owned ->
-                    _state.update { it.copy(contacts = owned) }
+                    contactsLoaded = true
+                    // A designated second contact that no longer
+                    // exists (deleted since the draft/envelope named
+                    // it) must not silently satisfy R-05: clear the
+                    // designation so the picker asks again.
+                    val designated = _state.value.secondContactId
+                    if (designated != null &&
+                        owned.none { it.id == designated }
+                    ) {
+                        draftStore.saveSecondContact(
+                            draftKind, null, revisingEnvelopeId
+                        )
+                    }
+                    _state.update { current ->
+                        current.copy(
+                            contacts = owned,
+                            secondContactId = current.secondContactId
+                                ?.takeIf { id -> owned.any { it.id == id } }
+                        )
+                    }
                 }
             }
         }
@@ -194,18 +294,47 @@ class CompileViewModel(
                     envelopeDao.getAllVersions(revisingId).first()
                         .maxByOrNull { it.version }
                 }.getOrNull()
+                // The revision may have been abandoned (answers
+                // cleared) while this load was in flight; a stale
+                // arrival must not resurrect it.
+                if (revisingEnvelopeId != revisingId) return@launch
                 if (latest == null || uid == null || latest.ownerId != uid) {
-                    _state.update { it.copy(revisionBlocked = true) }
+                    _state.update {
+                        it.copy(
+                            revisionBlocked = true,
+                            revisionMetadataLoading = false
+                        )
+                    }
                     return@launch
                 }
                 revisionBaseIntervalMinutes = latest.intervalMinutes
-                // Stored dismissals carry into the revision unless the
-                // draft already carries its own.
-                val storedDismissals = runCatching {
-                    compilerDao.getPrecautionsList(latest.id, latest.version)
-                }.getOrDefault(emptyList())
-                    .filter { it.state == "DISMISSED" && it.stateReason != null }
-                    .associate { it.ruleId to it.stateReason!! }
+                revisionOriginalStartEpochMillis = latest.startEpochMillis
+                revisionOriginalCompany = runCatching {
+                    compilerDao.getInput(latest.id, latest.version)?.company
+                        ?.let { enumValueOf<Company>(it) }
+                }.getOrNull()
+                freshDraftKind = if (latest.isPractice) {
+                    DraftKind.PRACTICE
+                } else {
+                    DraftKind.REAL
+                }
+                // Stored dismissals carry into the revision only when
+                // no revision draft was restored and none were edited
+                // in this run. Otherwise the current dismissals are
+                // authoritative — a precaution the advocate restored
+                // (undo dismissal) stays restored, even when that
+                // leaves the map empty.
+                val storedDismissals = if (
+                    revisionDraftRestored || dismissalsTouched
+                ) {
+                    null
+                } else {
+                    runCatching {
+                        compilerDao.getPrecautionsList(latest.id, latest.version)
+                    }.getOrDefault(emptyList())
+                        .filter { it.state == "DISMISSED" && it.stateReason != null }
+                        .associate { it.ruleId to it.stateReason!! }
+                }
                 _state.update { current ->
                     val answers = deriveScheduleAnswers(
                         current.answers.copy(
@@ -223,18 +352,60 @@ class CompileViewModel(
                     current.copy(
                         isPractice = latest.isPractice,
                         revisionBlocked = latest.status !in REVISABLE_STATUSES,
+                        revisionMetadataLoading = false,
                         answers = answers,
                         scheduleError = scheduleErrorFor(answers),
-                        secondContactId = current.secondContactId
-                            ?: latest.secondContactId,
-                        dismissals = if (current.dismissals.isEmpty()) {
-                            storedDismissals
+                        scheduleStartInPast = startInPastFor(answers),
+                        secondContactId = if (latest.isPractice) {
+                            null
                         } else {
-                            current.dismissals
-                        }
+                            (current.secondContactId
+                                ?: latest.secondContactId)
+                                ?.takeIf { id ->
+                                    !contactsLoaded ||
+                                        current.contacts.any { it.id == id }
+                                }
+                        },
+                        dismissals = storedDismissals ?: current.dismissals
                     )
                 }
+                // Metadata arrived: interval, practice-ness and second
+                // contact are now the envelope's, so a review page
+                // reached while loading recompiles from correct values.
+                if (_state.value.step == CompileStep.REVIEW ||
+                    _state.value.result != null
+                ) {
+                    compile()
+                }
             }
+        }
+    }
+
+    /**
+     * The step a restored draft resumes on, clamped to the first step
+     * whose answers are still missing so a stale or partial draft
+     * cannot land past a question it never answered.
+     */
+    private fun restoredStep(
+        stepName: String?,
+        answers: DraftAnswers
+    ): CompileStep {
+        val restored = CompileStep.entries
+            .firstOrNull { it.name == stepName }
+            ?: return CompileStep.TYPE
+        val probe = CompileUiState(
+            answers = answers,
+            scheduleError = scheduleErrorFor(answers),
+            scheduleStartInPast = startInPastFor(answers)
+        )
+        val firstIncomplete = CompileStep.entries
+            .filter { it != CompileStep.REVIEW }
+            .firstOrNull { !canContinue(probe.copy(step = it)) }
+            ?: CompileStep.REVIEW
+        return if (restored.ordinal <= firstIncomplete.ordinal) {
+            restored
+        } else {
+            firstIncomplete
         }
     }
 
@@ -270,8 +441,30 @@ class CompileViewModel(
         )
     }
 
+    /**
+     * True when the picked start is already past, beyond a small
+     * tolerance so picking "now" (minute precision, a slow tap through
+     * the wizard) is not rejected. A revision that keeps the plan's
+     * original start is exempt — a live plan has legitimately started —
+     * and while that original is still loading nothing is flagged.
+     */
+    private fun startInPastFor(
+        answers: DraftAnswers,
+        nowEpochMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val start = answers.startEpochMillis ?: return false
+        if (revisingEnvelopeId != null) {
+            val original = revisionOriginalStartEpochMillis ?: return false
+            if (start == original) return false
+        }
+        return start < nowEpochMillis - START_PAST_TOLERANCE_MILLIS
+    }
+
     /** Designates the R-05 second contact (review page picker). */
     fun selectSecondContact(contactId: String?) {
+        // Practice designates nobody; the picker is not shown there.
+        if (_state.value.isPractice) return
+        draftStore.saveSecondContact(draftKind, contactId, revisingEnvelopeId)
         _state.update { it.copy(secondContactId = contactId) }
     }
 
@@ -289,6 +482,7 @@ class CompileViewModel(
         CompileStep.TYPE -> state.answers.type != null
         CompileStep.VENUE -> state.answers.venue != null
         CompileStep.TIME -> state.scheduleError == null &&
+            !state.scheduleStartInPast &&
             state.answers.hasSchedule &&
             state.answers.afterDark != null &&
             state.answers.durationMinutes != null
@@ -314,31 +508,50 @@ class CompileViewModel(
             endEpochMillis = kept.endEpochMillis
         )
         val derived = deriveScheduleAnswers(answers)
-        draftStore.save(derived)
-        draftStore.saveDismissals(emptyMap())
+        dismissalsTouched = true
+        draftStore.saveAndFlush(
+            draftKind, derived, emptyMap(),
+            secondContactId = _state.value.secondContactId,
+            stepName = CompileStep.VENUE.name,
+            revisionEnvelopeId = revisingEnvelopeId
+        )
         _state.update {
             it.copy(
                 answers = derived, step = CompileStep.VENUE,
                 dismissals = emptyMap(), result = null,
-                restoredDraft = false,
-                scheduleError = scheduleErrorFor(derived)
+                restoredDraft = false, restoredDraftKind = null,
+                showRestoredDraftBanner = false,
+                scheduleError = scheduleErrorFor(derived),
+                scheduleStartInPast = startInPastFor(derived)
             )
         }
     }
 
     fun clearAnswers() {
-        draftStore.clear()
+        // Only this run's slot is cleared; a draft of another kind
+        // (practice vs real vs another revision) is left untouched.
+        draftStore.clear(draftKind, revisingEnvelopeId)
         // Clearing answers also abandons any revision target, so a
-        // later fresh save is never written as a revision.
+        // later fresh save is never written as a revision. The target
+        // is nulled here, not just in the store: this run itself must
+        // stop being a revision.
         revisionStore?.clear()
+        revisingEnvelopeId = null
         revisionBaseIntervalMinutes = null
+        revisionOriginalStartEpochMillis = null
+        revisionOriginalCompany = null
+        revisionDraftRestored = false
+        dismissalsTouched = false
         _state.update {
             it.copy(
                 answers = DraftAnswers(), step = CompileStep.TYPE,
                 dismissals = emptyMap(), result = null,
-                restoredDraft = false, isRevision = false,
+                restoredDraft = false, restoredDraftKind = null,
+                showRestoredDraftBanner = false,
+                isRevision = false, revisionMetadataLoading = false,
                 revisionBlocked = false, secondContactId = null,
-                scheduleError = null
+                isPractice = freshDraftKind == DraftKind.PRACTICE,
+                scheduleError = null, scheduleStartInPast = false
             )
         }
     }
@@ -348,13 +561,14 @@ class CompileViewModel(
             // Schedule edits re-derive duration/after-dark at once, so
             // the stored answers can never contradict the times.
             val next = deriveScheduleAnswers(transform(current.answers))
-            draftStore.save(next)
-            // Dismissals survive unrelated answer edits; only an
-            // explicit restore, template, clear or save removes them.
-            // compile() prunes dismissals whose rule no longer applies.
+            draftStore.save(draftKind, next, revisingEnvelopeId)
+            // Dismissals survive answer edits, even ones that stop a
+            // rule triggering for now; only an explicit restore,
+            // template, clear or save removes them.
             current.copy(
                 answers = next, result = null,
-                scheduleError = scheduleErrorFor(next)
+                scheduleError = scheduleErrorFor(next),
+                scheduleStartInPast = startInPastFor(next)
             )
         }
     }
@@ -370,8 +584,15 @@ class CompileViewModel(
             if (!probe) return
             if (step == CompileStep.REVIEW) compile()
         }
-        draftStore.saveAndFlush(current.answers, current.dismissals)
-        _state.update { it.copy(step = step) }
+        draftStore.saveAndFlush(
+            draftKind, current.answers, _state.value.dismissals,
+            secondContactId = _state.value.secondContactId,
+            stepName = step.name,
+            revisionEnvelopeId = revisingEnvelopeId
+        )
+        _state.update {
+            it.copy(step = step, showRestoredDraftBanner = false)
+        }
     }
 
     fun next() {
@@ -388,8 +609,15 @@ class CompileViewModel(
         if (nextStep == CompileStep.REVIEW) {
             compile()
         }
-        draftStore.saveAndFlush(current.answers, _state.value.dismissals)
-        _state.update { it.copy(step = nextStep) }
+        draftStore.saveAndFlush(
+            draftKind, current.answers, _state.value.dismissals,
+            secondContactId = _state.value.secondContactId,
+            stepName = nextStep.name,
+            revisionEnvelopeId = revisingEnvelopeId
+        )
+        _state.update {
+            it.copy(step = nextStep, showRestoredDraftBanner = false)
+        }
     }
 
     fun back(): Boolean {
@@ -402,12 +630,22 @@ class CompileViewModel(
             CompileStep.TRAVEL -> CompileStep.PEOPLE
             CompileStep.REVIEW -> CompileStep.TRAVEL
         }
-        _state.update { it.copy(step = previous) }
+        draftStore.saveStep(draftKind, previous.name, revisingEnvelopeId)
+        _state.update {
+            it.copy(step = previous, showRestoredDraftBanner = false)
+        }
         return true
     }
 
-    /** Recompiles from the current answers. Only valid once all answers exist. */
+    /**
+     * Recompiles from the current answers. Only valid once all answers
+     * exist, and never while the revision metadata is still loading:
+     * compiling then would use the Settings interval and the route's
+     * practice-ness instead of the envelope's. The metadata arrival
+     * recompiles.
+     */
     fun compile() {
+        if (_state.value.revisionMetadataLoading) return
         val input = _state.value.answers.toCompilerInput() ?: return
         // A revision compiles from the accepted plan's interval (see
         // revisionBaseIntervalMinutes); a fresh plan from Settings.
@@ -415,19 +653,38 @@ class CompileViewModel(
             ?: settingsStore?.defaultIntervalMinutes
             ?: EngagementCompiler.DEFAULT_INTERVAL_MINUTES
         val compiled = EngagementCompiler.compile(input, baseInterval)
+        // R-11 is an invalidation rule, not a compile rule: company
+        // changed to alone since the accepted version. The diff screen
+        // shows it as newly required, so the review page shows it too —
+        // the same precaution the revision save stores — instead of it
+        // appearing only in the saved record.
+        val withR11 = if (
+            revisingEnvelopeId != null &&
+            revisionOriginalCompany != null &&
+            revisionOriginalCompany != Company.ALONE &&
+            input.company == Company.ALONE &&
+            compiled.precautions.none { it.ruleId == "R-11" }
+        ) {
+            compiled.copy(
+                precautions = (
+                    compiled.precautions + Precaution(
+                        ruleId = "R-11",
+                        level = PrecautionLevel.REQUIRED
+                    )
+                    ).sortedBy { it.ruleId }
+            )
+        } else {
+            compiled
+        }
         _state.update {
-            // Keep dismissals that still apply; drop ones whose rule
-            // vanished or became REQUIRED (never dismissible).
-            val applicable = compiled.precautions
-                .filter { precaution -> precaution.level != PrecautionLevel.REQUIRED }
-                .map { precaution -> precaution.ruleId }
-                .toSet()
-            val kept = it.dismissals.filterKeys { ruleId -> ruleId in applicable }
-            if (kept != it.dismissals) draftStore.saveDismissals(kept)
+            // Dismissals are kept even for rules that no longer
+            // trigger: editing answers away and back must not silently
+            // undo a recorded dismissal. The review page only shows a
+            // dismissal beside its rule, and the save only stores
+            // dismissals for precautions actually present.
             it.copy(
-                result = compiled,
-                baseIntervalMinutes = baseInterval,
-                dismissals = kept
+                result = withR11,
+                baseIntervalMinutes = baseInterval
             )
         }
     }
@@ -436,17 +693,19 @@ class CompileViewModel(
         // REQUIRED precautions are not dismissible, even programmatically.
         val precaution = _state.value.result?.precautions?.firstOrNull { it.ruleId == ruleId }
         if (precaution == null || precaution.level == PrecautionLevel.REQUIRED) return
+        dismissalsTouched = true
         _state.update { current ->
             val next = current.dismissals + (ruleId to reason)
-            draftStore.saveDismissals(next)
+            draftStore.saveDismissals(draftKind, next, revisingEnvelopeId)
             current.copy(dismissals = next)
         }
     }
 
     fun restorePrecaution(ruleId: String) {
+        dismissalsTouched = true
         _state.update { current ->
             val next = current.dismissals - ruleId
-            draftStore.saveDismissals(next)
+            draftStore.saveDismissals(draftKind, next, revisingEnvelopeId)
             current.copy(dismissals = next)
         }
     }
@@ -470,17 +729,28 @@ class CompileViewModel(
         val current = _state.value
         val input = current.answers.toCompilerInput() ?: return
         if (current.revisionBlocked) return
-        // Schedule re-validated at save time: end after start, end not
-        // already past, span and area caps — a restored draft or a
-        // long-open wizard cannot store an invalid schedule.
+        // Never save a revision before its metadata arrived: interval,
+        // practice-ness and second contact would be guesses.
+        if (current.revisionMetadataLoading) return
+        // Schedule re-validated at save time: start not already past,
+        // end after start, end not already past, span and area caps —
+        // a restored draft or a long-open wizard cannot store an
+        // invalid schedule.
+        val now = System.currentTimeMillis()
         val scheduleError = PlanSchedule.validate(
             current.answers.areaLabel,
             current.answers.startEpochMillis,
             current.answers.endEpochMillis,
-            System.currentTimeMillis()
+            now
         )
-        if (scheduleError != null) {
-            _state.update { it.copy(scheduleError = scheduleError) }
+        val startInPast = startInPastFor(current.answers, now)
+        if (scheduleError != null || startInPast) {
+            _state.update {
+                it.copy(
+                    scheduleError = scheduleError,
+                    scheduleStartInPast = startInPast
+                )
+            }
             return
         }
         val result = current.result ?: return
@@ -593,7 +863,7 @@ class CompileViewModel(
                 draftEvent to envelopeId
             }.onSuccess { (draftEvent, envelopeId) ->
                 chainHeadAnchor?.put(draftEvent.envelopeId, draftEvent.sequence, draftEvent.eventHash)
-                draftStore.clear()
+                draftStore.clear(draftKind, revisingEnvelopeId)
                 _state.update { it.copy(isSaving = false, savedEnvelopeId = envelopeId) }
             }.onFailure {
                 _state.update { it.copy(isSaving = false, saveFailed = true) }
@@ -730,12 +1000,19 @@ class CompileViewModel(
                     }
 
                     // DRAFT stays DRAFT; a non-material LIVE revision
-                    // stays LIVE; only a material revision demotes to
-                    // PROPOSED for re-acceptance.
+                    // of a real plan stays LIVE; only a material
+                    // revision demotes to PROPOSED for re-acceptance.
+                    // Practice is the exception: revising a LIVE
+                    // practice plan always demotes to PROPOSED, even
+                    // when nothing material moved, so the re-acceptance
+                    // step itself is rehearsed. Nobody real is watching
+                    // a practice plan, so demoting it strands no buddy.
+                    val practiceLiveDemotion = wasLive && latest.isPractice
                     val newStatus = when {
                         latest.status == EnvelopeLifecycle.DRAFT ->
                             EnvelopeLifecycle.DRAFT
-                        wasLive && !material -> EnvelopeLifecycle.LIVE
+                        wasLive && !material && !practiceLiveDemotion ->
+                            EnvelopeLifecycle.LIVE
                         else -> EnvelopeLifecycle.PROPOSED
                     }
                     val revised = nextVersion(
@@ -776,11 +1053,14 @@ class CompileViewModel(
                     // R-11 (company changed to alone) is an invalidation
                     // rule, not a compile rule: store it on the revised
                     // version or it vanishes from the plan's record.
-                    // Stored dismissals carry over; this run's win.
-                    val storedDismissals = storedPrecautions
-                        .filter { it.state == "DISMISSED" && it.stateReason != null }
-                        .associate { it.ruleId to it.stateReason!! }
-                    val dismissals = storedDismissals + current.dismissals
+                    // (The review page already lists it; the filter
+                    // below keeps it stored exactly once.)
+                    //
+                    // The current dismissals are authoritative: stored
+                    // dismissals were carried into this run at load, so
+                    // merging them again here would resurrect a
+                    // precaution the advocate restored in the wizard.
+                    val dismissals = current.dismissals
                     val extraPrecautions = diff?.newlyRequired.orEmpty()
                         .filter { extra ->
                             result.precautions.none { it.ruleId == extra.ruleId }
@@ -815,7 +1095,7 @@ class CompileViewModel(
                         eventType = TimelineChain.REVISED,
                         canonicalPayload = TimelineChain.statusPayload(
                             "REVISED",
-                            if (material) {
+                            if (material || practiceLiveDemotion) {
                                 "Version $revisedVersion — revised plan, " +
                                     "re-acceptance pending"
                             } else {
@@ -903,7 +1183,10 @@ class CompileViewModel(
                     revisedEvent.eventHash
                 )
                 revisionStore?.clear()
-                draftStore.clear()
+                draftStore.clear(DraftKind.REVISION, savedId)
+                // This run is no longer revising; the saved card keeps
+                // its revision wording from state alone.
+                revisingEnvelopeId = null
                 _state.update {
                     it.copy(
                         isSaving = false,
@@ -913,6 +1196,11 @@ class CompileViewModel(
                 }
             }.onFailure { failure ->
                 val refusal = (failure as? RevisionRefusedException)?.refusal
+                if (refusal == RevisionRefusal.SECOND_CONTACT_IS_BUDDY) {
+                    draftStore.saveSecondContact(
+                        DraftKind.REVISION, null, envelopeId
+                    )
+                }
                 _state.update {
                     it.copy(
                         isSaving = false,
@@ -989,6 +1277,9 @@ private fun EnvelopeVersionData.toEnvelopeEntity(): EnvelopeEntity = EnvelopeEnt
 )
 
 private val REVISABLE_STATUSES = setOf("DRAFT", "PROPOSED", "LIVE")
+
+/** How far past "now" a picked start may be before it is rejected. */
+private const val START_PAST_TOLERANCE_MILLIS = 5 * 60_000L
 private const val LEGACY_AREA_PLACEHOLDER = "Area not set yet"
 
 class CompileViewModelFactory(

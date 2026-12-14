@@ -134,9 +134,6 @@ interface EvidenceDao {
     )
     suspend fun updateAccessLogOwned(id: String, ownerId: String, accessLog: String): Int
 
-    @Query("SELECT * FROM evidence_items WHERE id = :id")
-    suspend fun getById(id: String): EvidenceItemEntity?
-
     /**
      * Every owner's file references, for the vault orphan sweep only:
      * it must know all rows' files so it never deletes another
@@ -144,10 +141,6 @@ interface EvidenceDao {
      */
     @Query("SELECT fileReference FROM evidence_items")
     suspend fun getAllFileReferences(): List<String>
-
-    /** Appends to the item's local access log (e.g. a "Viewed …" line). */
-    @Query("UPDATE evidence_items SET accessLogReference = :accessLog WHERE id = :id")
-    suspend fun updateAccessLog(id: String, accessLog: String)
 
     @Query("SELECT * FROM evidence_items WHERE ownerId = :ownerId ORDER BY capturedAtEpochMillis DESC")
     fun getAllForOwner(ownerId: String): Flow<List<EvidenceItemEntity>>
@@ -229,13 +222,6 @@ interface OutboxDao {
     /** Every outbox row for one envelope, oldest retry-due first: the SOS screen's queue state. */
     @Query("SELECT * FROM outbox_messages WHERE envelopeId = :envelopeId ORDER BY nextRetryAtEpochMillis ASC")
     fun observeByEnvelope(envelopeId: String): Flow<List<OutboxMessageEntity>>
-
-    /** One-shot list of the queued rows for one envelope, oldest first. */
-    @Query(
-        "SELECT * FROM outbox_messages WHERE envelopeId = :envelopeId AND state = 'QUEUED' " +
-            "ORDER BY nextRetryAtEpochMillis ASC"
-    )
-    suspend fun getQueuedByEnvelope(envelopeId: String): List<OutboxMessageEntity>
 
     /** Practice-plan delete only: queued practice texts go with the plan. */
     @Query("DELETE FROM outbox_messages WHERE envelopeId = :envelopeId")

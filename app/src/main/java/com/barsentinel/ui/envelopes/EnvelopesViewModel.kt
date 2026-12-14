@@ -9,6 +9,7 @@ import com.barsentinel.data.local.CheckInDao
 import com.barsentinel.data.local.ContactDao
 import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EnvelopeEntity
+import com.barsentinel.data.local.TimelineDao
 import com.barsentinel.data.settings.SettingsStore
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
 import com.barsentinel.domain.practice.PracticeMode
@@ -66,7 +67,8 @@ class EnvelopesViewModel(
     private val settingsStore: SettingsStore? = null,
     private val contactDao: ContactDao? = null,
     private val checkInDao: CheckInDao? = null,
-    private val acceptanceDao: AcceptanceDao? = null
+    private val acceptanceDao: AcceptanceDao? = null,
+    private val timelineDao: TimelineDao? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(EnvelopesUiState())
@@ -117,30 +119,79 @@ class EnvelopesViewModel(
         if (envelopes.isEmpty()) return emptyMap()
         return try {
             val ids = envelopes.map { it.id }
-            val contactNames = contactDao?.getAllForOwnerList(uid)
-                ?.associate { it.id to it.name } ?: emptyMap()
+            val contacts = contactDao?.getAllForOwnerList(uid)
+                ?.associateBy { it.id } ?: emptyMap()
             val checkIns = checkInDao?.getForEnvelopes(ids) ?: emptyList()
             val acceptances = acceptanceDao?.getForEnvelopes(ids) ?: emptyList()
             envelopes.associate { envelope ->
                 val ownCheckIns = checkIns.filter { it.envelopeId == envelope.id }
-                val latestDecision = acceptances
+                // Identity-checked acceptance: a decision counts only
+                // for the plan's CURRENT buddy, who must still exist
+                // as a contact. Contact-id rows match exactly; uid
+                // rows count only while a proposal is recorded for
+                // this version and no buddy change followed them.
+                val buddyContact = envelope.buddyId?.let { contacts[it] }
+                val proposalRecorded =
+                    settingsStore?.proposalId(envelope.id, envelope.version) != null
+                val events = timelineDao?.let { dao ->
+                    runCatching { dao.getAllList(envelope.id) }.getOrDefault(emptyList())
+                } ?: emptyList()
+                val lastSendAt = events
+                    .filter { it.type == "PROPOSED" || it.type == "BUDDY_CHANGED" }
+                    .maxOfOrNull { it.timestampEpochMillis }
+                val lastBuddyChangeAt = events
+                    .filter { it.type == "BUDDY_CHANGED" }
+                    .maxOfOrNull { it.timestampEpochMillis }
+                fun decisionRow(decision: String) = acceptances
                     .filter {
                         it.envelopeId == envelope.id &&
-                            it.envelopeVersion == envelope.version
+                            it.envelopeVersion == envelope.version &&
+                            it.decision == decision
+                    }
+                    .filter { row ->
+                        when {
+                            envelope.isPractice ->
+                                PracticeMode.isPracticeAcceptance(
+                                    isPractice = true,
+                                    envelopeBuddyId = envelope.buddyId,
+                                    acceptanceBuddyId = row.buddyId,
+                                    decision = row.decision
+                                )
+                            buddyContact == null -> false
+                            row.buddyId == envelope.buddyId ||
+                                row.buddyId == "${envelope.buddyId}#DECLINED" -> true
+                            // Uid-keyed row from the recorded proposal.
+                            proposalRecorded &&
+                                (lastBuddyChangeAt == null ||
+                                    row.timestampEpochMillis >= lastBuddyChangeAt) -> true
+                            else -> false
+                        }
                     }
                     .maxByOrNull { it.timestampEpochMillis }
-                    ?.decision
+                val acceptedRow = decisionRow("ACCEPTED")
+                val declinedRow = decisionRow("DECLINED")
                 val sendState = when {
-                    latestDecision == "ACCEPTED" -> PlanSendState.ACCEPTED
-                    latestDecision == "DECLINED" -> PlanSendState.DECLINED
+                    acceptedRow != null &&
+                        (declinedRow == null ||
+                            acceptedRow.timestampEpochMillis >=
+                            declinedRow.timestampEpochMillis) ->
+                        PlanSendState.ACCEPTED
+                    // A resend after the decline is pending again:
+                    // the old decline no longer describes this plan.
+                    declinedRow != null && lastSendAt != null &&
+                        lastSendAt > declinedRow.timestampEpochMillis ->
+                        PlanSendState.SENT_WAITING
+                    declinedRow != null -> PlanSendState.DECLINED
                     // Sent to the practice buddy, waiting on this phone.
                     envelope.isPractice &&
                         envelope.status == EnvelopeLifecycle.PROPOSED &&
                         PracticeMode.isPracticeBuddy(envelope.buddyId) ->
                         PlanSendState.SENT_WAITING
                     envelope.id in unsentIds -> PlanSendState.NOT_SENT
-                    settingsStore?.proposalId(envelope.id, envelope.version) != null ->
-                        PlanSendState.SENT_WAITING
+                    // Buddy contact deleted/unknown: no waiting claim.
+                    !envelope.isPractice && envelope.buddyId != null &&
+                        buddyContact == null -> PlanSendState.NONE
+                    proposalRecorded -> PlanSendState.SENT_WAITING
                     else -> PlanSendState.NONE
                 }
                 envelope.id to PlanCardDetail(
@@ -149,7 +200,7 @@ class EnvelopesViewModel(
                     buddyName = if (envelope.isPractice) {
                         null
                     } else {
-                        envelope.buddyId?.let { contactNames[it] }
+                        buddyContact?.name
                     },
                     sendState = sendState,
                     checkInCount = ownCheckIns.size,
@@ -179,7 +230,8 @@ class EnvelopesViewModelFactory(
             container.settingsStore,
             container.contactDao,
             container.checkInDao,
-            container.acceptanceDao
+            container.acceptanceDao,
+            container.timelineDao
         ) as T
     }
 }

@@ -84,4 +84,15 @@
     <string name="invalidation_draft_replace_confirm">Replace draft</string>
     <string name="invalidation_interval_kept">The check-in interval stays at the accepted plan’s interval unless your answers change it. A changed default in Settings applies to new plans.</string>
     <string name="invalidation_not_material">This change does not alter the accepted terms, so a live plan stays live.</string>
+    <string name="buddy_error_self">You cannot answer your own buddy request. Choose someone else as your buddy.</string>
+    <string name="buddy_error_expired">This request has expired, so it can no longer be answered.</string>
+    <string name="buddy_error_phone_mismatch">This request was sent to a different phone number, so it cannot be answered from this account.</string>
+    <string name="buddy_error_timeout_unknown">No answer from the server in time, so it is not known yet whether this went through. Check again before retrying — do not assume it failed.</string>
+    <string name="contact_self_not_allowed">That is your own number. A trusted contact must be someone else.</string>
+    <string name="buddy_watching_active_heading">Watching now</string>
+    <string name="buddy_watching_past_heading">Past</string>
+    <string name="nearby_approximate_warning">Approximate location only: your listing and search use a rough position, so the area shown may be off by more than the usual 1 km. Allow precise location for a closer area.</string>
+    <string name="nearby_stale_listing_warning">Location permission is off, but your discoverability listing may still be visible to other advocates until it ages out (about 24 hours after its last update) or you turn it off. Turning it off does not need location.</string>
+    <string name="venue_map_area_lookup_pending">Looking up the area name for this pin…</string>
+    <string name="venue_map_location_approximate">That location fix was old or rough, so no pin was dropped from it. Drop the pin by hand, or try My location again.</string>
 </resources>

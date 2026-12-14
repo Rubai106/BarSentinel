@@ -8,7 +8,6 @@ import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import com.barsentinel.ui.components.EyebrowLabel
@@ -38,7 +37,6 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -106,12 +104,13 @@ import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
-import com.barsentinel.ui.theme.TextSecondary
 import com.barsentinel.ui.components.LoadingRow
 import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.components.FactRow
 import com.barsentinel.ui.components.EmptyState
 import com.barsentinel.ui.components.DisclosureRow
+import com.barsentinel.ui.components.PracticePill
+import com.barsentinel.ui.components.PracticeBanner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -172,6 +171,7 @@ data class IncidentDetailUiState(
     val record: IncidentRecordEntity? = null,
     val envelopeType: String = "",
     val envelopeArea: String = "",
+    val envelopeIsPractice: Boolean = false,
     val evidenceItems: List<EvidenceItemEntity> = emptyList(),
     val isLoading: Boolean = true
 )
@@ -205,9 +205,18 @@ class IncidentDetailViewModel(
             }
         }
         viewModelScope.launch {
+            val uid = authRepository?.currentUser()?.uid
             envelopeDao.getAllVersions(envelopeId).collect { versions ->
                 val latest = versions.firstOrNull() ?: return@collect
-                _state.update { it.copy(envelopeType = latest.type, envelopeArea = latest.areaLabel) }
+                // Owner-checked: another account's plan labels nothing here.
+                if (uid == null || latest.ownerId != uid) return@collect
+                _state.update {
+                    it.copy(
+                        envelopeType = latest.type,
+                        envelopeArea = latest.areaLabel,
+                        envelopeIsPractice = latest.isPractice
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -293,11 +302,12 @@ fun IncidentsScreen(
             if (showPicker) {
                 EyebrowLabel(stringResource(R.string.incidents_choose))
                 Spacer(modifier = Modifier.height(8.dp))
-                if (state.envelopes.isEmpty()) {
+                val realEnvelopes = state.envelopes.filter { !it.isPractice }
+                if (realEnvelopes.isEmpty()) {
                     EmptyState(icon = Icons.Filled.Report, title = stringResource(R.string.incidents_no_envelopes))
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        state.envelopes.forEach { envelope ->
+                        realEnvelopes.forEach { envelope ->
                             val isLive = envelope.status == "LIVE"
                             val isProposed = envelope.status == "PROPOSED"
                             val containerColor = when {
@@ -435,6 +445,7 @@ fun IncidentsScreen(
                             }
                             if (recordEnvelope != null) {
                                 Spacer(modifier = Modifier.height(12.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                 BentoPill(
                                     text = statusLabel(recordEnvelope.status),
                                     containerColor = when (recordEnvelope.status) {
@@ -447,6 +458,11 @@ fun IncidentsScreen(
                                         else -> BentoSlate
                                     }
                                 )
+                                if (recordEnvelope.isPractice) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    PracticePill()
+                                }
+                                }
                             }
                         }
                     }
@@ -524,6 +540,10 @@ fun IncidentDetailScreen(
             if (record == null) {
                 MessageRow(icon = Icons.Filled.Report, title = stringResource(R.string.incidents_no_report))
                 return@Column
+            }
+            if (state.envelopeIsPractice) {
+                PracticeBanner()
+                Spacer(modifier = Modifier.height(12.dp))
             }
             // Focal slate tile: what kind of incident, and where.
             BentoColumnCard(
@@ -674,8 +694,17 @@ fun IncidentDetailScreen(
             // strings), so resolve them here in the composable body.
             // Neither the click handler nor the coroutine below is a
             // composable scope and neither can call them.
+            val pdfIsPractice = state.envelopeIsPractice
+            val pdfPracticeBadge = stringResource(R.string.practice_badge)
             val pdfEnvelopeLine = if (state.envelopeType.isNotEmpty()) {
-                "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}"
+                val line = "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}"
+                if (pdfIsPractice) {
+                    "${pdfPracticeBadge.uppercase()} · $line"
+                } else {
+                    line
+                }
+            } else if (pdfIsPractice) {
+                pdfPracticeBadge.uppercase()
             } else {
                 ""
             }
@@ -692,7 +721,12 @@ fun IncidentDetailScreen(
                         try {
                             val labels = IncidentPdfLabels(
                                 title = context.getString(R.string.incident_pdf_title),
-                                sourceNote = context.getString(R.string.incident_pdf_source_note),
+                                sourceNote = if (pdfIsPractice) {
+                                    context.getString(R.string.incident_pdf_practice_note) +
+                                        " " + context.getString(R.string.incident_pdf_source_note)
+                                } else {
+                                    context.getString(R.string.incident_pdf_source_note)
+                                },
                                 detailsHeading = context.getString(R.string.incident_pdf_details),
                                 categoryLabel = context.getString(R.string.incident_pdf_category),
                                 timeLabel = context.getString(R.string.incident_pdf_time),
@@ -738,6 +772,9 @@ fun IncidentDetailScreen(
                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "application/pdf"
                                 putExtra(Intent.EXTRA_STREAM, uri)
+                                clipData = android.content.ClipData.newUri(
+                                    context.contentResolver, "incident", uri
+                                )
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             context.startActivity(

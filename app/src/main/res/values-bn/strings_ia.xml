@@ -55,5 +55,5 @@
     <string name="you_delete_account">অ্যাকাউন্ট মুছুন</string>
     <string name="you_sign_out_title">সাইন আউট করবেন?</string>
     <string name="you_signing_out">সাইন আউট হচ্ছে…</string>
-    <string name="you_sign_out_body">আবার সাইন ইন না করা পর্যন্ত বাডির নজরদারি ও চেক-ইন সুরক্ষা বন্ধ থাকবে। আপনার পরিকল্পনা ও রেকর্ড এই ফোনেই থাকবে।</string>
+    <string name="you_sign_out_body">আবার সাইন ইন না করা পর্যন্ত বাডির দেখা বন্ধ থাকে: ভাগ করা মিরর থেকে পরিকল্পনার অবস্থা, SOS, পরের চেক-ইন, অবস্থান ও আপনার ফোন নম্বরে বাডির প্রবেশ মুছে যায়। আপনার পরিকল্পনা ও রেকর্ড এই ফোনেই থাকে।</string>
 </resources>

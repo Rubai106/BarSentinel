@@ -475,7 +475,6 @@
     <string name="envelope_buddy_none">No buddy yet</string>
     <string name="envelope_send_to_name">Send to %1$s</string>
     <string name="envelope_choose_someone_else">Choose someone else</string>
-    <string name="envelope_send_to_someone_else">Send to someone else</string>
     <string name="envelope_go_live_without_buddy">Go live without buddy</string>
     <string name="envelope_add_trusted_contact">Add trusted contact</string>
     <string name="envelope_not_sent_yet">Not sent yet.</string>

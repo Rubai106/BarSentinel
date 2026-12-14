@@ -58,6 +58,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -96,6 +98,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -324,7 +327,10 @@ private suspend fun suggestedAreaForPin(
     if (!Geocoder.isPresent()) return null
     val locale = context.resources.configuration.locales.get(0) ?: Locale.getDefault()
     val geocoder = Geocoder(context, locale)
+    // Bounded: a hung geocoder must not leave the picker pending
+    // forever (confirm waits on this lookup).
     val addresses: List<Address>? = try {
+        withTimeoutOrNull(8_000L) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             suspendCancellableCoroutine { continuation ->
                 geocoder.getFromLocation(
@@ -347,6 +353,7 @@ private suspend fun suggestedAreaForPin(
             withContext(Dispatchers.IO) {
                 geocoder.getFromLocation(latitude, longitude, 1)
             }
+        }
         }
     } catch (_: Exception) {
         null
@@ -394,6 +401,13 @@ internal fun VenueMapPickerDialog(
     }
     var suggestedArea by remember { mutableStateOf<String?>(null) }
     var areaLookupDone by remember { mutableStateOf(false) }
+    var areaLookupPending by remember { mutableStateOf(false) }
+    // Parent scroll is disabled while a finger is on the map, so
+    // panning the map never scrolls the dialog column instead.
+    var mapTouching by remember { mutableStateOf(false) }
+    // Generation guard: a late fix (after timeout, or after the
+    // advocate dropped a pin by hand) must never move/drop the pin.
+    var locationGeneration by remember { mutableStateOf(0) }
     var findingLocation by remember { mutableStateOf(false) }
     var locationMessageRes by remember { mutableStateOf<Int?>(null) }
     var showRationale by remember { mutableStateOf(false) }
@@ -431,11 +445,31 @@ internal fun VenueMapPickerDialog(
 
     VenueMapLifecycle(mapView, myLocationOverlay)
 
-    fun centreOnFix(point: GeoPoint, dropPin: Boolean) {
+    fun centreOnFix(point: GeoPoint, dropPin: Boolean, generation: Int) {
+        if (generation != locationGeneration) return
         findingLocation = false
-        locationMessageRes = null
+        // GPS overlay off after the fix: no provider running behind
+        // the picker once it has answered.
+        myLocationOverlay.disableMyLocation()
+        // Age/accuracy gate from the provider's last known location:
+        // a stale or very rough fix may centre the map, but must
+        // never drop the venue pin.
+        val fix = runCatching {
+            myLocationOverlay.myLocationProvider.lastKnownLocation
+        }.getOrNull()
+        val ageMillis = fix?.let {
+            System.currentTimeMillis() - it.time
+        } ?: Long.MAX_VALUE
+        val accuracy = fix?.takeIf { it.hasAccuracy() }?.accuracy
+            ?: Float.MAX_VALUE
+        val trustworthy = ageMillis in 0..120_000L && accuracy <= 100f
+        locationMessageRes = if (dropPin && !trustworthy) {
+            R.string.venue_map_location_approximate
+        } else {
+            null
+        }
         mapView.controller.animateTo(point, 16.0, 600L)
-        if (dropPin) {
+        if (dropPin && trustworthy) {
             selected.value = point.latitude to point.longitude
         }
     }
@@ -449,6 +483,7 @@ internal fun VenueMapPickerDialog(
         locationMessageRes = null
         findingLocation = true
         pendingDropPin = dropPin
+        val generation = ++locationGeneration
         val enabled = try {
             myLocationOverlay.enableMyLocation()
         } catch (_: Exception) {
@@ -461,13 +496,16 @@ internal fun VenueMapPickerDialog(
         }
         val existingFix = myLocationOverlay.myLocation
         if (existingFix != null) {
-            centreOnFix(existingFix, dropPin)
+            centreOnFix(existingFix, dropPin, generation)
         } else {
             myLocationOverlay.runOnFirstFix {
                 mapView.post {
+                    if (generation != locationGeneration) {
+                        return@post
+                    }
                     val fix = myLocationOverlay.myLocation
                     if (fix != null) {
-                        centreOnFix(fix, pendingDropPin)
+                        centreOnFix(fix, pendingDropPin, generation)
                     } else if (findingLocation) {
                         findingLocation = false
                         locationMessageRes = R.string.venue_map_location_unavailable
@@ -503,6 +541,9 @@ internal fun VenueMapPickerDialog(
         if (findingLocation) {
             delay(20_000L)
             if (findingLocation) {
+                // Invalidate any fix still in flight: it must not
+                // drop a pin after the timeout message.
+                locationGeneration++
                 findingLocation = false
                 // Stop GPS: a fix that never arrived must not keep
                 // the provider running behind the picker.
@@ -518,12 +559,14 @@ internal fun VenueMapPickerDialog(
         val pin = selected.value
         suggestedArea = null
         areaLookupDone = false
+        areaLookupPending = pin != null
         if (pin != null) {
             delay(600L)
             val suggestion = suggestedAreaForPin(context, pin.first, pin.second)
             if (selected.value == pin) {
                 suggestedArea = suggestion
                 areaLookupDone = true
+                areaLookupPending = false
             }
         }
     }
@@ -559,7 +602,10 @@ internal fun VenueMapPickerDialog(
                 .align(Alignment.TopCenter)
                 .widthIn(max = 560.dp)
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(
+                    rememberScrollState(),
+                    enabled = !mapTouching
+                )
                 .padding(horizontal = 22.dp)
                 .padding(top = 12.dp, bottom = 20.dp)
         ) {
@@ -602,6 +648,19 @@ internal fun VenueMapPickerDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(mapHeight)
+                    // Observe touches without consuming them: while
+                    // a finger is down on the map the parent column
+                    // does not scroll.
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(
+                                    PointerEventPass.Initial
+                                )
+                                mapTouching = event.changes.any { it.pressed }
+                            }
+                        }
+                    }
                     .clip(RoundedCornerShape(24.dp))
                     .border(1.dp, BentoBorder, RoundedCornerShape(24.dp))
                     .background(BentoSurface)
@@ -629,6 +688,11 @@ internal fun VenueMapPickerDialog(
                                 override fun singleTapConfirmedHelper(
                                     point: GeoPoint
                                 ): Boolean {
+                                    // Manual pin wins over any
+                                    // my-location fix still in flight.
+                                    locationGeneration++
+                                    findingLocation = false
+                                    myLocationOverlay.disableMyLocation()
                                     selected.value = point.latitude to point.longitude
                                     return true
                                 }
@@ -636,6 +700,9 @@ internal fun VenueMapPickerDialog(
                                 override fun longPressHelper(
                                     point: GeoPoint
                                 ): Boolean {
+                                    locationGeneration++
+                                    findingLocation = false
+                                    myLocationOverlay.disableMyLocation()
                                     selected.value = point.latitude to point.longitude
                                     return true
                                 }
@@ -691,6 +758,14 @@ internal fun VenueMapPickerDialog(
                             locationMessageRes != null -> Text(
                                 stringResource(locationMessageRes!!),
                                 color = BentoMustardInk,
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp
+                            )
+                            areaLookupPending && pin != null -> Text(
+                                stringResource(
+                                    R.string.venue_map_area_lookup_pending
+                                ),
+                                color = TextMuted,
                                 fontSize = 13.sp,
                                 lineHeight = 17.sp
                             )
@@ -763,7 +838,10 @@ internal fun VenueMapPickerDialog(
                         onConfirm(pin.first, pin.second, suggestedArea)
                     }
                 },
-                enabled = selected.value != null,
+                // Confirm waits for the area lookup (bounded by
+                // its timeout) so the suggestion is never silently
+                // dropped by a fast tap.
+                enabled = selected.value != null && !areaLookupPending,
                 containerColor = BentoTeal,
                 contentColor = BentoOnTile
             )

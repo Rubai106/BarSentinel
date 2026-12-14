@@ -124,6 +124,31 @@ object PracticeMode {
     fun canArmSos(isPractice: Boolean, recipientCount: Int): Boolean =
         isPractice || recipientCount > 0
 
+
+    /**
+     * Real SOS recipients, validated: normalised numbers with 10-15
+     * digits only, de-duplicated, and never the advocate's own number
+     * (texting yourself is not an alert). Applied when the count is
+     * shown and again at send time, so the two can never disagree.
+     */
+    fun validRealRecipients(
+        recipients: List<SosRecipient>,
+        ownPhone: String?
+    ): List<SosRecipient> {
+        val ownNormalized = ownPhone
+            ?.let { PhoneNormalization.normalize(it) }
+            ?.takeIf { it.isNotBlank() }
+        val seen = mutableSetOf<String>()
+        return recipients.mapNotNull { recipient ->
+            val normalized = PhoneNormalization.normalize(recipient.phoneNormalized)
+            val digits = normalized.filter { it.isDigit() }
+            if (digits.length !in 10..15) return@mapNotNull null
+            if (normalized == ownNormalized) return@mapNotNull null
+            if (!seen.add(normalized)) return@mapNotNull null
+            SosRecipient(name = recipient.name, phoneNormalized = normalized)
+        }
+    }
+
     /**
      * Every Room table a practice-plan delete removes rows from, in
      * delete order (children before the envelope rows themselves).

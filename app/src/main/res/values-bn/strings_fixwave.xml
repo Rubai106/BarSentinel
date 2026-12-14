@@ -84,4 +84,15 @@
     <string name="invalidation_draft_replace_confirm">খসড়া বদলান</string>
     <string name="invalidation_interval_kept">আপনার উত্তর না বদলালে চেক-ইনের ব্যবধান গৃহীত পরিকল্পনার ব্যবধানেই থাকবে। সেটিংসে বদলানো ডিফল্ট নতুন পরিকল্পনার জন্য প্রযোজ্য।</string>
     <string name="invalidation_not_material">এই পরিবর্তনে গৃহীত শর্ত বদলায় না, তাই লাইভ পরিকল্পনা লাইভই থাকবে।</string>
+    <string name="buddy_error_self">আপনি নিজের বাডি অনুরোধের উত্তর দিতে পারবেন না। অন্য কাউকে বাডি হিসেবে বেছে নিন।</string>
+    <string name="buddy_error_expired">এই অনুরোধের মেয়াদ শেষ, তাই আর এর উত্তর দেওয়া যাবে না।</string>
+    <string name="buddy_error_phone_mismatch">এই অনুরোধ অন্য ফোন নম্বরে পাঠানো হয়েছে, তাই এই অ্যাকাউন্ট থেকে এর উত্তর দেওয়া যাবে না।</string>
+    <string name="buddy_error_timeout_unknown">সময়মতো সার্ভার থেকে উত্তর আসেনি, তাই এটি পৌঁছেছে কিনা এখনো জানা যায়নি। আবার চেষ্টা করার আগে দেখে নিন — ব্যর্থ হয়েছে ধরে নেবেন না।</string>
+    <string name="contact_self_not_allowed">এটি আপনার নিজের নম্বর। বিশ্বস্ত যোগাযোগ অন্য কেউ হতে হবে।</string>
+    <string name="buddy_watching_active_heading">এখন দেখছেন</string>
+    <string name="buddy_watching_past_heading">আগের</string>
+    <string name="nearby_approximate_warning">শুধু আনুমানিক অবস্থান: আপনার তালিকা ও খোঁজে মোটামুটি অবস্থান ব্যবহার হয়, তাই দেখানো এলাকা স্বাভাবিক ১ কিমি-র চেয়ে বেশি ভুল হতে পারে। কাছাকাছি এলাকার জন্য নির্ভুল অবস্থানের অনুমতি দিন।</string>
+    <string name="nearby_stale_listing_warning">অবস্থানের অনুমতি বন্ধ, কিন্তু আপনার আবিষ্কারযোগ্যতার তালিকা মেয়াদ শেষ না হওয়া পর্যন্ত (শেষ আপডেটের প্রায় ২৪ ঘণ্টা) বা আপনি বন্ধ না করা পর্যন্ত অন্য অ্যাডভোকেটদের কাছে দেখা যেতে পারে। বন্ধ করতে অবস্থান লাগে না।</string>
+    <string name="venue_map_area_lookup_pending">এই পিনের এলাকার নাম খোঁজা হচ্ছে…</string>
+    <string name="venue_map_location_approximate">ওই অবস্থানটি পুরোনো বা মোটামুটি ছিল, তাই তা থেকে কোনো পিন বসানো হয়নি। নিজে পিন বসান, অথবা আবার আমার অবস্থান চেষ্টা করুন।</string>
 </resources>

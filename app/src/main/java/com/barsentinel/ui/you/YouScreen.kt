@@ -7,6 +7,7 @@ import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
 import android.app.Activity
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.appcompat.app.AppCompatDelegate
@@ -78,6 +79,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -96,7 +100,6 @@ import com.barsentinel.BarSentinelApp
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.auth.AuthResult
 import com.barsentinel.data.auth.DeleteAccountResult
-import com.barsentinel.data.location.LocationSharingServiceController
 import com.barsentinel.data.buddy.AccountCleanup
 import com.barsentinel.data.buddy.BuddyRepository
 import com.barsentinel.data.buddy.BuddyResult
@@ -113,6 +116,7 @@ import com.barsentinel.data.local.IncidentDao
 import com.barsentinel.data.local.TimelineDao
 import com.barsentinel.data.local.VenueDao
 import com.barsentinel.data.local.UserDao
+import com.barsentinel.data.local.UserEntity
 import com.barsentinel.data.settings.SettingsStore
 import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.buddy.PhoneNormalization
@@ -279,7 +283,45 @@ class YouViewModel(
     fun refreshProfile() {
         viewModelScope.launch {
             val uid = currentUid ?: return@launch
-            val profile = runCatching { userDao.getById(uid) }.getOrNull()
+            // Safety settings resolve through this account from here.
+            settingsStore.bindUser(uid)
+            // Ensure/repair the profile row on entry: a missing row
+            // (registration interrupted, row deleted) is recreated
+            // from the signed-in account, and blank name/email are
+            // repaired — never overwriting saved profile details.
+            val profile = runCatching {
+                val existing = userDao.getById(uid)
+                val authUser = authRepository.currentUser()
+                when {
+                    existing == null -> {
+                        val created = UserEntity(
+                            id = uid,
+                            displayName = authUser?.displayName
+                                ?.takeIf { it.isNotBlank() } ?: "Advocate",
+                            email = authUser?.email.orEmpty(),
+                            phone = settingsStore.ownPhone(uid),
+                            language = settingsStore.language,
+                            createdAtEpochMillis = System.currentTimeMillis()
+                        )
+                        userDao.insert(created)
+                        created
+                    }
+                    existing.displayName.isBlank() || existing.email.isBlank() -> {
+                        val repaired = existing.copy(
+                            displayName = existing.displayName.ifBlank {
+                                authUser?.displayName
+                                    ?.takeIf { it.isNotBlank() } ?: "Advocate"
+                            },
+                            email = existing.email.ifBlank {
+                                authUser?.email.orEmpty()
+                            }
+                        )
+                        userDao.update(repaired)
+                        repaired
+                    }
+                    else -> existing
+                }
+            }.getOrNull()
             val ownPhone = if (profile != null) {
                 if (settingsStore.ownPhone(uid) != profile.phone) {
                     settingsStore.setOwnPhone(uid, profile.phone)
@@ -398,6 +440,14 @@ class YouViewModel(
             runCatching {
                 val uid = currentUid ?: throw IllegalStateException("Nobody is signed in")
                 val normalized = SettingsValidation.normalizedPhone(phoneRaw)
+                // Never your own number: a self-contact makes you
+                // your own buddy/SOS recipient.
+                val ownNumbers = listOf(
+                    userDao.getById(uid)?.phone.orEmpty(),
+                    settingsStore.ownPhone(uid)
+                ).map { PhoneNormalization.normalize(it) }
+                    .filter { it.isNotBlank() }
+                check(normalized !in ownNumbers) { "self" }
                 val duplicate = contactDao.getAllForOwnerList(uid).any {
                     PhoneNormalization.normalize(it.phone) == normalized
                 }
@@ -425,7 +475,9 @@ class YouViewModel(
                     it.copy(
                         isBusy = false,
                         message = null,
-                        error = if (failure.message == "duplicate") {
+                        error = if (failure.message == "self") {
+                            UiMessage.Res(R.string.contact_self_not_allowed)
+                        } else if (failure.message == "duplicate") {
                             UiMessage.Res(R.string.flows_contact_duplicate_phone)
                         } else {
                             UiMessage.Res(R.string.settings_contact_add_failed)
@@ -455,6 +507,12 @@ class YouViewModel(
             runCatching {
                 val uid = currentUid ?: throw IllegalStateException("Nobody is signed in")
                 val normalized = SettingsValidation.normalizedPhone(phoneRaw)
+                val ownNumbers = listOf(
+                    userDao.getById(uid)?.phone.orEmpty(),
+                    settingsStore.ownPhone(uid)
+                ).map { PhoneNormalization.normalize(it) }
+                    .filter { it.isNotBlank() }
+                check(normalized !in ownNumbers) { "self" }
                 val duplicate = contactDao.getAllForOwnerList(uid).any {
                     it.id != id && PhoneNormalization.normalize(it.phone) == normalized
                 }
@@ -477,7 +535,9 @@ class YouViewModel(
                     it.copy(
                         isBusy = false,
                         message = null,
-                        error = if (failure.message == "duplicate") {
+                        error = if (failure.message == "self") {
+                            UiMessage.Res(R.string.contact_self_not_allowed)
+                        } else if (failure.message == "duplicate") {
                             UiMessage.Res(R.string.flows_contact_duplicate_phone)
                         } else {
                             UiMessage.Res(R.string.settings_contact_update_failed)
@@ -523,6 +583,7 @@ class YouViewModel(
      * possibly-stale UI state. Evidence is metadata only.
      */
     fun exportData() {
+        if (_state.value.isBusy) return
         _state.update { it.copy(isBusy = true, message = null, error = null) }
         viewModelScope.launch {
             runCatching {
@@ -577,7 +638,9 @@ class YouViewModel(
                             lastVisitedEpochMillis = note.lastVisitedEpochMillis,
                             linkKind = note.linkKind, linkedId = note.linkedId,
                             createdAtEpochMillis = note.createdAtEpochMillis,
-                            updatedAtEpochMillis = note.updatedAtEpochMillis
+                            updatedAtEpochMillis = note.updatedAtEpochMillis,
+                            latitude = note.latitude,
+                            longitude = note.longitude
                         )
                     }
                     val compilerInputs = if (envelopeIds.isEmpty()) emptyList() else
@@ -642,7 +705,10 @@ class YouViewModel(
                             defaultIntervalMinutes = settingsStore.defaultIntervalMinutes,
                             sosWindowSeconds = settingsStore.sosWindowSeconds,
                             ownPhone = settingsStore.ownPhone(uid),
-                            sosConfirmationMode = settingsStore.sosConfirmationMode
+                            sosConfirmationMode = settingsStore.sosConfirmationMode,
+                            discoverable = settingsStore.isDiscoverable(uid),
+                            discoverableShowPhone =
+                                settingsStore.discoverableShowPhone(uid)
                         ),
                         contacts = contacts,
                         envelopes = envelopes.map { envelope ->
@@ -677,8 +743,23 @@ class YouViewModel(
                         acceptances = acceptances
                     )
                     val exportDir = File(cacheDir, "exports").apply { mkdirs() }
-                    val file = File(exportDir, "barsentinel-export.json")
-                    file.writeText(json)
+                    // Unique uid-tagged name (cleanup can scope to
+                    // this account), written to a temp file and
+                    // renamed atomically: a share never reads a
+                    // half-written export, and two exports never
+                    // overwrite each other mid-share.
+                    val tag = AccountCleanup.cacheTagFor(uid)
+                    val file = File(
+                        exportDir,
+                        "barsentinel-export-$tag-${UUID.randomUUID()}.json"
+                    )
+                    val temp = File(exportDir, ".${file.name}.tmp")
+                    try {
+                        temp.writeText(json)
+                        check(temp.renameTo(file)) { "export rename failed" }
+                    } finally {
+                        if (temp.exists()) temp.delete()
+                    }
                     file to file.length()
                 }
             }.onSuccess { (file, size) ->
@@ -712,6 +793,37 @@ class YouViewModel(
      * navigation-level sign-out (AuthViewModel's repeat cleanup call
      * is deduped in AccountCleanup).
      */
+    /**
+     * Envelope ids that may exist in Firestore: practice plans never
+     * leave this phone, so their ids are never sent to mirror/proposal
+     * cleanup. The local wipe still covers every id.
+     */
+    private suspend fun cloudEnvelopeIds(uid: String): List<String> =
+        envelopeDao.getAllVersionsForOwner(uid)
+            .filter { !it.isPractice }
+            .map { it.id }
+            .distinct()
+
+    /**
+     * A delete that failed after the cloud purge may have partly
+     * landed must NOT restart location publishing: the mirror may be
+     * deleted or unbound, and publishing would recreate it without a
+     * buddy binding. Sharing switches become pending-clear markers
+     * (the sweep clears, never publishes) and only SMS/missed work
+     * for remaining accounts is rescheduled.
+     */
+    private fun stopSharingAfterFailedDelete(
+        context: Context?,
+        uid: String,
+        envelopeIds: List<String>
+    ) {
+        if (context == null) return
+        AccountCleanup.clearLocalSharingFor(
+            context, uid, envelopeIds, keepPendingClear = true
+        )
+        AccountCleanup.rescheduleRemainingWorkers(context)
+    }
+
     fun signOut(onDone: () -> Unit, force: Boolean = false) {
         if (_state.value.isBusy && !force) return
         _state.update {
@@ -721,7 +833,7 @@ class YouViewModel(
             val result = runCatching {
                 val uid = currentUid
                 val envelopeIds = if (uid == null) emptyList() else
-                    envelopeDao.getAllVersionsForOwner(uid).map { it.id }.distinct()
+                    cloudEnvelopeIds(uid)
                 val context = appContext
                 if (context != null) {
                     AccountCleanup.beforeSignOutOrDelete(
@@ -802,20 +914,20 @@ class YouViewModel(
                 _state.update { it.copy(isBusy = false, deleteNeedsPassword = true) }
                 return@launch
             }
-            val envelopeIds = envelopeDao.getAllVersionsForOwner(uid)
+            val allEnvelopes = envelopeDao.getAllVersionsForOwner(uid)
+            val envelopeIds = allEnvelopes.map { it.id }.distinct()
+            val cloudIds = allEnvelopes.filter { !it.isPractice }
                 .map { it.id }.distinct()
             val context = appContext
             val purge = if (context == null) {
                 BuddyResult.Failed("no_context")
             } else {
                 runCatching {
-                    AccountCleanup.purgeCloudData(context, buddyRepository, uid, envelopeIds)
+                    AccountCleanup.purgeCloudData(context, buddyRepository, uid, cloudIds)
                 }.getOrElse { BuddyResult.Failed("purge") }
             }
             if (purge is BuddyResult.Failed) {
-                // Account and local data intact; sharing switches were
-                // not touched, so restart the service purge stopped.
-                if (context != null) LocationSharingServiceController.start(context)
+                stopSharingAfterFailedDelete(context, uid, envelopeIds)
                 _state.update {
                     it.copy(
                         isBusy = false, deleteAccountFailed = true,
@@ -832,7 +944,7 @@ class YouViewModel(
                 }) {
                 DeleteAccountResult.Deleted -> clearLocalData(uid, envelopeIds)
                 DeleteAccountResult.NeedsReauth -> {
-                    if (context != null) LocationSharingServiceController.start(context)
+                    stopSharingAfterFailedDelete(context, uid, envelopeIds)
                     _state.update {
                         it.copy(
                             isBusy = false, deleteNeedsPassword = true,
@@ -841,7 +953,7 @@ class YouViewModel(
                     }
                 }
                 is DeleteAccountResult.Failed -> {
-                    if (context != null) LocationSharingServiceController.start(context)
+                    stopSharingAfterFailedDelete(context, uid, envelopeIds)
                     _state.update {
                         it.copy(
                             isBusy = false, deleteAccountFailed = true,
@@ -863,10 +975,13 @@ class YouViewModel(
                 envelopeDao.getAllVersionsForOwner(uid).map { it.id }.distinct()
             // Best-effort cloud purge while still signed in; local
             // deletion proceeds either way, as the advocate chose it.
+            // Practice ids never go to Firestore.
             val context = appContext
             if (context != null && uid != null) {
                 runCatching {
-                    AccountCleanup.purgeCloudData(context, buddyRepository, uid, envelopeIds)
+                    AccountCleanup.purgeCloudData(
+                        context, buddyRepository, uid, cloudEnvelopeIds(uid)
+                    )
                 }
             }
             clearLocalData(uid, envelopeIds)
@@ -893,10 +1008,86 @@ class YouViewModel(
         runCatching {
             withContext(Dispatchers.IO) {
                 val context = appContext
-                // Files first, while the rows naming them still exist.
-                val evidenceFiles = evidenceDao.getAllForOwnerList(uid)
-                    .map { it.fileReference }
+                // Background work first: no queued SOS text, location
+                // sweep or missed-check-in run may fire mid-wipe.
+                if (context != null) {
+                    AccountCleanup.cancelBackgroundWorkers(context)
+                }
+                // Files first, while the rows naming them still
+                // exist — and verified gone before any row is
+                // deleted, so a failed file delete can be retried
+                // instead of stranding vault files with no row.
+                val evidenceItems = evidenceDao.getAllForOwnerList(uid)
+                val evidenceIds = evidenceItems.map { it.id }
                 val photoPath = userDao.getById(uid)?.photoPath.orEmpty()
+                if (context != null) {
+                    val evidenceDir = File(context.filesDir, "evidence")
+                    val evidenceRoot = evidenceDir.canonicalPath
+                    evidenceItems.forEach { item ->
+                        // fileReference is a bare file name: resolve
+                        // it inside filesDir/evidence, never as a
+                        // path of its own, and check containment.
+                        val name = File(item.fileReference).name
+                        if (name.isBlank()) return@forEach
+                        val file = File(evidenceDir, name)
+                        check(
+                            file.canonicalPath.startsWith(
+                                evidenceRoot + File.separator
+                            )
+                        ) { "evidence file outside vault" }
+                        if (file.exists()) {
+                            check(file.delete() && !file.exists()) {
+                                "evidence file delete failed"
+                            }
+                        }
+                    }
+                    // Orphan camera plaintext (capture whose row
+                    // never landed): sweep files no remaining row
+                    // names, age-guarded so another account's
+                    // in-flight capture is not taken.
+                    val otherRefs = evidenceDao.getAllFileReferences()
+                        .map { File(it).name }.toSet() -
+                        evidenceItems.map { File(it.fileReference).name }.toSet()
+                    com.barsentinel.data.evidence.EvidenceStore.sweepOrphans(
+                        evidenceDir, otherRefs, 5 * 60_000L
+                    )
+                    // Profile photo + superseded photos: this
+                    // account's current photo goes; unreferenced
+                    // photo files older than the in-flight guard go
+                    // too, another account's saved photo stays.
+                    val profileDir = File(context.filesDir, "profile")
+                    val profileRoot = profileDir.canonicalPath
+                    if (photoPath.isNotBlank()) {
+                        val photo = File(photoPath)
+                        if (photo.canonicalPath.startsWith(
+                                profileRoot + File.separator
+                            ) && photo.exists()
+                        ) {
+                            check(photo.delete() && !photo.exists()) {
+                                "profile photo delete failed"
+                            }
+                        }
+                    }
+                    val db0 = database.openHelper.readableDatabase
+                    val keptPhotos = mutableSetOf<String>()
+                    db0.query(
+                        "SELECT photoPath FROM users WHERE id != ?",
+                        arrayOf(uid)
+                    ).use { cursor ->
+                        while (cursor.moveToNext()) {
+                            cursor.getString(0)?.takeIf { it.isNotBlank() }
+                                ?.let { keptPhotos.add(File(it).name) }
+                        }
+                    }
+                    val cutoff = System.currentTimeMillis() - 5 * 60_000L
+                    profileDir.listFiles()?.forEach { file ->
+                        if (file.name !in keptPhotos &&
+                            file.lastModified() < cutoff
+                        ) {
+                            file.delete()
+                        }
+                    }
+                }
                 val db = database.openHelper.writableDatabase
                 db.beginTransaction()
                 try {
@@ -925,21 +1116,13 @@ class YouViewModel(
                     db.endTransaction()
                 }
                 if (context != null) {
-                    val filesRoot = context.filesDir.canonicalPath
-                    (evidenceFiles + photoPath).filter { it.isNotBlank() }
-                        .forEach { path ->
-                            val file = File(path)
-                            // Only ever delete inside the app files dir.
-                            if (file.canonicalPath.startsWith(filesRoot)) {
-                                file.delete()
-                            }
-                        }
                     AccountCleanup.clearLocalSharingFor(context, uid, envelopeIds)
-                    AccountCleanup.clearCaches(context)
-                    File(context.cacheDir, "sos-recordings").deleteRecursively()
+                    AccountCleanup.clearCaches(
+                        context, uid, envelopeIds, evidenceIds
+                    )
                     AccountCleanup.clearDraftsIfOwnedBy(context, uid)
                     // This account's settings entries only; language and
-                    // other accounts' own-phone entries stay.
+                    // other accounts' entries stay.
                     val settingsPrefs = context.getSharedPreferences(
                         "barsentinel_settings", Context.MODE_PRIVATE
                     )
@@ -955,10 +1138,7 @@ class YouViewModel(
                         }
                         .forEach { editor.remove(it) }
                     editor.apply()
-                    settingsStore.defaultIntervalMinutes = 30
-                    settingsStore.sosWindowSeconds = 5
-                    settingsStore.sosConfirmationMode =
-                        com.barsentinel.domain.settings.SosConfirmationMode.HOLD
+                    settingsStore.clearSafetySettingsFor(uid)
                     // Chain anchors for this account's envelopes only.
                     val anchorPrefs = context.getSharedPreferences(
                         "barsentinel_chain_heads", Context.MODE_PRIVATE
@@ -968,9 +1148,11 @@ class YouViewModel(
                         anchorEditor.remove("$id:sequence").remove("$id:hash")
                     }
                     anchorEditor.apply()
-                    context.getSharedPreferences(
-                        "barsentinel_missed_checkin", Context.MODE_PRIVATE
-                    ).edit().clear().apply()
+                    AccountCleanup.clearMissedCheckInNotified(
+                        context, uid, envelopeIds
+                    )
+                    // Restart work other accounts still have queued.
+                    AccountCleanup.rescheduleRemainingWorkers(context)
                 }
             }
         }.onSuccess {
@@ -1521,6 +1703,13 @@ fun YouScreen(
                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                         type = "application/json"
                                         putExtra(Intent.EXTRA_STREAM, uri)
+                                        // ClipData carries the URI grant
+                                        // to the chooser's chosen app;
+                                        // EXTRA_STREAM alone loses it
+                                        // on some Android versions.
+                                        clipData = ClipData.newRawUri(
+                                            "BarSentinel export", uri
+                                        )
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
                                     context.startActivity(
@@ -1961,7 +2150,10 @@ private fun ChoiceChips(
 ) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        // One radio group: screen readers announce "selected, radio
+        // button" per chip instead of plain buttons.
+        modifier = Modifier.selectableGroup()
     ) {
         options.forEach { option ->
             val value = option.first
@@ -1974,9 +2166,14 @@ private fun ChoiceChips(
                     1.dp,
                     if (isSelected) BentoTeal else BentoBorder
                 ),
-                onClick = { onSelect(value) },
-                enabled = enabled,
-                modifier = Modifier.heightIn(min = 48.dp)
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .selectable(
+                        selected = isSelected,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(value) }
+                    )
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(

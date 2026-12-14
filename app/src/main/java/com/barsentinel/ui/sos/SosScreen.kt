@@ -68,6 +68,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -243,7 +246,9 @@ data class SosUiState(
     val isBusy: Boolean = false,
     val confirmation: UiMessage? = null,
     val error: UiMessage? = null,
-    val isLoading: Boolean = true
+    val isLoading: Boolean = true,
+    /** The routed plan is not live/escalating: show no-live for it, never a substitute. */
+    val targetNotLive: Boolean = false
 )
 
 /** One SOS text in the outbox: queued is never shown as sent. */
@@ -293,6 +298,8 @@ class SosViewModel(
      */
     private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    private var armJob: Job? = null
+    private var sendJob: Job? = null
     private var holdJob: Job? = null
     private var holdTickerJob: Job? = null
     private var countdownJob: Job? = null
@@ -308,6 +315,10 @@ class SosViewModel(
     private var audioTempFile: File? = null
     private var audioRecordingId: String? = null
     private var audioEnvelopeId: String? = null
+    private var audioOwnerId: String? = null
+    private var audioIsPractice: Boolean = false
+    private var audioStartedAt: Long = 0L
+    private var audioGeneration: Int = 0
 
     // SOS video (finish-everything build, job-list #13). Same shape as
     // audio: the recorder writes to a temp file first; only a finished
@@ -321,6 +332,10 @@ class SosViewModel(
     private var videoTempFile: File? = null
     private var videoRecordingId: String? = null
     private var videoEnvelopeId: String? = null
+    private var videoOwnerId: String? = null
+    private var videoIsPractice: Boolean = false
+    private var videoStartedAt: Long = 0L
+    private var videoGeneration: Int = 0
     private var videoLifecycleOwner: LifecycleOwner? = null
     private var videoStartJob: Job? = null
     /** Stop requested while CameraX is still starting: honoured the moment start lands. */
@@ -343,31 +358,55 @@ class SosViewModel(
                 return@launch
             }
             envelopeDao.getLatestVersionsForOwner(uid).collect { versions ->
-                // Target envelope first (route arg), else first LIVE,
-                // else ESCALATING so re-SOS is possible. Never blank
-                // the envelope mid-flow.
-                val chosen = versions.firstOrNull { envelope ->
-                    envelope.id == targetEnvelopeId &&
-                        (envelope.status == EnvelopeLifecycle.LIVE ||
-                            envelope.status == EnvelopeLifecycle.ESCALATING)
-                } ?: versions.firstOrNull { envelope ->
-                    envelope.status == EnvelopeLifecycle.LIVE
-                } ?: versions.firstOrNull { envelope ->
-                    envelope.status == EnvelopeLifecycle.ESCALATING
+                // A routed target is the only plan this screen may
+                // arm: if it is not LIVE/ESCALATING, show no-live
+                // for that plan — never substitute a different one.
+                // Without a target, LIVE before ESCALATING, and a
+                // real plan before a practice plan within each tier.
+                fun pick(status: String): EnvelopeEntity? =
+                    versions.firstOrNull {
+                        it.status == status && !it.isPractice
+                    } ?: versions.firstOrNull { it.status == status }
+                val chosen = if (targetEnvelopeId != null) {
+                    versions.firstOrNull { envelope ->
+                        envelope.id == targetEnvelopeId &&
+                            (envelope.status == EnvelopeLifecycle.LIVE ||
+                                envelope.status == EnvelopeLifecycle.ESCALATING)
+                    }
+                } else {
+                    pick(EnvelopeLifecycle.LIVE)
+                        ?: pick(EnvelopeLifecycle.ESCALATING)
                 }
                 val currentEnvelope = _state.value.envelope
                 if (chosen != null) {
                     if (_state.value.phase == SosPhase.IDLE ||
                         currentEnvelope == null
                     ) {
-                        _state.update { it.copy(envelope = chosen, isLoading = false) }
+                        _state.update {
+                            it.copy(
+                                envelope = chosen, isLoading = false,
+                                targetNotLive = false
+                            )
+                        }
                     } else {
                         _state.update { it.copy(isLoading = false) }
                     }
-                    if (chosen.id != currentEnvelope?.id) {
+                    if (chosen.id != currentEnvelope?.id ||
+                        chosen.version != currentEnvelope?.version
+                    ) {
                         loadBuddy(chosen)
                         observeQueue(chosen.id)
                         loadRecipientCount(chosen)
+                    }
+                } else if (_state.value.phase == SosPhase.IDLE) {
+                    // No armable plan (or the routed one closed):
+                    // clear any stale snapshot so SOS cannot arm on it.
+                    _state.update {
+                        it.copy(
+                            envelope = null, isLoading = false,
+                            recipientCount = null,
+                            targetNotLive = targetEnvelopeId != null
+                        )
                     }
                 } else {
                     _state.update { it.copy(isLoading = false) }
@@ -405,13 +444,102 @@ class SosViewModel(
                     contactDao.getByIdOwned(it, envelope.ownerId)
                 }
                 val contacts = contactDao.getAllForOwnerList(envelope.ownerId)
-                resolveSosRecipients(
-                    buddy?.name, buddy?.phone,
-                    contacts.map { SosRecipient(it.name, it.phone) }
+                PracticeMode.validRealRecipients(
+                    resolveSosRecipients(
+                        buddy?.name, buddy?.phone,
+                        contacts.map { SosRecipient(it.name, it.phone) }
+                    ),
+                    ownPhone = ownPhone(envelope)
                 ).size
             }
             _state.update { it.copy(recipientCount = count) }
         }
+    }
+
+    /** Recipients resolved fresh for one envelope, with their sources. */
+    private data class ResolvedSos(
+        val recipients: List<SosRecipient>,
+        val buddyPhone: String?,
+        val trustedContacts: List<com.barsentinel.data.local.ContactEntity>
+    )
+
+    private suspend fun resolveRecipientsFor(
+        envelope: EnvelopeEntity,
+        advocateName: String
+    ): ResolvedSos {
+        if (envelope.isPractice) {
+            // Practice: contacts are not even read.
+            return ResolvedSos(
+                recipients = PracticeMode.sosRecipients(
+                    isPractice = true,
+                    ownName = advocateName,
+                    ownPhone = ownPhone(envelope),
+                    realRecipients = emptyList()
+                ),
+                buddyPhone = null,
+                trustedContacts = emptyList()
+            )
+        }
+        val buddy = envelope.buddyId?.let {
+            contactDao.getByIdOwned(it, envelope.ownerId)
+        }
+        val trusted = contactDao.getAllForOwnerList(envelope.ownerId)
+        val recipients = PracticeMode.validRealRecipients(
+            resolveSosRecipients(
+                buddy?.name, buddy?.phone,
+                trusted.map { SosRecipient(it.name, it.phone) }
+            ),
+            ownPhone = ownPhone(envelope)
+        )
+        return ResolvedSos(recipients, buddy?.phone, trusted)
+    }
+
+    private fun smsPermissionNow(): Boolean =
+        ContextCompat.checkSelfPermission(
+            appContext, Manifest.permission.SEND_SMS
+        ) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Re-reads the envelope and re-resolves recipients. Returns the
+     * fresh envelope + recipients, or an error string resource: the
+     * plan must be the same id/version/owner, still LIVE/ESCALATING
+     * and not past end + grace; a real SOS needs at least one valid
+     * recipient and the SEND_SMS permission right now.
+     */
+    private suspend fun validateArm(
+        snapshot: EnvelopeEntity
+    ): Triple<EnvelopeEntity?, ResolvedSos?, Int?> {
+        val fresh = runCatching {
+            envelopeDao.getLatestVersion(snapshot.id)
+        }.getOrNull()
+        val now = System.currentTimeMillis()
+        if (fresh == null || fresh.id != snapshot.id ||
+            fresh.version != snapshot.version ||
+            fresh.ownerId != snapshot.ownerId ||
+            fresh.isPractice != snapshot.isPractice ||
+            (fresh.status != EnvelopeLifecycle.LIVE &&
+                fresh.status != EnvelopeLifecycle.ESCALATING) ||
+            now > fresh.expectedEndEpochMillis +
+                fresh.graceMinutes.coerceAtLeast(0) * 60_000L
+        ) {
+            return Triple(null, null, R.string.sos_plan_not_live_anymore)
+        }
+        val resolved = resolveRecipientsFor(fresh, advocateName = "")
+        _state.update {
+            it.copy(
+                envelope = fresh,
+                recipientCount = resolved.recipients.size,
+                smsPermissionGranted = smsPermissionNow()
+            )
+        }
+        if (!fresh.isPractice && resolved.recipients.isEmpty()) {
+            return Triple(fresh, resolved, R.string.sos_no_contacts)
+        }
+        val practiceNoText = fresh.isPractice && resolved.recipients.isEmpty()
+        if (!smsPermissionNow() && !practiceNoText) {
+            return Triple(fresh, resolved, R.string.sos_no_permission)
+        }
+        return Triple(fresh, resolved, null)
     }
 
     /** Accessibility arm: same device-auth gate as tap/hold. */
@@ -547,40 +675,45 @@ class SosViewModel(
         _state.update { it.copy(category = category) }
     }
 
-    /** The hold button is pressed. Starts the 3-second hold; only from IDLE with a live envelope. */
+    /** The hold button is pressed. Re-validates the plan/recipients, then starts the 3-second hold. */
     fun holdStarted() {
         val currentState = _state.value
         val currentEnvelope = currentState.envelope
-        if (currentEnvelope == null) return
+        if (currentEnvelope == null || currentState.targetNotLive) return
         if (currentState.lockState != LockState.READY) return
-        // A practice SOS with no own number sends no text, so it
-        // needs no SMS permission and no recipient to arm; every
-        // other guard (lock, auth, cancel window) is unchanged.
-        val practiceNoText = currentEnvelope.isPractice &&
-            currentState.recipientCount == 0
-        if (currentState.smsPermissionGranted != true && !practiceNoText) return
-        if (!PracticeMode.canArmSos(
-                currentEnvelope.isPractice,
-                currentState.recipientCount ?: 0
-            )
-        ) return
         if (currentState.isBusy || currentState.phase != SosPhase.IDLE) return
-        if (!machine.startHold(System.currentTimeMillis())) return
-        _state.update { it.copy(phase = SosPhase.HOLDING, holdProgress = 0f, error = null, confirmation = null) }
-        holdTickerJob?.cancel()
-        holdTickerJob = viewModelScope.launch {
-            while (machine.phase == SosPhase.HOLDING) {
-                val progress = machine.holdProgress(System.currentTimeMillis())
-                _state.update { it.copy(holdProgress = progress) }
-                delay(100L)
-            }
-        }
-        holdJob?.cancel()
-        holdJob = viewModelScope.launch {
-            delay(SosMachine.HOLD_MILLIS)
-            if (machine.completeHold(System.currentTimeMillis())) {
+        if (armJob?.isActive == true) return
+        armJob = viewModelScope.launch {
+            val (fresh, _, errorRes) = validateArm(currentEnvelope)
+            if (_state.value.phase != SosPhase.IDLE) return@launch
+            if (errorRes != null || fresh == null) {
                 _state.update {
-                    it.copy(phase = SosPhase.AUTHENTICATING, holdProgress = 1f, authRequested = true)
+                    it.copy(
+                        error = UiMessage.Res(
+                            errorRes ?: R.string.sos_plan_not_live_anymore
+                        ),
+                        targetNotLive = fresh == null
+                    )
+                }
+                return@launch
+            }
+            if (!machine.startHold(System.currentTimeMillis())) return@launch
+            _state.update { it.copy(phase = SosPhase.HOLDING, holdProgress = 0f, error = null, confirmation = null) }
+            holdTickerJob?.cancel()
+            holdTickerJob = viewModelScope.launch {
+                while (machine.phase == SosPhase.HOLDING) {
+                    val progress = machine.holdProgress(System.currentTimeMillis())
+                    _state.update { it.copy(holdProgress = progress) }
+                    delay(100L)
+                }
+            }
+            holdJob?.cancel()
+            holdJob = viewModelScope.launch {
+                delay(SosMachine.HOLD_MILLIS)
+                if (machine.completeHold(System.currentTimeMillis())) {
+                    _state.update {
+                        it.copy(phase = SosPhase.AUTHENTICATING, holdProgress = 1f, authRequested = true)
+                    }
                 }
             }
         }
@@ -588,6 +721,7 @@ class SosViewModel(
 
     /** The hold button is released before the 3 seconds are up: back to IDLE, nothing armed. */
     fun holdReleased() {
+        armJob?.cancel()
         holdJob?.cancel()
         holdTickerJob?.cancel()
         if (machine.releaseHold()) {
@@ -595,26 +729,31 @@ class SosViewModel(
         }
     }
 
-    /** A single tap starts SOS (the "tap" confirmation mode). Same guards as holdStarted, then straight to the device-auth gate — no hold, no ticker. From AUTHENTICATING on, the flow is identical to the hold path: authSucceeded() arms SOS and starts the cancel countdown. */
+    /** A single tap starts SOS (the "tap" confirmation mode). Re-validates, then straight to the device-auth gate. */
     fun tapStarted() {
         val currentState = _state.value
         val currentEnvelope = currentState.envelope
-        if (currentEnvelope == null) return
+        if (currentEnvelope == null || currentState.targetNotLive) return
         if (currentState.lockState != LockState.READY) return
-        // A practice SOS with no own number sends no text, so it
-        // needs no SMS permission and no recipient to arm; every
-        // other guard (lock, auth, cancel window) is unchanged.
-        val practiceNoText = currentEnvelope.isPractice &&
-            currentState.recipientCount == 0
-        if (currentState.smsPermissionGranted != true && !practiceNoText) return
-        if (!PracticeMode.canArmSos(
-                currentEnvelope.isPractice,
-                currentState.recipientCount ?: 0
-            )
-        ) return
         if (currentState.isBusy || currentState.phase != SosPhase.IDLE) return
-        if (!machine.tapToAuthenticate(System.currentTimeMillis())) return
-        _state.update { it.copy(phase = SosPhase.AUTHENTICATING, holdProgress = 0f, error = null, confirmation = null, authRequested = true) }
+        if (armJob?.isActive == true) return
+        armJob = viewModelScope.launch {
+            val (fresh, _, errorRes) = validateArm(currentEnvelope)
+            if (_state.value.phase != SosPhase.IDLE) return@launch
+            if (errorRes != null || fresh == null) {
+                _state.update {
+                    it.copy(
+                        error = UiMessage.Res(
+                            errorRes ?: R.string.sos_plan_not_live_anymore
+                        ),
+                        targetNotLive = fresh == null
+                    )
+                }
+                return@launch
+            }
+            if (!machine.tapToAuthenticate(System.currentTimeMillis())) return@launch
+            _state.update { it.copy(phase = SosPhase.AUTHENTICATING, holdProgress = 0f, error = null, confirmation = null, authRequested = true) }
+        }
     }
 
     /** The screen has launched the biometric prompt; clear the request flag. */
@@ -622,28 +761,50 @@ class SosViewModel(
         _state.update { it.copy(authRequested = false) }
     }
 
-    /** Device auth succeeded: arm SOS and start the cancel countdown. */
+    /** Device auth succeeded: re-validate, then arm SOS and start the cancel countdown. */
     fun authSucceeded() {
-        val now = System.currentTimeMillis()
-        if (!machine.authSucceeded(now)) return
-        _state.update {
-            it.copy(
-                phase = SosPhase.ARMED,
-                cancelSecondsRemaining = machine.windowSeconds,
-                authRequested = false
-            )
-        }
-        countdownJob?.cancel()
-        countdownJob = viewModelScope.launch {
-            while (machine.phase == SosPhase.ARMED) {
-                val remainingMillis = machine.cancelWindowRemainingMillis(System.currentTimeMillis())
-                val remainingSeconds = ((remainingMillis + 999L) / 1_000L).toInt()
-                _state.update { it.copy(cancelSecondsRemaining = remainingSeconds) }
-                if (machine.windowExpired(System.currentTimeMillis())) break
-                delay(250L)
+        val snapshot = _state.value.envelope
+        if (snapshot == null || machine.phase != SosPhase.AUTHENTICATING) return
+        if (armJob?.isActive == true) return
+        armJob = viewModelScope.launch {
+            val (fresh, _, errorRes) = validateArm(snapshot)
+            if (machine.phase != SosPhase.AUTHENTICATING) return@launch
+            if (errorRes != null || fresh == null) {
+                machine.authFailed()
+                _state.update {
+                    it.copy(
+                        phase = SosPhase.IDLE,
+                        holdProgress = 0f,
+                        authRequested = false,
+                        error = UiMessage.Res(
+                            errorRes ?: R.string.sos_plan_not_live_anymore
+                        ),
+                        targetNotLive = fresh == null
+                    )
+                }
+                return@launch
             }
-            if (machine.phase == SosPhase.ARMED) {
-                sendSos()
+            val now = System.currentTimeMillis()
+            if (!machine.authSucceeded(now)) return@launch
+            _state.update {
+                it.copy(
+                    phase = SosPhase.ARMED,
+                    cancelSecondsRemaining = machine.windowSeconds,
+                    authRequested = false
+                )
+            }
+            countdownJob?.cancel()
+            countdownJob = viewModelScope.launch {
+                while (machine.phase == SosPhase.ARMED) {
+                    val remainingMillis = machine.cancelWindowRemainingMillis(System.currentTimeMillis())
+                    val remainingSeconds = ((remainingMillis + 999L) / 1_000L).toInt()
+                    _state.update { it.copy(cancelSecondsRemaining = remainingSeconds) }
+                    if (machine.windowExpired(System.currentTimeMillis())) break
+                    delay(250L)
+                }
+                if (machine.phase == SosPhase.ARMED) {
+                    sendSos()
+                }
             }
         }
     }
@@ -680,34 +841,48 @@ class SosViewModel(
         }
     }
 
-    /** The window expired while ARMED: send, record, mirror. */
+    /** The window expired while ARMED: re-validate, then send, record, mirror. */
     private fun sendSos() {
-        val currentState = _state.value
-        val currentEnvelope = currentState.envelope
-        if (currentEnvelope == null) return
+        val snapshot = _state.value.envelope
+        if (snapshot == null) return
         if (machine.phase != SosPhase.ARMED) return
-        val practiceNoText = currentEnvelope.isPractice &&
-            currentState.recipientCount == 0
-        if (currentState.smsPermissionGranted != true && !practiceNoText) {
-            // Permission was revoked after arming: do not send, do not record.
-            countdownJob?.cancel()
-            if (machine.cancel()) {
+        if (sendJob?.isActive == true) return
+        _state.update { it.copy(isBusy = true, error = null, confirmation = null) }
+        sendJob = viewModelScope.launch {
+            // Abort before SMS/recording if the plan closed or
+            // changed, recipients vanished, or permission was revoked.
+            val (fresh, resolved, errorRes) = validateArm(snapshot)
+            if (machine.phase != SosPhase.ARMED) {
+                _state.update { it.copy(isBusy = false) }
+                return@launch
+            }
+            if (errorRes != null || fresh == null || resolved == null) {
+                countdownJob?.cancel()
+                machine.cancel()
                 _state.update {
                     it.copy(
+                        isBusy = false,
                         phase = SosPhase.CANCELLED,
-                        confirmation = UiMessage.Res(R.string.sos_no_permission)
+                        cancelSecondsRemaining = 0,
+                        confirmation = UiMessage.Res(
+                            errorRes ?: R.string.sos_plan_not_live_anymore
+                        )
                     )
                 }
+                return@launch
             }
-            return
-        }
-        _state.update { it.copy(isBusy = true, error = null, confirmation = null) }
-        // Confirmed (window expired): recording starts NOW, in parallel
-        // with SMS/mirror — not after them.
-        machine.markSent()
-        startAudioRecording(currentEnvelope.id)
-        videoStartJob = viewModelScope.launch { startVideoRecording(currentEnvelope.id) }
-        viewModelScope.launch {
+            val currentEnvelope = fresh
+            val recipients = resolved.recipients
+            val trustedContacts = resolved.trustedContacts
+            val buddyPhone = resolved.buddyPhone
+            val isPractice = currentEnvelope.isPractice
+            // Confirmed and validated: recording starts NOW, in
+            // parallel with SMS/mirror — not after them.
+            machine.markSent()
+            startAudioRecording(currentEnvelope)
+            videoStartJob = viewModelScope.launch {
+                startVideoRecording(currentEnvelope)
+            }
             val now = System.currentTimeMillis()
             val signedInUser = authRepository.currentUser()
             val advocateUid = signedInUser?.uid ?: currentEnvelope.ownerId
@@ -716,32 +891,12 @@ class SosViewModel(
                 signedInUser != null -> userDao.getById(signedInUser.uid)?.displayName ?: "Advocate"
                 else -> "Advocate"
             }
-            val isPractice = currentEnvelope.isPractice
-            // Practice: contacts are not even read. The only possible
-            // recipient is the advocate's own number.
-            val buddy = if (isPractice) {
-                null
+            // Practice recipient name is the advocate's own name.
+            val sendRecipients = if (isPractice) {
+                recipients.map { it.copy(name = advocateName) }
             } else {
-                currentEnvelope.buddyId?.let { buddyId ->
-                    contactDao.getByIdOwned(buddyId, currentEnvelope.ownerId)
-                }
+                recipients
             }
-            val trustedContacts = if (isPractice) {
-                emptyList()
-            } else {
-                contactDao.getAllForOwnerList(currentEnvelope.ownerId)
-            }
-            val trustedRecipients = trustedContacts.map { contact ->
-                SosRecipient(name = contact.name, phoneNormalized = contact.phone)
-            }
-            val recipients = PracticeMode.sosRecipients(
-                isPractice = isPractice,
-                ownName = advocateName,
-                ownPhone = if (isPractice) ownPhone(currentEnvelope) else null,
-                realRecipients = resolveSosRecipients(
-                    buddy?.name, buddy?.phone, trustedRecipients
-                )
-            )
             val category = _state.value.category
             val categoryLabel = SOS_CATEGORIES.firstOrNull { it.first == category }
                 ?.second?.let { appContext.getString(it) } ?: category
@@ -763,13 +918,18 @@ class SosViewModel(
             // A throw from the send path must not lose the record: the
             // timeline event, ESCALATING status and mirror below are
             // written either way, with the failure stated accurately.
-            // Zero recipients at send time is recorded the same way
-            // (0 of 0) and the mirror still alerts the buddy — the
-            // screen says plainly that there was no one to text.
+            // Zero real recipients was already refused in
+            // validateArm above, before anything was sent/recorded.
             var sendThrew = false
-            val result = runCatching {
+            var permissionLost = false
+            val result = if (sendRecipients.isNotEmpty() && !smsPermissionNow()) {
+                // SEND_SMS revoked after arming: checked again
+                // immediately before dispatch.
+                permissionLost = true
+                null
+            } else runCatching {
                 sosSender.sendSos(
-                    advocateName, category, recipients,
+                    advocateName, category, sendRecipients,
                     envelopeId = currentEnvelope.id,
                     template = template,
                     categoryLabel = categoryLabel,
@@ -781,22 +941,41 @@ class SosViewModel(
                 null
             }
             val locationNote = when {
+                permissionLost -> "; SMS permission was off, no text sent"
                 sendThrew -> "; send failed with an error, no text confirmed sent"
                 result?.location == null -> "; location unavailable"
                 else -> ""
             }
             val detail = (if (isPractice) "Practice SOS " else "SOS ") +
                 "$category: ${result?.sentCount ?: 0} of " +
-                "${result?.attemptedCount ?: recipients.size} " +
+                "${result?.attemptedCount ?: sendRecipients.size} " +
                 "texts sent, ${result?.queuedCount ?: 0} queued, " +
                 "${result?.failedCount ?: 0} failed$locationNote"
             // Local record first: the timeline is the record of what this phone did.
             // The status change and the timeline event are one Room transaction:
             // an SOS that leaves the envelope LIVE with an SOS event (or the
             // reverse) would be a half-recorded alert.
+            var planChangedDuringSend = false
             val recordResult = runCatching {
                 val event = database.withTransaction {
-                    envelopeDao.update(currentEnvelope.copy(status = EnvelopeLifecycle.ESCALATING))
+                    // Re-read inside the transaction: never resurrect
+                    // a closed plan or overwrite a newer version with
+                    // the stale whole row.
+                    val freshRow = envelopeDao.getLatestVersion(currentEnvelope.id)
+                    if (freshRow == null || freshRow.ownerId != currentEnvelope.ownerId) {
+                        planChangedDuringSend = true
+                        return@withTransaction null
+                    }
+                    if (freshRow.version == currentEnvelope.version &&
+                        (freshRow.status == EnvelopeLifecycle.LIVE ||
+                            freshRow.status == EnvelopeLifecycle.ESCALATING)
+                    ) {
+                        envelopeDao.update(
+                            freshRow.copy(status = EnvelopeLifecycle.ESCALATING)
+                        )
+                    } else {
+                        planChangedDuringSend = true
+                    }
                     timelineWriter.recordEvent(
                         envelopeId = currentEnvelope.id,
                         eventType = TimelineChain.SOS,
@@ -806,7 +985,9 @@ class SosViewModel(
                         timestampEpochMillis = now
                     )
                 }
-                chainHeadAnchor?.put(event.envelopeId, event.sequence, event.eventHash)
+                if (event != null) {
+                    chainHeadAnchor?.put(event.envelopeId, event.sequence, event.eventHash)
+                }
             }
             // Mirror, best effort: a Firestore failure never blocks
             // the local record. Practice writes no mirror at all.
@@ -821,19 +1002,17 @@ class SosViewModel(
                 val existingMirror = withTimeoutOrNull(3_000L) { buddyRepository.observeMirror(currentEnvelope.id).first() }
                 val sosLocation = result?.location
                 val mirror = if (existingMirror != null) {
-                    // No fix: keep the already-shared location and phones
-                    // exactly as they are — omit, never null-wipe.
+                    // No fix: clear any stale shared location so it
+                    // never poses as the SOS location.
                     existingMirror.copy(
                         status = EnvelopeLifecycle.ESCALATING,
                         sosAtEpochMillis = now,
                         sosCategory = category,
-                        lastKnownLat = sosLocation?.latitude ?: existingMirror.lastKnownLat,
-                        lastKnownLng = sosLocation?.longitude ?: existingMirror.lastKnownLng,
+                        lastKnownLat = sosLocation?.latitude,
+                        lastKnownLng = sosLocation?.longitude,
                         locationUpdatedAtEpochMillis =
-                            if (sosLocation != null) now
-                            else existingMirror.locationUpdatedAtEpochMillis,
-                        locationAccuracyMeters =
-                            sosLocation?.accuracyMeters ?: existingMirror.locationAccuracyMeters,
+                            if (sosLocation != null) now else null,
+                        locationAccuracyMeters = sosLocation?.accuracyMeters,
                         graceMinutes = currentEnvelope.graceMinutes,
                         updatedAtEpochMillis = now
                     )
@@ -857,15 +1036,15 @@ class SosViewModel(
                             .filter { it.phone.isNotBlank() }
                             .firstOrNull { contact ->
                                 PhoneNormalization.normalize(contact.phone) !=
-                                    PhoneNormalization.normalize(buddy?.phone ?: "")
+                                    PhoneNormalization.normalize(buddyPhone ?: "")
                             }?.phone,
                         updatedAtEpochMillis = now
                     )
                 }
-                buddyRepository.updateMirror(mirror, includeLocation = sosLocation != null)
+                buddyRepository.updateMirror(mirror, includeLocation = true)
             }
             val sentCount = result?.sentCount ?: 0
-            val attemptedCount = result?.attemptedCount ?: recipients.size
+            val attemptedCount = result?.attemptedCount ?: sendRecipients.size
             val confirmation: UiMessage = when {
                 isPractice && attemptedCount == 0 ->
                     UiMessage.Res(R.string.practice_sos_none_sent)
@@ -875,6 +1054,7 @@ class SosViewModel(
                     UiMessage.Res(R.string.practice_sos_queued_own)
                 isPractice ->
                     UiMessage.Res(R.string.practice_sos_failed_own)
+                permissionLost -> UiMessage.Res(R.string.sos_no_permission)
                 sendThrew -> UiMessage.Res(R.string.sos_send_failed)
                 attemptedCount == 0 -> UiMessage.Res(R.string.sos_no_contacts)
                 sentCount == attemptedCount && sentCount == 1 -> UiMessage.Res(R.string.sos_alert_sent_one)
@@ -901,7 +1081,7 @@ class SosViewModel(
                     envelope = currentEnvelope.copy(status = EnvelopeLifecycle.ESCALATING),
                     confirmation = confirmation,
                     // Coded messages only — never raw exception text.
-                    error = if (recordResult.isFailure) {
+                    error = if (recordResult.isFailure || planChangedDuringSend) {
                         UiMessage.Res(R.string.sos_record_failed)
                     } else {
                         null
@@ -918,7 +1098,8 @@ class SosViewModel(
      * the microphone permission; without it SOS still works, audio just
      * does not record, and the screen says so.
      */
-    private fun startAudioRecording(envelopeId: String) {
+    private fun startAudioRecording(envelope: EnvelopeEntity) {
+        val envelopeId = envelope.id
         if (_state.value.audioPermissionGranted != true) {
             _state.update { it.copy(audioUnavailable = true) }
             return
@@ -947,10 +1128,18 @@ class SosViewModel(
         audioTempFile = tempFile
         audioRecordingId = id
         audioEnvelopeId = envelopeId
+        audioOwnerId = envelope.ownerId
+        audioIsPractice = envelope.isPractice
+        audioStartedAt = now
+        val generation = ++audioGeneration
         _state.update { it.copy(isRecordingAudio = true, audioUnavailable = false) }
         viewModelScope.launch {
             delay(AudioRecording.MAX_DURATION_MILLIS)
-            if (_state.value.isRecordingAudio) {
+            // Generation guard: an old timer must never stop a
+            // newer recording.
+            if (audioGeneration == generation && audioRecordingId == id &&
+                _state.value.isRecordingAudio
+            ) {
                 stopAudioRecording(AudioStopReason.USER_STOP)
             }
         }
@@ -968,16 +1157,21 @@ class SosViewModel(
         audioTempFile = null
         val recordedFile = audioRecorder.stop()
         _state.update { it.copy(isRecordingAudio = false) }
-        if (!audioRecording.shouldSave(reason) || tempFile == null || recordedFile == null) {
-            tempFile?.delete()
-            audioRecording.reset()
-            return
-        }
+        val shouldSave = audioRecording.shouldSave(reason)
         val id = audioRecordingId
         val envelopeId = audioEnvelopeId
-        if (id == null || envelopeId == null) {
+        val ownerId = audioOwnerId
+        val isPractice = audioIsPractice
+        val startedAt = audioStartedAt
+        // Reset now, from captured values: a late save must not
+        // reset a newer recording's state machine.
+        audioRecording.reset()
+        if (!shouldSave || tempFile == null || recordedFile == null) {
+            tempFile?.delete()
+            return
+        }
+        if (id == null || envelopeId == null || ownerId.isNullOrBlank()) {
             tempFile.delete()
-            audioRecording.reset()
             _state.update { it.copy(audioUnavailable = true) }
             return
         }
@@ -1000,9 +1194,9 @@ class SosViewModel(
                         fileReference = file.name,
                         sha256 = hash,
                         capturedAtEpochMillis = now,
-                        accessLogReference = "Captured ${formatTime(appContext, now)} — SOS audio",
-                        ownerId = envelopeDao.getLatestVersion(envelopeId)?.ownerId
-                            ?: authRepository.currentUser()?.uid ?: ""
+                        accessLogReference = "Captured ${formatTime(appContext, startedAt)} — " +
+                            if (isPractice) "Practice SOS audio" else "SOS audio",
+                        ownerId = ownerId
                     )
                 )
                 _state.update { it.copy(audioSaved = true) }
@@ -1010,7 +1204,6 @@ class SosViewModel(
                 _state.update { it.copy(audioUnavailable = true) }
             }
             tempFile.delete()
-            audioRecording.reset()
             }
         }
     }
@@ -1024,7 +1217,8 @@ class SosViewModel(
      * CameraX binds and the recording starts. The video carries no
      * audio track — the SOS audio recorder owns the microphone.
      */
-    private suspend fun startVideoRecording(envelopeId: String) {
+    private suspend fun startVideoRecording(envelope: EnvelopeEntity) {
+        val envelopeId = envelope.id
         val lifecycleOwner = videoLifecycleOwner
         if (_state.value.cameraPermissionGranted != true) {
             _state.update { it.copy(videoPermissionDenied = true) }
@@ -1053,6 +1247,10 @@ class SosViewModel(
         videoTempFile = tempFile
         videoRecordingId = id
         videoEnvelopeId = envelopeId
+        videoOwnerId = envelope.ownerId
+        videoIsPractice = envelope.isPractice
+        videoStartedAt = now
+        val generation = ++videoGeneration
         if (!videoRecorder.start(lifecycleOwner, tempFile, appContext)) {
             tempFile.delete()
             if (videoTempFile == tempFile) videoTempFile = null
@@ -1073,7 +1271,9 @@ class SosViewModel(
         }
         viewModelScope.launch {
             delay(VideoRecording.MAX_DURATION_MILLIS)
-            if (_state.value.isRecordingVideo) {
+            if (videoGeneration == generation && videoRecordingId == id &&
+                _state.value.isRecordingVideo
+            ) {
                 stopVideoRecording(VideoStopReason.USER_STOP)
             }
         }
@@ -1101,22 +1301,25 @@ class SosViewModel(
         val tempFile = videoTempFile
         videoTempFile = null
         _state.update { it.copy(isRecordingVideo = false) }
+        val shouldSave = videoRecording.shouldSave(reason)
+        val id = videoRecordingId
+        val envelopeId = videoEnvelopeId
+        val ownerId = videoOwnerId
+        val isPractice = videoIsPractice
+        val startedAt = videoStartedAt
+        videoRecording.reset()
         saveScope.launch {
             withContext(NonCancellable) {
             val recordedFile = videoRecorder.stop()
-            if (!videoRecording.shouldSave(reason) || tempFile == null || recordedFile == null) {
+            if (!shouldSave || tempFile == null || recordedFile == null) {
                 tempFile?.delete()
-                if (videoRecording.shouldSave(reason)) {
+                if (shouldSave) {
                     _state.update { it.copy(videoUnavailable = true) }
                 }
-                videoRecording.reset()
                 return@withContext
             }
-            val id = videoRecordingId
-            val envelopeId = videoEnvelopeId
-            if (id == null || envelopeId == null) {
+            if (id == null || envelopeId == null || ownerId.isNullOrBlank()) {
                 tempFile.delete()
-                videoRecording.reset()
                 _state.update { it.copy(videoUnavailable = true) }
                 return@withContext
             }
@@ -1134,9 +1337,9 @@ class SosViewModel(
                         fileReference = file.name,
                         sha256 = hash,
                         capturedAtEpochMillis = now,
-                        accessLogReference = "Captured ${formatTime(appContext, now)} — SOS video",
-                        ownerId = envelopeDao.getLatestVersion(envelopeId)?.ownerId
-                            ?: authRepository.currentUser()?.uid ?: ""
+                        accessLogReference = "Captured ${formatTime(appContext, startedAt)} — " +
+                            if (isPractice) "Practice SOS video" else "SOS video",
+                        ownerId = ownerId
                     )
                 )
                 _state.update { it.copy(videoSaved = true) }
@@ -1144,7 +1347,6 @@ class SosViewModel(
                 _state.update { it.copy(videoUnavailable = true) }
             }
             tempFile.delete()
-            videoRecording.reset()
             }
         }
     }
@@ -1256,6 +1458,20 @@ fun SosScreen(
     val authRequested = stateValue.authRequested
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    // Biometric prompt cancellation + generation: leaving the screen
+    // cancels the prompt and late callbacks are ignored.
+    val biometricSignal = remember { arrayOfNulls<CancellationSignal>(1) }
+    val biometricGeneration = remember { intArrayOf(0) }
+    val credentialGeneration = remember { intArrayOf(-1) }
+    var intentFailed by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose {
+            biometricGeneration[0]++
+            biometricSignal[0]?.cancel()
+            biometricSignal[0] = null
+        }
+    }
+
     // Separate, honestly labelled permission requests.
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -1291,6 +1507,10 @@ fun SosScreen(
     val confirmCredentialLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        if (credentialGeneration[0] != biometricGeneration[0]) {
+            return@rememberLauncherForActivityResult
+        }
+        credentialGeneration[0] = -1
         if (result.resultCode == Activity.RESULT_OK) {
             viewModel.authSucceeded()
         } else {
@@ -1372,6 +1592,7 @@ fun SosScreen(
     LaunchedEffect(authRequested) {
         if (!authRequested) return@LaunchedEffect
         viewModel.authPromptLaunched()
+        val generation = ++biometricGeneration[0]
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             val keyguard = context.getSystemService(KeyguardManager::class.java)
             val confirmIntent = keyguard?.createConfirmDeviceCredentialIntent(
@@ -1381,8 +1602,13 @@ fun SosScreen(
             if (confirmIntent == null) {
                 viewModel.authFailed()
             } else {
+                credentialGeneration[0] = generation
                 runCatching { confirmCredentialLauncher.launch(confirmIntent) }
-                    .onFailure { viewModel.authFailed() }
+                    .onFailure {
+                        if (biometricGeneration[0] == generation) {
+                            viewModel.authFailed()
+                        }
+                    }
             }
             return@LaunchedEffect
         }
@@ -1399,6 +1625,7 @@ fun SosScreen(
             promptBuilder.setDeviceCredentialAllowed(true)
         }
         val cancellationSignal = CancellationSignal()
+        biometricSignal[0] = cancellationSignal
         val prompt = promptBuilder.build()
         prompt.authenticate(
             cancellationSignal,
@@ -1407,10 +1634,14 @@ fun SosScreen(
                 override fun onAuthenticationSucceeded(
                     result: BiometricPrompt.AuthenticationResult
                 ) {
+                    if (biometricGeneration[0] != generation) return
+                    biometricSignal[0] = null
                     viewModel.authSucceeded()
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    if (biometricGeneration[0] != generation) return
+                    biometricSignal[0] = null
                     viewModel.authFailed()
                 }
             }
@@ -1418,13 +1649,15 @@ fun SosScreen(
     }
 
     fun openDialler() {
-        val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:999"))
-        context.startActivity(dialIntent)
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:999")))
+        }.onFailure { intentFailed = true }
     }
 
     fun openSecuritySettings() {
-        val settingsIntent = Intent(Settings.ACTION_SECURITY_SETTINGS)
-        context.startActivity(settingsIntent)
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+        }.onFailure { intentFailed = true }
     }
 
     fun requestSmsPermission() {
@@ -1444,9 +1677,10 @@ fun SosScreen(
             Uri.fromParts("package", context.packageName, null)
         )
         runCatching { context.startActivity(intent) }
+            .onFailure { intentFailed = true }
     }
 
-    val isPractice = envelope?.isPractice == true
+    val isPractice = envelope?.isPractice == true && !stateValue.targetNotLive
     // Practice with no own number sends no text: no SMS permission
     // or recipient is needed to rehearse the rest of the flow.
     val practiceNoText = isPractice && stateValue.recipientCount == 0
@@ -1455,14 +1689,14 @@ fun SosScreen(
         envelope.isPractice, stateValue.recipientCount ?: 0
     )
 
-    val holdEnabled = envelope != null &&
+    val holdEnabled = envelope != null && !stateValue.targetNotLive &&
         lockState == LockState.READY &&
         smsReady &&
         recipientsReady &&
         !stateValue.isBusy &&
         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
 
-    val tapEnabled = envelope != null &&
+    val tapEnabled = envelope != null && !stateValue.targetNotLive &&
         lockState == LockState.READY &&
         smsReady &&
         recipientsReady &&
@@ -1510,9 +1744,27 @@ fun SosScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
+                if (intentFailed) {
+                    MessageRow(
+                        icon = Icons.Filled.WarningAmber,
+                        title = stringResource(R.string.sos_intent_failed),
+                        containerColor = BentoBrickSoft,
+                        contentColor = BentoBrick
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
                 if (stateValue.isLoading) {
                     LoadingRow(stringResource(R.string.common_loading))
-                } else if (envelope == null) {
+                } else if (envelope == null || stateValue.targetNotLive) {
+                    stateValue.error?.let { error ->
+                        MessageRow(
+                            icon = Icons.Filled.WarningAmber,
+                            title = error.resolve(),
+                            containerColor = BentoBrickSoft,
+                            contentColor = BentoBrick
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
                     MessageRow(
                         icon = Icons.Filled.Emergency,
                         title = stringResource(R.string.sos_no_live),
@@ -1702,27 +1954,25 @@ fun SosScreen(
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                stringResource(R.string.sos_sending_hint),
+                                text = when {
+                                    isPractice &&
+                                        stateValue.recipientCount == 0 ->
+                                        stringResource(
+                                            R.string.practice_sos_cancel_none
+                                        )
+                                    isPractice ->
+                                        stringResource(
+                                            R.string.practice_sos_cancel_own
+                                        )
+                                    else ->
+                                        stringResource(R.string.sos_sending_hint)
+                                },
                                 color = BentoOnTile,
                                 fontSize = 13.sp,
                                 lineHeight = 17.sp,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            if (isPractice) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    stringResource(
-                                        R.string.practice_disclosure
-                                    ),
-                                    color = BentoOnTile,
-                                    fontSize = 13.sp,
-                                    lineHeight = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
                             Spacer(modifier = Modifier.height(12.dp))
                             BentoButton(
                                 text = stringResource(R.string.sos_cancel_button),

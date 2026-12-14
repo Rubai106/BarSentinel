@@ -106,7 +106,10 @@ class SosSender(
         var rowId: String? = null
         if (dao != null && envelopeId != null) {
             rowId = SmsOutbox.batchIdPrefix(batchMillis) + UUID.randomUUID().toString()
-            // Claim row before send (SENDING with lease).
+            // Claim row before send (SENDING with lease). If the claim
+            // insert fails, still attempt the SMS — a bookkeeping
+            // failure must never block an SOS dispatch.
+            val claimed = runCatching {
             dao.insert(
                 OutboxMessageEntity(
                     id = rowId,
@@ -119,6 +122,8 @@ class SosSender(
                     nextRetryAtEpochMillis = batchMillis + SmsOutbox.CLAIM_LEASE_MILLIS
                 )
             )
+            }.isSuccess
+            if (!claimed) rowId = null
         }
         val dispatch = SmsDispatcher.sendAndAwaitResult(
             appContext, recipient.phoneNormalized, message
@@ -126,7 +131,11 @@ class SosSender(
         val sent = dispatch == SmsDispatchResult.SENT
         if (dao != null && envelopeId != null && rowId != null) {
             if (sent) {
-                dao.updateRetry(rowId, SmsOutbox.STATE_SENT, 0, null)
+                // Sent is sent: a bookkeeping failure here must not
+                // flip the outcome to failed (retry would duplicate).
+                runCatching {
+                    dao.updateRetry(rowId, SmsOutbox.STATE_SENT, 0, null)
+                }
             } else {
                 val base = SmsOutbox.enqueue(
                     rowId, envelopeId, recipient.phoneNormalized, message, batchMillis
@@ -144,9 +153,11 @@ class SosSender(
                         base, sent = false, nowEpochMillis = System.currentTimeMillis()
                     )
                 }
-                dao.updateRetry(
-                    rowId, queued.state, queued.attempts, queued.nextRetryAtEpochMillis
-                )
+                runCatching {
+                    dao.updateRetry(
+                        rowId, queued.state, queued.attempts, queued.nextRetryAtEpochMillis
+                    )
+                }
                 return SosSendOutcome(
                     recipient = recipient,
                     sent = false,

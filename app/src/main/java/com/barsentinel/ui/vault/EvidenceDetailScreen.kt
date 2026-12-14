@@ -27,7 +27,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Mic
@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
@@ -87,12 +86,13 @@ import com.barsentinel.ui.theme.BentoSlate
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
-import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.components.EyebrowLabel
 import com.barsentinel.ui.components.FactRow
 import com.barsentinel.ui.components.LoadingRow
 import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.PracticePill
+import com.barsentinel.ui.theme.BentoBrickSoft
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -123,7 +123,11 @@ data class EvidenceDetailUiState(
     /** Decrypted temp file for audio/video open-with. */
     val openWithFile: File? = null,
     val message: UiMessage? = null,
-    val envelopes: List<EnvelopeEntity> = emptyList()
+    val envelopes: List<EnvelopeEntity> = emptyList(),
+    /** Explicit acknowledgement before mismatched content is shown. */
+    val mismatchAcknowledged: Boolean = false,
+    /** The access-log append failed; surfaced, never swallowed. */
+    val accessLogFailed: Boolean = false
 )
 
 class EvidenceDetailViewModel(
@@ -169,7 +173,14 @@ class EvidenceDetailViewModel(
         val item = _state.value.item ?: return
         if (_state.value.isOpening) return
         val dir = evidenceDir ?: return
-        _state.update { it.copy(isOpening = true, message = null) }
+        _state.update {
+            it.copy(
+                isOpening = true, message = null,
+                mismatchAcknowledged = false, accessLogFailed = false,
+                noteText = null, photoFile = null, openWithFile = null,
+                hashVerified = null
+            )
+        }
         viewModelScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -203,20 +214,34 @@ class EvidenceDetailViewModel(
                 }
             }.onSuccess { opened ->
                 val now = System.currentTimeMillis()
+                val stamp = context?.let { ctx -> formatTime(ctx, now) } ?: now.toString()
+                // A mismatch is recorded as a mismatch, not a plain view.
+                val segment = if (opened.verified) {
+                    "Viewed $stamp"
+                } else {
+                    "Hash mismatch when opened $stamp"
+                }
                 val updatedLog = item.accessLogReference
                     ?.takeIf { it.isNotBlank() }
-                    ?.let { "$it; Viewed ${context?.let { ctx -> formatTime(ctx, now) } ?: now}" }
-                    ?: "Viewed ${context?.let { ctx -> formatTime(ctx, now) } ?: now}"
-                runCatching {
+                    ?.let { "$it; $segment" }
+                    ?: segment
+                val logRows = runCatching {
                     val uid = authRepository?.currentUser()?.uid
                     if (uid != null && uid == item.ownerId) {
                         evidenceDao.updateAccessLogOwned(evidenceId, uid, updatedLog)
+                    } else {
+                        0
                     }
-                }
+                }.getOrDefault(0)
                 _state.update {
                     it.copy(
                         isOpening = false,
-                        item = item.copy(accessLogReference = updatedLog),
+                        accessLogFailed = logRows != 1,
+                        item = if (logRows == 1) {
+                            item.copy(accessLogReference = updatedLog)
+                        } else {
+                            item
+                        },
                         hashVerified = opened.verified,
                         noteText = opened.noteText,
                         photoFile = opened.photoFile,
@@ -268,11 +293,35 @@ class EvidenceDetailViewModel(
         private const val MAX_NOTE_BYTES = 5L * 1024 * 1024
     }
 
-    /** Re-attach to another of the advocate's envelopes, or unfile it. */
+    fun acknowledgeMismatch() {
+        _state.update { it.copy(mismatchAcknowledged = true) }
+    }
+
+    /**
+     * Re-attach to another of the advocate's real envelopes, or unfile
+     * it. Practice plans are never targets (real evidence must not
+     * land on a rehearsal), and the target is re-read fresh so a
+     * stale list cannot attach to another account's plan.
+     */
     fun reassign(envelopeId: String) {
         val item = _state.value.item ?: return
         val uid = authRepository?.currentUser()?.uid ?: return
+        if (uid != item.ownerId) return
         viewModelScope.launch {
+            val targetOk = if (envelopeId == "unfiled") {
+                true
+            } else {
+                val fresh = envelopeDao?.let {
+                    runCatching { it.getLatestVersion(envelopeId) }.getOrNull()
+                }
+                fresh != null && fresh.ownerId == uid && !fresh.isPractice
+            }
+            if (!targetOk) {
+                _state.update {
+                    it.copy(message = UiMessage.Res(R.string.evidence_reassign_invalid))
+                }
+                return@launch
+            }
             val rows = runCatching {
                 evidenceDao.reassignOwned(item.id, uid, envelopeId)
             }.getOrDefault(0)
@@ -282,6 +331,10 @@ class EvidenceDetailViewModel(
                         item = item.copy(envelopeId = envelopeId),
                         message = UiMessage.Res(R.string.flows_evidence_reassigned)
                     )
+                }
+            } else {
+                _state.update {
+                    it.copy(message = UiMessage.Res(R.string.evidence_reassign_invalid))
                 }
             }
         }
@@ -429,6 +482,13 @@ fun EvidenceDetailScreen(
                                     lineHeight = 17.sp
                                 )
                             }
+                            if (state.envelopes.firstOrNull {
+                                    it.id == item.envelopeId
+                                }?.isPractice == true
+                            ) {
+                                Spacer(modifier = Modifier.width(10.dp))
+                                PracticePill()
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
@@ -438,7 +498,7 @@ fun EvidenceDetailScreen(
                         FactRow(
                             icon = Icons.Filled.Folder,
                             title = stringResource(R.string.vault_envelope),
-                            value = evidenceEnvelopeLabel(item.envelopeId),
+                            value = evidenceEnvelopeLabel(item, state.envelopes),
                             showDivider = true
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -474,9 +534,45 @@ fun EvidenceDetailScreen(
                         )
                         state.message?.let { message ->
                             Spacer(modifier = Modifier.height(12.dp))
-                            FactRow(icon = Icons.Filled.Check, title = message.resolve())
+                            FactRow(
+                                icon = when (state.hashVerified) {
+                                    true -> Icons.Filled.Check
+                                    false -> Icons.Filled.WarningAmber
+                                    null -> Icons.Filled.Info
+                                },
+                                title = message.resolve()
+                            )
                         }
-                        val photoFile = state.photoFile
+                        if (state.accessLogFailed) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            MessageRow(
+                                icon = Icons.Filled.WarningAmber,
+                                title = stringResource(R.string.evidence_log_failed),
+                                containerColor = BentoBrickSoft,
+                                contentColor = BentoBrick
+                            )
+                        }
+                        val mismatchBlocked = state.hashVerified == false &&
+                            !state.mismatchAcknowledged
+                        if (mismatchBlocked) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            MessageRow(
+                                icon = Icons.Filled.WarningAmber,
+                                title = stringResource(
+                                    R.string.flows_evidence_mismatch
+                                ),
+                                body = stringResource(
+                                    R.string.evidence_mismatch_blocked
+                                ),
+                                actionLabel = stringResource(
+                                    R.string.evidence_mismatch_ack
+                                ),
+                                onAction = { viewModel.acknowledgeMismatch() },
+                                containerColor = BentoBrickSoft,
+                                contentColor = BentoBrick
+                            )
+                        }
+                        val photoFile = if (mismatchBlocked) null else state.photoFile
                         if (photoFile != null) {
                             // Decode off the main thread: even sampled,
                             // a large photo must not jank or block the UI.
@@ -499,13 +595,13 @@ fun EvidenceDetailScreen(
                                 )
                             }
                         }
-                        state.noteText?.let { note ->
+                        (if (mismatchBlocked) null else state.noteText)?.let { note ->
                             Spacer(modifier = Modifier.height(12.dp))
                             SelectionContainer {
                                 Text(note, color = BentoInk, fontSize = 15.sp, lineHeight = 20.sp)
                             }
                         }
-                        state.openWithFile?.let { file ->
+                        (if (mismatchBlocked) null else state.openWithFile)?.let { file ->
                             Spacer(modifier = Modifier.height(12.dp))
                             BentoButton(
                                 text = stringResource(R.string.flows_evidence_open_with),
@@ -531,24 +627,39 @@ fun EvidenceDetailScreen(
                             )
                         }
                     }
-                    if (state.envelopes.isNotEmpty()) {
+                    val realEnvelopes = state.envelopes.filter { !it.isPractice }
+                    val currentPractice = state.envelopes.firstOrNull {
+                        it.id == item.envelopeId && it.isPractice
+                    }
+                    if (realEnvelopes.isNotEmpty() || currentPractice != null) {
                         Spacer(modifier = Modifier.height(12.dp))
                         BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                             EyebrowLabel(stringResource(R.string.flows_evidence_attach_to))
+                            if (currentPractice != null) {
+                                FactRow(
+                                    icon = Icons.Filled.Description,
+                                    title = engagementLabel(currentPractice.type) +
+                                        " · " + currentPractice.areaLabel +
+                                        " · " + stringResource(R.string.practice_badge),
+                                    subtitle = statusLabel(currentPractice.status),
+                                    value = stringResource(R.string.common_selected),
+                                    showDivider = true
+                                )
+                            }
                             FactRow(
                                 icon = Icons.Filled.Folder,
                                 title = stringResource(R.string.flows_evidence_unfiled),
                                 value = if (item.envelopeId == "unfiled") stringResource(R.string.common_selected) else null,
-                                showDivider = state.envelopes.isNotEmpty(),
+                                showDivider = realEnvelopes.isNotEmpty(),
                                 onClick = { viewModel.reassign("unfiled") }
                             )
-                            state.envelopes.forEachIndexed { index, envelope ->
+                            realEnvelopes.forEachIndexed { index, envelope ->
                                 FactRow(
                                     icon = Icons.Filled.Description,
                                     title = engagementLabel(envelope.type) + " · " + envelope.areaLabel,
                                     subtitle = statusLabel(envelope.status),
                                     value = if (item.envelopeId == envelope.id) stringResource(R.string.common_selected) else null,
-                                    showDivider = index < state.envelopes.lastIndex,
+                                    showDivider = index < realEnvelopes.lastIndex,
                                     onClick = { viewModel.reassign(envelope.id) }
                                 )
                             }

@@ -68,6 +68,7 @@ import androidx.lifecycle.viewModelScope
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.draft.CompileDraftStore
 import com.barsentinel.data.draft.DraftAnswers
+import com.barsentinel.data.draft.DraftKind
 import com.barsentinel.data.draft.RevisionStore
 import com.barsentinel.data.local.CompilerDao
 import com.barsentinel.data.local.EnvelopeDao
@@ -848,6 +849,34 @@ fun InvalidationDiffScreen(
                                 Spacer(modifier = Modifier.height(12.dp))
                             }
                         }
+                        // A precaution dismissed on the stored version
+                        // that the edited answers still trigger is not
+                        // newly required — the dismissal was already
+                        // decided — so it is shown as still dismissed,
+                        // matching how the wizard review will list it,
+                        // instead of vanishing from the diff entirely.
+                        val dismissedStillApplying =
+                            editedResult?.precautions.orEmpty().filter { precaution ->
+                                precaution.ruleId in state.dismissedReasons &&
+                                    originalResult?.precautions?.none {
+                                        it.ruleId == precaution.ruleId
+                                    } == true
+                            }
+                        if (dismissedStillApplying.isNotEmpty()) {
+                            EyebrowLabel(stringResource(R.string.invalidation_still_dismissed))
+                            Spacer(modifier = Modifier.height(8.dp))
+                            dismissedStillApplying.forEach { precaution ->
+                                PrecautionRow(
+                                    precaution,
+                                    containerColor = BentoSurfaceMuted,
+                                    accentColor = TextMuted,
+                                    note = stringResource(
+                                        R.string.invalidation_dismissed_note
+                                    )
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+                        }
                         if (diff.isMaterial) {
                             Spacer(modifier = Modifier.height(12.dp))
                             MessageRow(icon = Icons.Filled.WarningAmber, title = stringResource(R.string.precautions_reacceptance_pending), containerColor = BentoBrick, contentColor = BentoOnTile)
@@ -874,13 +903,17 @@ fun InvalidationDiffScreen(
                         // Edited area/schedule and the stored dismissals
                         // travel with the revision; nothing is dropped
                         // or silently reset on the way to the wizard.
+                        // They go into this envelope's revision slot, so
+                        // a practice or real fresh draft is untouched.
                         CompileDraftStore(context).saveAndFlush(
+                            DraftKind.REVISION,
                             DraftAnswers.from(editedInput).copy(
                                 areaLabel = state.editedArea,
                                 startEpochMillis = state.editedStartEpochMillis,
                                 endEpochMillis = state.editedEndEpochMillis
                             ),
-                            state.dismissedReasons
+                            state.dismissedReasons,
+                            revisionEnvelopeId = envelopeId
                         )
                         RevisionStore(context).put(envelopeId)
                         onOpenCompile()
@@ -939,10 +972,14 @@ fun InvalidationDiffScreen(
                         containerColor = BentoMustard,
                         contentColor = BentoMustardInk,
                         onClick = {
-                            // Never clobber a fresh unsaved draft
-                            // silently: warn first, let them keep it.
-                            val existingDraft = CompileDraftStore(context).load()
-                            if (existingDraft != DraftAnswers()) {
+                            // Fresh practice/real drafts live in their
+                            // own slots and are never clobbered here.
+                            // Only an earlier unsaved revision of this
+                            // same plan would be replaced, so warn
+                            // before overwriting that one.
+                            val existingRevision = CompileDraftStore(context)
+                                .load(DraftKind.REVISION, envelopeId)
+                            if (existingRevision.hasContent) {
                                 showDraftReplace = true
                             } else {
                                 startRevise()
@@ -1031,7 +1068,8 @@ private fun DiffSelectableOption(
 private fun PrecautionRow(
     precaution: Precaution,
     containerColor: Color,
-    accentColor: Color
+    accentColor: Color,
+    note: String? = null
 ) {
     BentoColumnCard(
         modifier = Modifier.fillMaxWidth(),
@@ -1049,5 +1087,9 @@ private fun PrecautionRow(
         Text(precautionActionLabel(precaution), color = TextPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(2.dp))
         Text(precautionTriggerLabel(precaution), color = TextSecondary, fontSize = 13.sp, lineHeight = 17.sp)
+        if (note != null) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(note, color = TextSecondary, fontSize = 13.sp, lineHeight = 17.sp)
+        }
     }
 }

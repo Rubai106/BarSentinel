@@ -7,13 +7,14 @@ import com.google.firebase.ktx.Firebase
 
 /**
  * Which account a stored draft/revision belongs to. The wizard stores
- * are constructed without a uid at several call sites, so ownership is
- * stamped from the signed-in account at save time and checked at load
- * time: a second account on this phone never inherits the first
- * account's answers, dismissals or revision target, while the same
- * account keeps its draft across sign-out/sign-in. An unstamped
- * (pre-ownership) or other-account entry is treated as absent and
- * cleared by the caller.
+ * are constructed without a uid at several call sites, so the signed-in
+ * account is read at save/load time: draft slots are keyed by it (see
+ * [CompileDraftStore]), so a second account on this phone never
+ * inherits the first account's answers or dismissals — its slot is
+ * simply absent, and the first account's slot is left untouched —
+ * while the same account keeps its draft across sign-out/sign-in. The
+ * revision target is stamped with it and an unstamped or other-account
+ * target is treated as absent and cleared by the caller.
  */
 internal object DraftOwner {
 

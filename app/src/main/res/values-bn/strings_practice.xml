@@ -26,4 +26,25 @@
     <string name="practice_sos_none_sent">অনুশীলন SOS রেকর্ড হয়েছে। কোনো বার্তা পাঠানো হয়নি — আসল SOS আপনার বাডি ও বিশ্বস্ত যোগাযোগদের কাছে যেত।</string>
     <string name="practice_sos_template">BarSentinel অনুশীলন SOS: %1$s-এর সাহায্য দরকার। %2$s। %3$s। অবস্থান: %4$s। এটি অনুশীলন — কেউ দেখছে না।</string>
     <string name="practice_delete_live_hint">আগে এই অনুশীলন পরিকল্পনা বন্ধ করুন, তারপর মুছুন।</string>
+    <string name="home_escalating_practice_hint">এই অনুশীলন পরিকল্পনায় অনুশীলন SOS সক্রিয়। আর কাউকে সতর্ক করা হয়নি — এটি মহড়া, সুরক্ষা নয়।</string>
+    <string name="practice_sos_cancel_own">অনুশীলন SOS শুধু আপনার নিজের নম্বরে টেক্সট পাঠাবে। এখনই বাতিল করলে কিছুই পাঠানো হবে না।</string>
+    <string name="practice_sos_cancel_none">কোনো টেক্সট পাঠানো হবে না — নিজের কোনো নম্বর দেওয়া নেই। এখনই বাতিল করলে পাঠানো হয়েছে বলে কিছু রেকর্ড হবে না।</string>
+    <string name="home_sos_proposed_accepted_hint">আপনার বাডি গ্রহণ করেছেন। SOS সক্রিয় করতে এই পরিকল্পনা লাইভ করুন।</string>
+    <string name="home_sos_proposed_waiting_hint">আপনার বাডির গ্রহণের অপেক্ষায়। এই পরিকল্পনা লাইভ হলেই SOS সক্রিয় হবে।</string>
+    <string name="home_sos_proposed_declined_hint">আপনার বাডি প্রত্যাখ্যান করেছেন। অন্য কাউকে এই পরিকল্পনা পাঠান, তারপর লাইভ করুন — তাহলেই SOS সক্রিয় হবে।</string>
+    <string name="home_sos_practice_accepted_hint">অনুশীলন বাডি গ্রহণ করেছে। অনুশীলন SOS সক্রিয় করতে এই অনুশীলন পরিকল্পনা লাইভ করুন।</string>
+    <string name="home_buddy_nobody_watching">কেউ এই পরিকল্পনার দিকে নজর রাখছে না</string>
+    <string name="home_buddy_nobody_watching_hint">কোনো বাডি নজর রাখছে না। একজন যোগ করতে পরিকল্পনাটি খুলুন।</string>
+    <string name="home_open_draft_plans">খসড়া পরিকল্পনাগুলো দেখুন</string>
+    <string name="home_practice_draft_saved">অনুশীলন খসড়া সংরক্ষিত — Plans থেকে খুলুন</string>
+    <string name="sos_plan_not_live_anymore">এই পরিকল্পনা আর লাইভ নয়, তাই SOS পাঠানো হয়নি। এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
+    <string name="sos_intent_failed">এই ফোনে সেটি খোলা যায়নি। এখনই সাহায্য দরকার হলে ডায়ালার থেকে ৯৯৯-এ কল করুন।</string>
+    <string name="evidence_mismatch_ack">বুঝেছি — তবুও দেখান</string>
+    <string name="evidence_mismatch_blocked">উপরের হ্যাশ অমিল স্বীকার না করা পর্যন্ত এই ফাইল লুকানো থাকবে।</string>
+    <string name="evidence_log_failed">অ্যাক্সেস লগ আপডেট করা যায়নি, তাই এই খোলাটি রেকর্ড নাও হতে পারে।</string>
+    <string name="evidence_reassign_invalid">ওই পরিকল্পনায় এই আইটেম রাখা যাবে না। আপনার আসল পরিকল্পনাগুলোর একটি বেছে নিন, অথবা অসংরক্ষিত রাখুন।</string>
+    <string name="access_captured_practice_sos_audio">তোলা হয়েছে %1$s — অনুশীলন SOS অডিও</string>
+    <string name="access_captured_practice_sos_video">তোলা হয়েছে %1$s — অনুশীলন SOS ভিডিও</string>
+    <string name="access_hash_mismatch">খোলার সময় হ্যাশ অমিল %1$s</string>
+    <string name="incident_pdf_practice_note">অনুশীলন রেকর্ড: এই প্রতিবেদন একটি অনুশীলন পরিকল্পনার সঙ্গে যুক্ত। কেউ নজর রাখছিল না।</string>
 </resources>

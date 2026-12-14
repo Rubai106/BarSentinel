@@ -38,7 +38,9 @@ Vault                    after release
 
 The non-negotiable rule (spec §8): escalation Steps 1–4 must not depend on
 the advocate's phone being alive. The deadline, grace and step windows are
-stored with the backend and the buddy at acceptance time, and the backend
+stored with the backend and the buddy when the request is sent (the status
+mirror is pushed on send, before acceptance; the buddy can read it only
+after accepting and being bound to it), and the backend
 scheduler drives escalation. A timer that lives only on the advocate's device
 fails Gate G3.
 
@@ -60,9 +62,9 @@ fails Gate G3.
 
 - Precise location is taken only while a live envelope is running and the
   advocate has switched live location sharing on, or once when SOS fires.
-  There is no foreground service: sharing refreshes on a 15-minute
-  WorkManager cadence, and every fix is one fresh high-accuracy fix, never a
-  cached one.
+  While a live envelope is sharing, a visible foreground service runs and
+  sharing refreshes on a 15-minute cadence (WorkManager sweep as backstop);
+  every fix is one fresh fix, never a cached one.
 - While the envelope is healthy and sharing is off, the buddy sees heartbeat
   and status only.
 - Only the latest fix is retained. It is visible to the buddy while sharing

@@ -62,6 +62,7 @@ import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.DisclosureRow
+import com.barsentinel.ui.components.LoadingRow
 import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.theme.BentoBrick
 import com.barsentinel.ui.theme.BentoBrickSoft
@@ -116,6 +117,14 @@ fun PrecautionsReviewScreen(
             .padding(horizontal = 22.dp)
             .padding(bottom = 32.dp)
     ) {
+        if (state.revisionMetadataLoading) {
+            // The envelope being revised is still loading; compile and
+            // save wait for its interval, practice-ness and second
+            // contact instead of running on guessed values.
+            LoadingRow(stringResource(R.string.invalidation_loading))
+            return@Column
+        }
+
         if (result == null || input == null) {
             MessageRow(icon = Icons.Filled.Shield, title = stringResource(R.string.precautions_no_plan))
             Spacer(modifier = Modifier.height(16.dp))
@@ -159,6 +168,7 @@ fun PrecautionsReviewScreen(
                 note = stringResource(R.string.precautions_required_note),
                 precautions = result.precautions.filter { it.level == PrecautionLevel.REQUIRED },
                 dismissals = state.dismissals,
+                isPractice = state.isPractice,
                 dismissible = false,
                 onDismiss = onDismiss,
                 onRestore = onRestore
@@ -168,6 +178,7 @@ fun PrecautionsReviewScreen(
                 note = stringResource(R.string.precautions_recommended_note),
                 precautions = result.precautions.filter { it.level == PrecautionLevel.RECOMMENDED },
                 dismissals = state.dismissals,
+                isPractice = state.isPractice,
                 dismissible = true,
                 onDismiss = onDismiss,
                 onRestore = onRestore
@@ -177,6 +188,7 @@ fun PrecautionsReviewScreen(
                 note = null,
                 precautions = result.precautions.filter { it.level == PrecautionLevel.CONSIDER },
                 dismissals = state.dismissals,
+                isPractice = state.isPractice,
                 dismissible = true,
                 onDismiss = onDismiss,
                 onRestore = onRestore
@@ -236,23 +248,38 @@ fun PrecautionsReviewScreen(
                             onClick = { onSelectSecondContact(contact.id) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                if (selected) {
-                                    stringResource(
-                                        R.string.second_contact_selected,
-                                        contact.name
-                                    )
-                                } else {
-                                    contact.name
-                                },
-                                color = TextPrimary,
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp,
-                                fontWeight = FontWeight.Bold,
+                            // Name and phone together: two trusted
+                            // contacts can share a name, and designating
+                            // the wrong one must not look identical.
+                            Column(
                                 modifier = Modifier.padding(
                                     horizontal = 16.dp, vertical = 12.dp
                                 )
-                            )
+                            ) {
+                                Text(
+                                    if (selected) {
+                                        stringResource(
+                                            R.string.second_contact_selected,
+                                            contact.name
+                                        )
+                                    } else {
+                                        contact.name
+                                    },
+                                    color = TextPrimary,
+                                    fontSize = 15.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (contact.phone.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        contact.phone,
+                                        color = TextSecondary,
+                                        fontSize = 13.sp,
+                                        lineHeight = 17.sp
+                                    )
+                                }
+                            }
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                     }
@@ -278,7 +305,14 @@ fun PrecautionsReviewScreen(
                 ) {
                     if (state.savedRevisionVersion != null) {
                         Text(
-                            stringResource(R.string.precautions_revised_saved, state.savedRevisionVersion),
+                            stringResource(
+                                if (state.isPractice) {
+                                    R.string.practice_revised_saved
+                                } else {
+                                    R.string.precautions_revised_saved
+                                },
+                                state.savedRevisionVersion
+                            ),
                             color = BentoOnTile,
                             fontSize = 16.sp,
                             lineHeight = 21.sp,
@@ -286,7 +320,13 @@ fun PrecautionsReviewScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            stringResource(R.string.envelope_not_sent_yet),
+                            stringResource(
+                                if (state.isPractice) {
+                                    R.string.practice_revised_not_sent
+                                } else {
+                                    R.string.envelope_not_sent_yet
+                                }
+                            ),
                             color = BentoOnTileMuted,
                             fontSize = 14.sp, lineHeight = 20.sp
                         )
@@ -306,7 +346,13 @@ fun PrecautionsReviewScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            stringResource(R.string.envelope_not_sent_yet),
+                            stringResource(
+                                if (state.isPractice) {
+                                    R.string.practice_saved_not_sent
+                                } else {
+                                    R.string.envelope_not_sent_yet
+                                }
+                            ),
                             color = BentoOnTileMuted,
                             fontSize = 14.sp, lineHeight = 20.sp
                         )
@@ -355,10 +401,18 @@ MessageRow(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                 }
-                if (state.scheduleError != null) {
+                if (state.scheduleError != null || state.scheduleStartInPast) {
 MessageRow(
                         icon = Icons.Filled.WarningAmber,
-                        title = stringResource(R.string.flows_schedule_required),
+                        title = stringResource(
+                            if (state.scheduleError == null &&
+                                state.scheduleStartInPast
+                            ) {
+                                R.string.schedule_start_in_past
+                            } else {
+                                R.string.flows_schedule_required
+                            }
+                        ),
                         containerColor = BentoBrickSoft,
                         contentColor = BentoBrick
                     )
@@ -367,8 +421,10 @@ MessageRow(
                 BentoButton(
                     text = if (state.isSaving) stringResource(R.string.common_saving) else stringResource(R.string.precautions_save_plan),
                     enabled = !state.isSaving && !state.revisionBlocked &&
+                        !state.revisionMetadataLoading &&
                         !state.secondContactRequired &&
-                        state.scheduleError == null,
+                        state.scheduleError == null &&
+                        !state.scheduleStartInPast,
                     onClick = onSave,
                     containerColor = BentoMustard,
                     contentColor = BentoMustardInk
@@ -463,6 +519,7 @@ private fun PrecautionGroup(
     note: String?,
     precautions: List<Precaution>,
     dismissals: Map<String, String>,
+    isPractice: Boolean,
     dismissible: Boolean,
     onDismiss: (String, String) -> Unit,
     onRestore: (String) -> Unit
@@ -489,6 +546,7 @@ private fun PrecautionGroup(
             PrecautionCard(
                 precaution = precaution,
                 dismissalReason = dismissals[precaution.ruleId],
+                isPractice = isPractice,
                 dismissible = dismissible,
                 onDismiss = onDismiss,
                 onRestore = onRestore
@@ -502,6 +560,7 @@ private fun PrecautionGroup(
 private fun PrecautionCard(
     precaution: Precaution,
     dismissalReason: String?,
+    isPractice: Boolean,
     dismissible: Boolean,
     onDismiss: (String, String) -> Unit,
     onRestore: (String) -> Unit
@@ -536,6 +595,28 @@ private fun PrecautionCard(
         Text(precautionActionLabel(precaution), color = TextPrimary, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(4.dp))
         Text(stringResource(R.string.precautions_because, precautionTriggerLabel(precaution)), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp)
+        if (isPractice) {
+            // Honest practice annotation: precautions that need a real
+            // buddy, a notified contact or location escrow cannot be
+            // satisfied by a practice run — nobody is contacted and no
+            // location leaves this phone. The precaution stays listed
+            // so the rehearsal still shows the real plan's terms.
+            val practiceNote = when (precaution.ruleId) {
+                "R-07" -> R.string.practice_precaution_escrow_note
+                "R-01", "R-03", "R-09" ->
+                    R.string.practice_precaution_buddy_note
+                else -> null
+            }
+            if (practiceNote != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                DisclosureRow(
+                    icon = Icons.Filled.Info,
+                    text = stringResource(practiceNote),
+                    containerColor = BentoMustardSoft,
+                    contentColor = BentoInk
+                )
+            }
+        }
         when {
             dismissalReason != null -> {
                 Spacer(modifier = Modifier.height(8.dp))

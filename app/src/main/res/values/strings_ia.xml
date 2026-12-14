@@ -55,5 +55,5 @@
     <string name="you_delete_account">Delete account</string>
     <string name="you_sign_out_title">Sign out?</string>
     <string name="you_signing_out">Signing out…</string>
-    <string name="you_sign_out_body">Buddy watching and check-in protection stop until you sign in again. Your plans and records stay on this phone.</string>
+    <string name="you_sign_out_body">Buddy watching stops until you sign in again: your buddy’s access to plan status, SOS, next check-in, location and your phone number is cleared from the shared mirror. Your plans and records stay on this phone.</string>
 </resources>

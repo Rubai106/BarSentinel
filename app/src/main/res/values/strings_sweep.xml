@@ -5,7 +5,7 @@
     <string name="privacy_row_proposal_t">Buddy proposal</string>
     <string name="privacy_row_proposal_b">A copy goes to Firestore (Google) so your buddy can decide: your name, their phone number, engagement type and area, start and expected end, check-in interval and grace, risk tier and status.</string>
     <string name="privacy_row_mirror_t">Status mirror</string>
-    <string name="privacy_row_mirror_b">After acceptance, Firestore carries envelope status, last and next check-in, grace, SOS time and category if SOS fires, your phone number, and location only while sharing or after SOS. A trusted contact’s number is never on the mirror.</string>
+    <string name="privacy_row_mirror_b">When you send a buddy request — before any acceptance — Firestore carries a status mirror for that plan: envelope status, last and next check-in, expected end, grace, SOS time and category if SOS fires, and your phone number. Location is on the mirror only while live sharing is on or after SOS. Your buddy can read the mirror only after they accept and your phone binds them to it; a trusted contact’s number is never on the mirror. Signing out clears the buddy binding, SOS, next check-in, location and phone from the mirror, so watching stops until you sign in again.</string>
     <string name="privacy_row_signin_t">Sign-in</string>
     <string name="privacy_row_signin_b">Email and password go to Firebase (Google) to verify you and prevent abuse, with IP address, user-agent, device details and app ID; sometimes a Play Integrity or reCAPTCHA token. Firebase stores your password as a hash — the app never sees or stores it. A phone number saved for buddy requests is stored with your name in Firestore so a request can find this phone; clearing it removes that lookup.</string>
     <string name="privacy_row_location_t">Location</string>
@@ -13,7 +13,7 @@
     <string name="privacy_row_sos_t">SOS text</string>
     <string name="privacy_row_sos_b">SMS from this phone to your buddy and trusted contacts: name, SOS category, time, and a location link (marked approximate if coarse) or a note that location was unavailable. Your carrier carries it, recipients keep their copy, and the app cannot take it back.</string>
     <string name="privacy_row_exports_t">Exports and QR</string>
-    <string name="privacy_row_exports_b">Sharing is yours to start. A data export holds plans, timeline, incident reports, evidence details (file names and hashes, not files), contacts and settings; an incident PDF holds that report and attached evidence file names. Whoever you send either to can read and keep it. Your QR card shows whoever scans it your name and phone, and chamber, practice areas and enrolment year if filled in — self-declared, checked against no register.</string>
+    <string name="privacy_row_exports_b">Sharing is yours to start. A data export holds every plan version, timeline, incident reports, evidence details (file names and hashes, not files), contacts, venue notes including any saved map pin coordinates, compiler answers and precautions, check-ins, acceptances, your profile, and settings including discoverability and whether your number is shown nearby; an incident PDF holds that report and attached evidence file names. Whoever you send either to can read and keep it. Your QR card shows whoever scans it your name and phone, and chamber, practice areas and enrolment year if filled in — self-declared, checked against no register.</string>
     <string name="privacy_loc_live_t">Live sharing</string>
     <string name="privacy_loc_live_b">Only while a live envelope runs and you switched sharing on.</string>
     <string name="privacy_loc_sos_t">SOS</string>
@@ -31,11 +31,11 @@
     <string name="privacy_cannot_identity_t">Identity</string>
     <string name="privacy_cannot_identity_b">No identity is verified. Bar Council membership and professional credentials are not checked.</string>
     <string name="privacy_perm_camera_t">Camera</string>
-    <string name="privacy_perm_camera_b">Asked only when you use it: vault photo, profile photo, QR scan, or SOS video.</string>
+    <string name="privacy_perm_camera_b">Asked only when you use it: vault photo, incident-report photo, profile photo, QR scan, or SOS video.</string>
     <string name="privacy_perm_mic_t">Microphone</string>
     <string name="privacy_perm_mic_b">Asked for SOS audio recording.</string>
     <string name="privacy_perm_location_t">Location</string>
-    <string name="privacy_perm_location_b">Asked only when you switch live sharing on, on the SOS screen, or in Nearby advocates.</string>
+    <string name="privacy_perm_location_b">Asked only when you switch live sharing on, on the SOS screen, in Nearby advocates, or when you centre the venue map picker on your location. A venue pin is saved only if you confirm that pin and save the venue note.</string>
     <string name="privacy_perm_sms_t">Text messages</string>
     <string name="privacy_perm_sms_b">Asked on the SOS screen, before anything is sent.</string>
     <string name="privacy_perm_notify_t">Notifications</string>
@@ -63,9 +63,9 @@
     <string name="sos_accuracy_label">Location accuracy</string>
     <string name="sos_accuracy_approximate">Approximate</string>
     <string name="export_included_t">Included</string>
-    <string name="export_included_b">Every plan version, timeline, reports, venue notes, check-ins, acceptances, profile and vault list, in one file.</string>
+    <string name="export_included_b">Every plan version, timeline, reports, venue notes with any saved pin coordinates, compiler answers and precautions, check-ins, acceptances, profile, contacts, vault list and settings (including discoverability and show-number), in one file.</string>
     <string name="export_excluded_t">Not included</string>
-    <string name="export_excluded_b">Photos themselves (name and hash only), queued SOS texts, timeline chain anchors and wizard drafts.</string>
+    <string name="export_excluded_b">Evidence and profile photos themselves (file name/path and hash only), queued SOS texts, timeline chain anchors, wizard drafts, and passwords or credentials.</string>
     <string name="export_share_t">Sharing</string>
     <string name="export_share_b">Nothing is sent anywhere until you share it.</string>
     <string name="delete_phone_t">On this phone</string>

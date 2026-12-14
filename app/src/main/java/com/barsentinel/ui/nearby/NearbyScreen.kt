@@ -118,6 +118,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Nearby advocates: SHAREit-style discovery between advocates who
@@ -164,6 +166,32 @@ class NearbyViewModel(
     /** Profile fields as last published, so a resume only republishes on change. */
     private var lastPublishedKey: String? = null
 
+    /**
+     * Listing mutations are serialised: init refresh, resume
+     * republish, on/off and show-phone never overlap, so a publish
+     * can never land after the remove that was meant to undo it.
+     * [listingGeneration] + [desiredOn] are updated synchronously on
+     * every toggle; a publish rechecks them at write time and
+     * abandons a superseded write instead of resurrecting a listing
+     * the advocate just turned off.
+     */
+    private val listingMutex = Mutex()
+    @Volatile private var listingGeneration = 0L
+    @Volatile private var desiredOn: Boolean? = null
+    private var pendingMutations = 0
+
+    private fun beginMutation() {
+        synchronized(this) { pendingMutations++ }
+        _state.update { it.copy(discoverableBusy = true) }
+    }
+
+    private fun endMutation() {
+        val remaining = synchronized(this) { --pendingMutations }
+        if (remaining <= 0) {
+            _state.update { it.copy(discoverableBusy = false) }
+        }
+    }
+
     init {
         viewModelScope.launch {
             val user = authRepository.currentUser()
@@ -175,19 +203,35 @@ class NearbyViewModel(
             authName = user.displayName?.trim().orEmpty()
             loadProfile()
             val on = settingsStore.isDiscoverable(user.uid)
+            desiredOn = on
             _state.update {
                 it.copy(
                     isLoading = false,
                     hasProfileName = profileName.isNotEmpty(),
                     discoverableOn = on,
-                    showPhone = settingsStore.discoverableShowPhone(user.uid)
+                    showPhone = settingsStore.discoverableShowPhone(user.uid),
+                    // Busy during the init refresh too: the switch
+                    // must not be toggled against a publish that is
+                    // already in flight.
+                    discoverableBusy = on
                 )
             }
             // While discoverable, opening this screen refreshes the
             // listing's area and freshness. Silent: if the fix or the
             // write fails, the listing simply ages and stops showing
             // after a day — the switch state stays truthful either way.
-            if (on) publishListing(showPhone = _state.value.showPhone, silent = true)
+            if (on) {
+                beginMutation()
+                try {
+                    listingMutex.withLock {
+                        publishListing(
+                            showPhone = _state.value.showPhone, silent = true
+                        )
+                    }
+                } finally {
+                    endMutation()
+                }
+            }
         }
     }
 
@@ -218,16 +262,21 @@ class NearbyViewModel(
      * republish so the listing never shows stale details.
      */
     fun refreshProfile() {
-        if (uid == null || _state.value.isLoading || _state.value.discoverableBusy) return
+        if (uid == null || _state.value.isLoading) return
+        beginMutation()
         viewModelScope.launch {
-            loadProfile()
-            val state = _state.value
-            if (state.discoverableOn &&
-                profileKey(state.showPhone) != lastPublishedKey
-            ) {
-                _state.update { it.copy(discoverableBusy = true) }
-                publishListing(showPhone = state.showPhone, silent = true)
-                _state.update { it.copy(discoverableBusy = false) }
+            try {
+                listingMutex.withLock {
+                    loadProfile()
+                    val state = _state.value
+                    if (desiredOn == true && state.discoverableOn &&
+                        profileKey(state.showPhone) != lastPublishedKey
+                    ) {
+                        publishListing(showPhone = state.showPhone, silent = true)
+                    }
+                }
+            } finally {
+                endMutation()
             }
         }
     }
@@ -235,21 +284,30 @@ class NearbyViewModel(
     /** Caller (the screen) guarantees location permission is granted. */
     fun setDiscoverable(on: Boolean) {
         val userId = uid ?: return
-        if (_state.value.discoverableBusy) return
-        // Turning off is always allowed, whatever the profile holds;
-        // only turning on needs a name to publish.
+        // Turning off is always allowed, whatever the profile holds,
+        // and queues behind any in-flight publish; only turning on
+        // needs a name to publish.
         if (on && profileName.isEmpty()) return
-        _state.update { it.copy(discoverableBusy = true, message = null) }
+        if (on && _state.value.discoverableBusy) return
+        // Synchronous intent: an in-flight publish rechecks this at
+        // write time and abandons itself if superseded.
+        val generation = ++listingGeneration
+        desiredOn = on
+        _state.update { it.copy(message = null) }
+        beginMutation()
         viewModelScope.launch {
+          try {
+            listingMutex.withLock {
             if (on) {
                 when (val outcome = publishListing(
-                    showPhone = _state.value.showPhone, silent = false
+                    showPhone = _state.value.showPhone, silent = false,
+                    generation = generation
                 )) {
                     is PublishOutcome.Published -> {
                         settingsStore.setDiscoverable(userId, outcome.showPhone)
                         _state.update {
                             it.copy(
-                                discoverableBusy = false,
+
                                 discoverableOn = true,
                                 showPhone = outcome.showPhone
                             )
@@ -258,7 +316,7 @@ class NearbyViewModel(
                     is PublishOutcome.TimedOut -> reconcileAfterPublishTimeout(userId)
                     is PublishOutcome.Failed ->
                         _state.update {
-                            it.copy(discoverableBusy = false, discoverableOn = false)
+                            it.copy(discoverableOn = false)
                         }
                 }
             } else {
@@ -266,7 +324,7 @@ class NearbyViewModel(
                     is Result.Ok -> {
                         settingsStore.setDiscoverable(null, showPhone = _state.value.showPhone)
                         lastPublishedKey = null
-                        _state.update { it.copy(discoverableBusy = false, discoverableOn = false) }
+                        _state.update { it.copy(discoverableOn = false) }
                     }
                     is Result.Failed -> {
                         if (result.error == NearbyError.TIMED_OUT) {
@@ -275,7 +333,7 @@ class NearbyViewModel(
                             // Honest: still discoverable until the delete lands.
                             _state.update {
                                 it.copy(
-                                    discoverableBusy = false,
+
                                     discoverableOn = true,
                                     message = removeFailureMessage(result.error)
                                 )
@@ -284,6 +342,10 @@ class NearbyViewModel(
                     }
                 }
             }
+            }
+          } finally {
+            endMutation()
+          }
         }
     }
 
@@ -292,8 +354,10 @@ class NearbyViewModel(
         if (_state.value.discoverableBusy) return
         val previous = _state.value.showPhone
         if (show == previous) return
-        _state.update { it.copy(discoverableBusy = true) }
+        beginMutation()
         viewModelScope.launch {
+          try {
+            listingMutex.withLock {
             // Fresh profile first: the number that would be published
             // is the one saved now, not the one from screen open.
             loadProfile()
@@ -302,17 +366,16 @@ class NearbyViewModel(
                 // instead of turning on over a blank number.
                 _state.update {
                     it.copy(
-                        discoverableBusy = false,
+
                         message = UiMessage.Res(R.string.nearby_show_phone_no_number)
                     )
                 }
-                return@launch
+                return@withLock
             }
             _state.update { it.copy(showPhone = show, message = null) }
             settingsStore.setDiscoverableShowPhone(userId, show)
-            if (!_state.value.discoverableOn) {
-                _state.update { it.copy(discoverableBusy = false) }
-                return@launch
+            if (!_state.value.discoverableOn || desiredOn != true) {
+                return@withLock
             }
             // Republish without/with the number right away. If that
             // fails, the switch goes back: it must match the listing
@@ -321,7 +384,7 @@ class NearbyViewModel(
                 is PublishOutcome.Published -> {
                     settingsStore.setDiscoverable(userId, outcome.showPhone)
                     _state.update {
-                        it.copy(discoverableBusy = false, showPhone = outcome.showPhone)
+                        it.copy(showPhone = outcome.showPhone)
                     }
                 }
                 is PublishOutcome.TimedOut -> reconcileAfterPhoneTimeout(
@@ -330,10 +393,14 @@ class NearbyViewModel(
                 is PublishOutcome.Failed -> {
                     settingsStore.setDiscoverableShowPhone(userId, previous)
                     _state.update {
-                        it.copy(discoverableBusy = false, showPhone = previous)
+                        it.copy(showPhone = previous)
                     }
                 }
             }
+            }
+          } finally {
+            endMutation()
+          }
         }
     }
 
@@ -401,7 +468,11 @@ class NearbyViewModel(
      * as [PublishOutcome.TimedOut] for the caller to reconcile
      * against the server — never guessed at.
      */
-    private suspend fun publishListing(showPhone: Boolean, silent: Boolean): PublishOutcome {
+    private suspend fun publishListing(
+        showPhone: Boolean,
+        silent: Boolean,
+        generation: Long = listingGeneration
+    ): PublishOutcome {
         val userId = uid ?: return PublishOutcome.Failed
         loadProfile()
         if (profileName.isEmpty()) {
@@ -459,6 +530,11 @@ class NearbyViewModel(
             phone = if (effectiveShowPhone) ownPhone else null,
             updatedAtEpochMillis = System.currentTimeMillis()
         )
+        // Publish only if still on at write time: a toggle-off (or a
+        // newer mutation) since this publish began supersedes it.
+        if (generation != listingGeneration || desiredOn == false) {
+            return PublishOutcome.Failed
+        }
         return when (val result = repository.publish(userId, payload)) {
             is Result.Ok -> {
                 lastPublishedKey = profileKey(effectiveShowPhone)
@@ -508,7 +584,7 @@ class NearbyViewModel(
                     settingsStore.setDiscoverable(userId, shown)
                     _state.update {
                         it.copy(
-                            discoverableBusy = false,
+
                             discoverableOn = true,
                             showPhone = shown,
                             message = UiMessage.Res(R.string.nearby_timeout_applied)
@@ -517,7 +593,7 @@ class NearbyViewModel(
                 } else {
                     _state.update {
                         it.copy(
-                            discoverableBusy = false,
+
                             discoverableOn = false,
                             message = UiMessage.Res(R.string.nearby_timeout_not_applied)
                         )
@@ -526,7 +602,7 @@ class NearbyViewModel(
             }
             is Result.Failed -> _state.update {
                 it.copy(
-                    discoverableBusy = false,
+
                     discoverableOn = false,
                     message = UiMessage.Res(R.string.nearby_timeout_unknown_on)
                 )
@@ -541,7 +617,7 @@ class NearbyViewModel(
                 if (own.value.exists) {
                     _state.update {
                         it.copy(
-                            discoverableBusy = false,
+
                             discoverableOn = true,
                             message = UiMessage.Res(R.string.nearby_remove_timeout_still_on)
                         )
@@ -551,7 +627,7 @@ class NearbyViewModel(
                     lastPublishedKey = null
                     _state.update {
                         it.copy(
-                            discoverableBusy = false,
+
                             discoverableOn = false,
                             message = UiMessage.Res(R.string.nearby_timeout_applied)
                         )
@@ -560,7 +636,7 @@ class NearbyViewModel(
             }
             is Result.Failed -> _state.update {
                 it.copy(
-                    discoverableBusy = false,
+
                     discoverableOn = true,
                     message = UiMessage.Res(R.string.nearby_timeout_unknown_off)
                 )
@@ -586,7 +662,7 @@ class NearbyViewModel(
                 if (own.value.exists) settingsStore.setDiscoverable(userId, shown)
                 _state.update {
                     it.copy(
-                        discoverableBusy = false,
+
                         discoverableOn = own.value.exists,
                         showPhone = shown,
                         message = UiMessage.Res(
@@ -603,7 +679,7 @@ class NearbyViewModel(
                 settingsStore.setDiscoverableShowPhone(userId, previous)
                 _state.update {
                     it.copy(
-                        discoverableBusy = false,
+
                         showPhone = previous,
                         message = UiMessage.Res(
                             if (wantedShow) {
@@ -674,6 +750,7 @@ fun NearbyScreen(
     var showRationale by remember { mutableStateOf(false) }
     var permissionDenied by remember { mutableStateOf(false) }
     var approximateOnly by remember { mutableStateOf(false) }
+    var hasPermission by remember { mutableStateOf(false) }
 
     fun hasLocationPermission(): Boolean {
         val fine = ContextCompat.checkSelfPermission(
@@ -683,6 +760,7 @@ fun NearbyScreen(
             context, Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
         approximateOnly = !fine && coarse
+        hasPermission = fine || coarse
         return fine || coarse
     }
 
@@ -721,6 +799,9 @@ fun NearbyScreen(
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
+        // Entry check too: approximate/stale warnings must show
+        // without waiting for a resume or a permission prompt.
+        hasLocationPermission()
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (hasLocationPermission()) permissionDenied = false
@@ -827,6 +908,24 @@ fun NearbyScreen(
                     onShowPhone = { show -> viewModel.setShowPhone(show) },
                     onOpenProfile = onOpenProfile
                 )
+                if (approximateOnly) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    MessageRow(
+                        icon = Icons.Filled.WarningAmber,
+                        title = stringResource(R.string.nearby_approximate_warning),
+                        containerColor = BentoMustardSoft,
+                        contentColor = BentoMustardInk
+                    )
+                }
+                if (state.discoverableOn && !hasPermission) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    MessageRow(
+                        icon = Icons.Filled.WarningAmber,
+                        title = stringResource(R.string.nearby_stale_listing_warning),
+                        containerColor = BentoMustardSoft,
+                        contentColor = BentoMustardInk
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
 
                 val searching = state.searchState == NearbySearchState.SEARCHING

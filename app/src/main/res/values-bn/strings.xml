@@ -475,7 +475,6 @@
     <string name="envelope_buddy_none">এখনো কোনো বাডি নেই</string>
     <string name="envelope_send_to_name">%1$s-এর কাছে পাঠান</string>
     <string name="envelope_choose_someone_else">অন্য কাউকে বেছে নিন</string>
-    <string name="envelope_send_to_someone_else">অন্য কাউকে পাঠান</string>
     <string name="envelope_go_live_without_buddy">বাডি ছাড়াই লাইভ করুন</string>
     <string name="envelope_add_trusted_contact">বিশ্বস্ত যোগাযোগ যোগ করুন</string>
     <string name="envelope_not_sent_yet">এখনো পাঠানো হয়নি।</string>

@@ -97,8 +97,6 @@ private class FakeUserDao : UserDao {
 
     override suspend fun getById(id: String): UserEntity? = users[id]
 
-    override suspend fun getByPhone(phone: String): UserEntity? =
-        users.values.firstOrNull { it.phone == phone }
 }
 
 /**

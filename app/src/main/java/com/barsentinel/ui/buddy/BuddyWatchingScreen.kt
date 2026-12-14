@@ -247,6 +247,22 @@ fun BuddyWatchingContent(
     val state by viewModel.state.collectAsState()
     val stateValue = state
     var mapsError by remember { mutableStateOf<UiMessage?>(null) }
+    // Index watched envelopes per uid so sign-out/delete can
+    // clear only this account's missed-check-in marks.
+    val watchedIds = stateValue.items.map { it.proposal.envelopeId }
+    LaunchedEffect(watchedIds) {
+        val uid = app.container.authRepository.currentUser()?.uid
+        if (uid != null) {
+            val prefs = context.getSharedPreferences(
+                "barsentinel_missed_checkin", Context.MODE_PRIVATE
+            )
+            val editor = prefs.edit()
+            watchedIds.forEach { id ->
+                editor.putBoolean("watched:$uid:$id", true)
+            }
+            editor.apply()
+        }
+    }
 
     // The notification-permission card lives once, in the requests
     // section above — not repeated here.
@@ -268,15 +284,53 @@ fun BuddyWatchingContent(
             EmptyState(icon = Icons.Filled.Group, title = stringResource(R.string.buddy_watching_none))
         }
     } else {
-        stateValue.items.forEach { item ->
-            WatchingCard(
-                item = item,
-                nowEpochMillis = stateValue.nowEpochMillis,
-                onOpenInMaps = { lat, lng ->
-                    mapsError = openInMaps(context, lat, lng)
-                }
+        // Active vs past/terminal, separated: a closed or expired
+        // plan must not sit in the list posing as current cover.
+        val (active, past) = stateValue.items.partition { item ->
+            val status = item.mirror?.status
+            status == null || status in setOf(
+                "LIVE", "ESCALATING", "PROPOSED", "ACTIVE", "DRAFT"
             )
-            Spacer(modifier = Modifier.height(12.dp))
+        }
+        if (active.isNotEmpty()) {
+            Text(
+                stringResource(R.string.buddy_watching_active_heading),
+                color = TextPrimary,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            active.forEach { item ->
+                WatchingCard(
+                    item = item,
+                    nowEpochMillis = stateValue.nowEpochMillis,
+                    onOpenInMaps = { lat, lng ->
+                        mapsError = openInMaps(context, lat, lng)
+                    }
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+        if (past.isNotEmpty()) {
+            Text(
+                stringResource(R.string.buddy_watching_past_heading),
+                color = TextMuted,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            past.forEach { item ->
+                WatchingCard(
+                    item = item,
+                    nowEpochMillis = stateValue.nowEpochMillis,
+                    onOpenInMaps = { lat, lng ->
+                        mapsError = openInMaps(context, lat, lng)
+                    }
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
         }
     }
 

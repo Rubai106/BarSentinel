@@ -17,6 +17,7 @@ import com.barsentinel.data.auth.PasswordResetResult
 import com.barsentinel.data.auth.SignedInUser
 import com.barsentinel.data.local.UserDao
 import com.barsentinel.data.local.UserEntity
+import com.barsentinel.data.settings.SettingsStore
 import com.barsentinel.di.AppContainer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,8 +59,12 @@ class AuthViewModel(
     private val authRepository: AuthRepository,
     private val userDao: UserDao,
     private val buddyRepository: BuddyRepository? = null,
-    private val envelopeDao: EnvelopeDao? = null
+    private val envelopeDao: EnvelopeDao? = null,
+    private val settingsStore: SettingsStore? = null
 ) : ViewModel() {
+
+    /** Uid whose profile row was ensured this session; avoids repeat writes. */
+    private var ensuredProfileUid: String? = null
 
     private val _state = MutableStateFlow(
         AuthUiState(isConfigured = authRepository.isConfigured)
@@ -69,33 +74,102 @@ class AuthViewModel(
     init {
         viewModelScope.launch {
             authRepository.authState.collect { authState ->
-                _state.update { current ->
-                    when (authState) {
-                        AuthState.Loading -> current.copy(isAuthLoading = true)
-                        AuthState.SignedOut -> current.copy(
-                            isAuthLoading = false,
-                            signedInUser = null
-                        )
-                        is AuthState.SignedIn -> {
-                            // A fresh sign-in re-arms sign-out cleanup:
-                            // the dedupe in AccountCleanup must not skip
-                            // the next sign-out of this account.
-                            AccountCleanup.onSignedIn(authState.user.uid)
-                            current.copy(
-                            isAuthLoading = false,
-                            // Keep the richer profile name the sign-in
-                            // flow resolved (form / Room) over Firebase's
-                            // own record: the listener can fire after
-                            // the sign-in flow already set the user.
-                            signedInUser = if (current.signedInUser?.uid == authState.user.uid) {
-                                current.signedInUser
+                when (authState) {
+                    AuthState.Loading -> _state.update {
+                        it.copy(isAuthLoading = true)
+                    }
+                    AuthState.SignedOut -> {
+                        val wasSignedIn = _state.value.signedInUser != null
+                        ensuredProfileUid = null
+                        _state.update { current ->
+                            if (wasSignedIn) {
+                                // Sign-out from anywhere resets the
+                                // WHOLE form: the next account must
+                                // not inherit name/email/passwords,
+                                // mode or messages.
+                                AuthUiState(
+                                    isAuthLoading = false,
+                                    isConfigured = current.isConfigured
+                                )
                             } else {
-                                authState.user
+                                current.copy(
+                                    isAuthLoading = false,
+                                    signedInUser = null
+                                )
                             }
+                        }
+                    }
+                    is AuthState.SignedIn -> {
+                        // A fresh sign-in re-arms sign-out cleanup:
+                        // the dedupe in AccountCleanup must not skip
+                        // the next sign-out of this account.
+                        AccountCleanup.onSignedIn(authState.user.uid)
+                        // Safety settings resolve through this account
+                        // (legacy globals migrate to it here).
+                        settingsStore?.bindUser(authState.user.uid)
+                        _state.update { current ->
+                            current.copy(
+                                isAuthLoading = false,
+                                // Keep the richer profile name the
+                                // sign-in flow resolved (form / Room)
+                                // over Firebase's own record: the
+                                // listener can fire after the sign-in
+                                // flow already set the user.
+                                signedInUser =
+                                    if (current.signedInUser?.uid ==
+                                        authState.user.uid
+                                    ) {
+                                        current.signedInUser
+                                    } else {
+                                        authState.user
+                                    }
                             )
+                        }
+                        // Ensure/repair the profile row on entry,
+                        // including a restored session that never
+                        // went through the form this launch.
+                        if (ensuredProfileUid != authState.user.uid) {
+                            ensuredProfileUid = authState.user.uid
+                            ensureProfileRow(authState.user)
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Creates the profile row when missing and repairs blank
+     * name/email from the signed-in account. Saved profile details
+     * are never overwritten. Best-effort: a failure here must not
+     * sign the advocate out; You/Profile entry retries it.
+     */
+    private suspend fun ensureProfileRow(user: SignedInUser) {
+        runCatching {
+            val existing = userDao.getById(user.uid)
+            when {
+                existing == null -> userDao.insert(
+                    UserEntity(
+                        id = user.uid,
+                        displayName = user.displayName
+                            ?.takeIf { it.isNotBlank() } ?: "Advocate",
+                        email = user.email,
+                        phone = settingsStore?.ownPhone(user.uid).orEmpty(),
+                        language = settingsStore?.language ?: "en",
+                        createdAtEpochMillis = System.currentTimeMillis()
+                    )
+                )
+                existing.displayName.isBlank() || existing.email.isBlank() ->
+                    userDao.update(
+                        existing.copy(
+                            displayName = existing.displayName.ifBlank {
+                                user.displayName
+                                    ?.takeIf { it.isNotBlank() } ?: "Advocate"
+                            },
+                            email = existing.email.ifBlank { user.email }
+                        )
+                    )
+                else -> Unit
             }
         }
     }
@@ -195,7 +269,15 @@ class AuthViewModel(
                     when (result) {
                         is AuthResult.SignedIn -> ensureProfileAndSignIn(result.user, isRegister = false)
                         is AuthResult.Failed -> _state.update {
-                            it.copy(isBusy = false, error = authErrorMessage(result.code))
+                            // Uniform login error: "no account" and
+                            // "wrong password" read identically, so
+                            // the form cannot enumerate accounts.
+                            val code = if (result.code == AuthErrorCode.NO_ACCOUNT) {
+                                AuthErrorCode.WRONG_CREDENTIALS
+                            } else {
+                                result.code
+                            }
+                            it.copy(isBusy = false, error = authErrorMessage(code))
                         }
                     }
                 }.onFailure {
@@ -259,18 +341,30 @@ class AuthViewModel(
                 user.displayName?.isNotBlank() == true -> user.displayName
                 else -> userDao.getById(user.uid)?.displayName ?: "Advocate"
             }
-            if (userDao.getById(user.uid) == null) {
+            settingsStore?.bindUser(user.uid)
+            val existing = userDao.getById(user.uid)
+            if (existing == null) {
                 userDao.insert(
                     UserEntity(
                         id = user.uid,
                         displayName = displayName,
                         email = user.email,
                         phone = "",
-                        language = "en",
+                        language = settingsStore?.language ?: "en",
                         createdAtEpochMillis = System.currentTimeMillis()
                     )
                 )
+            } else if (existing.displayName.isBlank() ||
+                existing.email.isBlank()
+            ) {
+                userDao.update(
+                    existing.copy(
+                        displayName = existing.displayName.ifBlank { displayName },
+                        email = existing.email.ifBlank { user.email }
+                    )
+                )
             }
+            ensuredProfileUid = user.uid
             displayName
         }.onSuccess { displayName ->
             _state.update {
@@ -307,7 +401,10 @@ class AuthViewModel(
                 val envelopeIds = if (uid == null || envelopeDao == null) {
                     emptyList()
                 } else {
-                    envelopeDao.getAllVersionsForOwner(uid).map { it.id }.distinct()
+                    // Practice plans never reach Firestore.
+                    envelopeDao.getAllVersionsForOwner(uid)
+                        .filter { !it.isPractice }
+                        .map { it.id }.distinct()
                 }
                 val repo = buddyRepository
                 if (repo != null) {
@@ -316,16 +413,15 @@ class AuthViewModel(
                     AccountCleanup.clearLocalSharing(context)
                 }
             }
+            settingsStore?.unbindUser(authRepository.currentUser()?.uid)
             authRepository.signOut()
-            _state.update {
-                it.copy(
-                    signedInUser = null,
-                    password = "",
-                    confirmPassword = "",
-                    error = null,
-                    notice = null
-                )
-            }
+            ensuredProfileUid = null
+            // Whole form reset, mode included: nothing typed by the
+            // previous account survives into the next sign-in.
+            _state.value = AuthUiState(
+                isAuthLoading = false,
+                isConfigured = _state.value.isConfigured
+            )
         }
     }
 
@@ -377,7 +473,8 @@ class AuthViewModelFactory(
             container.authRepository,
             container.userDao,
             container.buddyRepository,
-            container.envelopeDao
+            container.envelopeDao,
+            container.settingsStore
         ) as T
     }
 }

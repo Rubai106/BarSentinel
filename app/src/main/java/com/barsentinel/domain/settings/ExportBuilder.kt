@@ -85,14 +85,21 @@ data class ExportSettings(
     val defaultIntervalMinutes: Int,
     val sosWindowSeconds: Int,
     val ownPhone: String,
-    val sosConfirmationMode: String = ""
+    val sosConfirmationMode: String = "",
+    /** Nearby-advocates discoverability for this account. */
+    val discoverable: Boolean = false,
+    /** Whether the discoverability listing shows the phone number. */
+    val discoverableShowPhone: Boolean = false
 )
 
 /** One venue note, as exported. */
 data class ExportVenueNote(
     val id: String, val name: String, val area: String, val notes: String,
     val lastVisitedEpochMillis: Long?, val linkKind: String, val linkedId: String?,
-    val createdAtEpochMillis: Long, val updatedAtEpochMillis: Long
+    val createdAtEpochMillis: Long, val updatedAtEpochMillis: Long,
+    /** Saved map pin, when the advocate dropped one; null otherwise. */
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )
 
 /** Compiler answers stored for one envelope version. */
@@ -162,7 +169,9 @@ object ExportBuilder {
         out.append("\"defaultIntervalMinutes\":").append(settings.defaultIntervalMinutes).append(",")
         out.append("\"sosWindowSeconds\":").append(settings.sosWindowSeconds).append(",")
         out.append("\"ownPhone\":").append(jsonString(settings.ownPhone)).append(",")
-        out.append("\"sosConfirmationMode\":").append(jsonString(settings.sosConfirmationMode))
+        out.append("\"sosConfirmationMode\":").append(jsonString(settings.sosConfirmationMode)).append(",")
+        out.append("\"discoverable\":").append(settings.discoverable).append(",")
+        out.append("\"discoverableShowPhone\":").append(settings.discoverableShowPhone)
         out.append("},")
         out.append("\"contacts\":[")
         contacts.forEachIndexed { index, contact ->
@@ -251,7 +260,9 @@ object ExportBuilder {
             out.append("\"linkKind\":").append(jsonString(note.linkKind)).append(",")
             out.append("\"linkedId\":").append(jsonValue(note.linkedId)).append(",")
             out.append("\"createdAtEpochMillis\":").append(note.createdAtEpochMillis).append(",")
-            out.append("\"updatedAtEpochMillis\":").append(note.updatedAtEpochMillis)
+            out.append("\"updatedAtEpochMillis\":").append(note.updatedAtEpochMillis).append(",")
+            out.append("\"latitude\":").append(note.latitude?.toString() ?: "null").append(",")
+            out.append("\"longitude\":").append(note.longitude?.toString() ?: "null")
             out.append("}")
         }
         out.append("],")

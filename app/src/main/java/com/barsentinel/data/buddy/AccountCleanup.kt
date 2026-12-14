@@ -7,7 +7,10 @@ import com.barsentinel.data.local.LocationSharingStore
 import com.barsentinel.data.location.LocationSharingServiceController
 import com.barsentinel.data.nearby.FirestoreDiscoverableRepository
 import com.barsentinel.data.settings.SettingsStore
-import com.barsentinel.domain.settings.SosConfirmationMode
+import com.barsentinel.data.sos.SmsRetryScheduler
+import com.barsentinel.data.sos.SmsRetryWorker
+import androidx.work.WorkManager
+import java.security.MessageDigest
 import java.io.File
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -94,19 +97,19 @@ object AccountCleanup {
         }
         val settings = SettingsStore(appContext)
         settings.setDiscoverable(null, showPhone = false)
-        // Account-specific safety settings reset to defaults so the
-        // next account does not inherit e.g. one-tap SOS confirmation.
-        // Language stays: it is a device preference the login screen
-        // itself needs. Own phone / show-phone are uid-scoped already.
-        settings.defaultIntervalMinutes = 30
-        settings.sosWindowSeconds = 5
-        settings.sosConfirmationMode = SosConfirmationMode.HOLD
+        // Safety settings are per-uid now: bind first so any legacy
+        // global values migrate to THIS account, then unbind so the
+        // next account reads its own (or defaults), never this one's
+        // e.g. one-tap SOS confirmation. Language stays: it is a
+        // device preference the login screen itself needs.
+        if (uid != null) settings.bindUser(uid)
+        settings.unbindUser(uid)
         clearLocalSharingFor(
             context, uid, envelopeIds,
             keepPendingClear = result is BuddyResult.Failed
         )
-        clearCaches(appContext)
-        clearMissedCheckInNotified(appContext)
+        clearCaches(appContext, uid, envelopeIds)
+        clearMissedCheckInNotified(appContext, uid, envelopeIds)
         return result
     }
 
@@ -121,6 +124,13 @@ object AccountCleanup {
         uid: String,
         envelopeIds: List<String>
     ): BuddyResult = mutex.withLock {
+        // Cancel background work FIRST: a queued SOS text, a location
+        // sweep or a missed-check-in run must not fire (or republish
+        // into a mirror being purged) while deletion is in flight.
+        // Remaining other-account work is rescheduled by the caller
+        // once deletion settles (see rescheduleRemainingWorkers);
+        // location publishing is deliberately not restarted here.
+        cancelBackgroundWorkers(context)
         LocationSharingServiceController.stop(context)
         if (!buddyRepository.isConfigured) return@withLock BuddyResult.Ok
         var result: BuddyResult = if (buddyRepository is FirestoreBuddyRepository) {
@@ -193,32 +203,106 @@ object AccountCleanup {
         }
     }
 
+    /** Short stable tag naming this account's cache files, never the raw uid. */
+    fun cacheTagFor(uid: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(uid.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .take(12)
+
+    /** Cancels SMS-retry, location-sweep and missed-check-in work. */
+    fun cancelBackgroundWorkers(context: Context) {
+        val manager = runCatching {
+            WorkManager.getInstance(context.applicationContext)
+        }.getOrNull() ?: return
+        listOf(
+            SmsRetryWorker.UNIQUE_WORK_NAME,
+            LocationSharingWorker.UNIQUE_WORK_NAME,
+            MissedCheckInWorker.UNIQUE_WORK_NAME
+        ).forEach { name -> runCatching { manager.cancelUniqueWork(name) } }
+    }
+
     /**
-     * Cached exports, incident PDFs and opened-evidence copies are
-     * this account's data in plaintext: they never survive sign-out
-     * or deletion for the next account to find.
+     * After deletion settles, restart background work for whatever
+     * OTHER accounts still have queued/watched on this phone. The
+     * location sweep only schedules when a sharing/pending-clear
+     * switch remains, and the SMS drain no-ops on an empty queue, so
+     * this never resurrects the deleted account's work.
      */
-    fun clearCaches(context: Context) {
+    fun rescheduleRemainingWorkers(context: Context) {
+        runCatching { LocationSharingScheduler.schedule(context) }
+        runCatching { MissedCheckInScheduler.schedule(context) }
+        runCatching { SmsRetryScheduler.enqueueNow(context) }
+    }
+
+    /**
+     * This account's cached plaintext: its exports (uid-tagged, plus
+     * the legacy untagged name), its incident PDFs (named by its
+     * envelope ids), decrypted evidence-open copies, gallery import
+     * temps, SOS recording temps and the osmdroid tile cache (tiles
+     * reveal the areas viewed on the venue map). Transient temps
+     * carry no owner in their names; they belong to whoever was
+     * signed in and must not survive sign-out/deletion for the next
+     * account to find. Another account's tagged exports and its
+     * incident PDFs are left alone.
+     */
+    fun clearCaches(
+        context: Context,
+        uid: String? = null,
+        envelopeIds: List<String> = emptyList(),
+        evidenceIds: List<String> = emptyList()
+    ) {
         val appContext = context.applicationContext
-        listOf("exports", "evidence-open").forEach { name ->
+        val tag = uid?.let { cacheTagFor(it) }
+        // Venue-map tiles + decrypted evidence copies + recording temps.
+        listOf("osmdroid", "evidence-open", "sos-recordings").forEach { name ->
             File(appContext.cacheDir, name).deleteRecursively()
         }
+        val incidentNames = envelopeIds.map { "incident-report-$it.pdf" }.toSet()
+        File(appContext.cacheDir, "exports").listFiles()?.forEach { file ->
+            val mine = uid == null ||
+                (tag != null && file.name.contains("-$tag-")) ||
+                file.name == "barsentinel-export.json" ||
+                file.name in incidentNames ||
+                evidenceIds.any { file.name.startsWith("evidence-open-$it") }
+            if (mine) file.deleteRecursively()
+        }
         appContext.cacheDir.listFiles()?.forEach { file ->
-            if (file.name.startsWith("barsentinel-export") ||
-                file.name.startsWith("incident-report-") ||
+            val mine = file.name.startsWith("vault-gallery-") ||
+                file.name.startsWith("incident-gallery-") ||
                 file.name.startsWith("evidence-open-") ||
-                file.extension == "pdf" || file.extension == "json"
-            ) {
-                file.deleteRecursively()
-            }
+                (tag != null && file.name.startsWith("barsentinel-export-$tag-")) ||
+                file.name == "barsentinel-export.json" ||
+                file.name in incidentNames
+            if (mine) file.deleteRecursively()
         }
     }
 
-    /** Missed-check-in "already notified" marks name watched envelopes. */
-    private fun clearMissedCheckInNotified(context: Context) {
-        context.getSharedPreferences(
+    /**
+     * Missed-check-in "already notified" marks, scoped to [uid]:
+     * marks for this account's own envelopes and for envelopes it
+     * was watching (indexed per uid by the watching screen as
+     * watched:<uid>:<envelopeId>). Another account's marks stay, so
+     * it is not re-alerted for an episode it already saw.
+     */
+    fun clearMissedCheckInNotified(
+        context: Context,
+        uid: String?,
+        envelopeIds: List<String> = emptyList()
+    ) {
+        val prefs = context.getSharedPreferences(
             MissedCheckInWorker.PREFS_NAME, Context.MODE_PRIVATE
-        ).edit().clear().apply()
+        )
+        val editor = prefs.edit()
+        envelopeIds.forEach { editor.remove("notified:$it") }
+        if (uid != null) {
+            val prefix = "watched:$uid:"
+            prefs.all.keys.filter { it.startsWith(prefix) }.forEach { key ->
+                editor.remove("notified:" + key.removePrefix(prefix))
+                editor.remove(key)
+            }
+        }
+        editor.apply()
     }
 
     /**

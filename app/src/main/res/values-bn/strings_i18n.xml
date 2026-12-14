@@ -27,6 +27,8 @@
     <string name="rule_r10_trigger">কাজটি ৩ ঘণ্টার বেশি চলবে।</string>
     <string name="rule_r11_action">একা থাকার নিয়মগুলো আবার প্রয়োগ করুন এবং পরিকল্পনা আবার নিশ্চিত করুন</string>
     <string name="rule_r11_trigger">পরিকল্পনা তৈরির পর সঙ্গ বদলে একা হয়ে গেছে।</string>
+    <string name="rule_r12_action">পরিকল্পনাটি নতুন বাডিকে পাঠান এবং তার গ্রহণ করা বাধ্যতামূলক করুন; আগের বাডির গ্রহণ আর গণনা হবে না</string>
+    <string name="rule_r12_trigger">পরিকল্পনা গ্রহণ করার পর বাডি বদলেছে।</string>
 
     <!-- Interval conflict note, worded from the structured conflict data. -->
     <string name="interval_conflict_default">%2$s অনুযায়ী ব্যবধান %1$d মিনিট করা হয়েছে, %3$d মিনিটের ডিফল্ট বাদ দিয়ে।</string>
@@ -42,7 +44,7 @@
 
     <!-- Auth failures, mapped from AuthErrorCode. -->
     <string name="auth_error_not_configured">এই বিল্ডে সাইন-ইন এখনো সেট আপ করা হয়নি।</string>
-    <string name="auth_error_no_account">এই ইমেইলে কোনো অ্যাকাউন্ট নেই। আগে রেজিস্টার করুন।</string>
+    <string name="auth_error_no_account">ইমেইল বা পাসওয়ার্ড ভুল। আবার চেষ্টা করুন।</string>
     <string name="auth_error_account_exists">এই অ্যাকাউন্ট আগে থেকেই আছে। লগ ইন করুন।</string>
     <string name="auth_error_weak_password">পাসওয়ার্ডটি খুব দুর্বল। কমপক্ষে ৮ অক্ষর ব্যবহার করুন।</string>
     <string name="auth_error_wrong_credentials">ইমেইল বা পাসওয়ার্ড ভুল। আবার চেষ্টা করুন।</string>

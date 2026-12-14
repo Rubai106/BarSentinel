@@ -144,14 +144,21 @@ class ExportBuilderTest {
     fun extendedSectionsAndSosModeExport() {
         val json = ExportBuilder.build(
             exportedAtEpochMillis = 1L,
-            settings = ExportSettings("en", 30, 5, "017", sosConfirmationMode = "tap"),
+            settings = ExportSettings(
+                "en", 30, 5, "017", sosConfirmationMode = "tap",
+                discoverable = true, discoverableShowPhone = true
+            ),
             contacts = emptyList(),
             envelopes = emptyList(),
             timelineEvents = emptyList(),
             evidence = emptyList(),
             incidents = emptyList(),
             venueNotes = listOf(
-                ExportVenueNote("v1", "Court", "Old Dhaka", "Gate", null, "ENVELOPE", "e1", 1L, 2L)
+                ExportVenueNote(
+                    "v1", "Court", "Old Dhaka", "Gate", null, "ENVELOPE", "e1", 1L, 2L,
+                    latitude = 23.8103, longitude = 90.4125
+                ),
+                ExportVenueNote("v2", "Chamber", "Motijheel", "", null, "NONE", null, 3L, 4L)
             ),
             compilerInputs = listOf(
                 ExportCompilerInput("e1", 1, "COURT_HEARING", "KNOWN_VENUE", false, 60, "ALONE", null, "OWN_TRANSPORT", "GOOD")
@@ -170,5 +177,11 @@ class ExportBuilderTest {
         assertTrue(json.contains("\"profile\""))
         assertTrue(json.contains("\"checkIns\""))
         assertTrue(json.contains("\"acceptances\""))
+        assertTrue(json.contains("\"latitude\":23.8103"))
+        assertTrue(json.contains("\"longitude\":90.4125"))
+        assertTrue(json.contains("\"latitude\":null"))
+        assertTrue(json.contains("\"longitude\":null"))
+        assertTrue(json.contains("\"discoverable\":true"))
+        assertTrue(json.contains("\"discoverableShowPhone\":true"))
     }
 }

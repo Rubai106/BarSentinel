@@ -26,4 +26,25 @@
     <string name="practice_sos_none_sent">Practice SOS recorded. No text was sent — a real SOS would send to your buddy and trusted contacts.</string>
     <string name="practice_sos_template">BarSentinel PRACTICE SOS: %1$s needs help. %2$s. %3$s. Location: %4$s. This is a practice run — nobody is watching.</string>
     <string name="practice_delete_live_hint">Close this practice plan first, then delete it.</string>
+    <string name="home_escalating_practice_hint">Practice SOS is active for this practice plan. Nobody else was alerted — this is a rehearsal, not protection.</string>
+    <string name="practice_sos_cancel_own">Practice SOS will text only your own number. Cancel now and nothing is sent.</string>
+    <string name="practice_sos_cancel_none">No text will be sent — no own number is set. Cancel now and nothing is recorded as sent.</string>
+    <string name="home_sos_proposed_accepted_hint">Your buddy accepted. Mark this plan live to arm SOS.</string>
+    <string name="home_sos_proposed_waiting_hint">Waiting for your buddy to accept. SOS arms once this plan is live.</string>
+    <string name="home_sos_proposed_declined_hint">Your buddy declined. Send this plan to someone else, then go live to arm SOS.</string>
+    <string name="home_sos_practice_accepted_hint">The practice buddy accepted. Mark this practice plan live to arm practice SOS.</string>
+    <string name="home_buddy_nobody_watching">Nobody is watching this plan</string>
+    <string name="home_buddy_nobody_watching_hint">No buddy is watching. Open the plan to add one.</string>
+    <string name="home_open_draft_plans">See draft plans</string>
+    <string name="home_practice_draft_saved">Practice draft saved — open it from Plans</string>
+    <string name="sos_plan_not_live_anymore">This plan is no longer live, so SOS was not sent. Call 999 if you need help now.</string>
+    <string name="sos_intent_failed">That could not be opened on this phone. Call 999 from your dialler if you need help now.</string>
+    <string name="evidence_mismatch_ack">I understand — show it anyway</string>
+    <string name="evidence_mismatch_blocked">This file is hidden until you acknowledge the hash mismatch above.</string>
+    <string name="evidence_log_failed">The access log could not be updated, so this open may not be recorded.</string>
+    <string name="evidence_reassign_invalid">That plan cannot take this item. Pick one of your real plans, or leave it unfiled.</string>
+    <string name="access_captured_practice_sos_audio">Captured %1$s — Practice SOS audio</string>
+    <string name="access_captured_practice_sos_video">Captured %1$s — Practice SOS video</string>
+    <string name="access_hash_mismatch">Hash mismatch when opened %1$s</string>
+    <string name="incident_pdf_practice_note">PRACTICE record: this report is linked to a practice plan. Nobody was watching.</string>
 </resources>

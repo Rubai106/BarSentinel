@@ -133,6 +133,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 enum class QrScanPhase { Scanning, NotACard, Review, Added }
 
+private class SelfContactException : Exception()
+
 data class QrScanUiState(
     val phase: QrScanPhase = QrScanPhase.Scanning,
     val card: QrCard? = null,
@@ -143,7 +145,9 @@ data class QrScanUiState(
 
 class QrScanViewModel(
     private val contactDao: ContactDao,
-    private val authRepository: AuthRepository? = null
+    private val authRepository: AuthRepository? = null,
+    private val userDao: com.barsentinel.data.local.UserDao? = null,
+    private val settingsStore: com.barsentinel.data.settings.SettingsStore? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(QrScanUiState())
@@ -195,6 +199,16 @@ class QrScanViewModel(
             runCatching {
                 val uid = authRepository?.currentUser()?.uid
                     ?: throw IllegalStateException("Nobody is signed in")
+                // Never your own number: a self-contact makes you
+                // your own buddy/SOS recipient.
+                val ownNumbers = listOf(
+                    userDao?.getById(uid)?.phone.orEmpty(),
+                    settingsStore?.ownPhone(uid).orEmpty()
+                ).map { SettingsValidation.normalizedPhone(it) }
+                    .filter { it.isNotBlank() }
+                if (normalizedPhone in ownNumbers) {
+                    throw SelfContactException()
+                }
                 val alreadyThere = contactDao.getAllForOwnerList(uid).any { contact ->
                     SettingsValidation.normalizedPhone(contact.phone) == normalizedPhone
                 }
@@ -232,11 +246,17 @@ class QrScanViewModel(
                         )
                     }
                 }
-            }.onFailure {
+            }.onFailure { error ->
                 _state.update {
                     it.copy(
                         isSaving = false,
-                        message = UiMessage.Res(R.string.qr_add_failed),
+                        message = UiMessage.Res(
+                            if (error is SelfContactException) {
+                                R.string.contact_self_not_allowed
+                            } else {
+                                R.string.qr_add_failed
+                            }
+                        ),
                         messageIsError = true
                     )
                 }
@@ -253,7 +273,12 @@ class QrScanViewModelFactory(
         require(modelClass.isAssignableFrom(QrScanViewModel::class.java)) {
             "Unknown ViewModel class: ${modelClass.name}"
         }
-        return QrScanViewModel(container.contactDao, container.authRepository) as T
+        return QrScanViewModel(
+            container.contactDao,
+            container.authRepository,
+            container.userDao,
+            container.settingsStore
+        ) as T
     }
 }
 

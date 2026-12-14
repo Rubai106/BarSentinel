@@ -80,6 +80,7 @@ import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.components.FactRow
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoIconChip
+import com.barsentinel.ui.components.PracticePill
 import com.barsentinel.ui.engagementLabel
 import com.barsentinel.ui.incidentCategoryLabel
 import com.barsentinel.ui.statusLabel
@@ -677,6 +678,7 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
                                             subtitle = "${statusLabel(envelope.status)} · " +
                                                 formatRecordDate(envelope.startEpochMillis),
                                             selected = state.linkedId == envelope.id,
+                                            isPractice = envelope.isPractice,
                                             enabled = !state.isSaving && !state.saved,
                                             onClick = {
                                                 viewModel.update {
@@ -714,6 +716,7 @@ fun VenueFormScreen(venueId: String, onBack: () -> Unit) {
                                                     .joinToString(" · ")
                                             },
                                             selected = state.linkedId == incident.envelopeId,
+                                            isPractice = envelope?.isPractice == true,
                                             enabled = !state.isSaving && !state.saved,
                                             onClick = {
                                                 viewModel.update {
@@ -903,6 +906,7 @@ private fun LinkOption(
     title: String,
     subtitle: String?,
     selected: Boolean,
+    isPractice: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
@@ -935,6 +939,10 @@ private fun LinkOption(
                         lineHeight = 17.sp
                     )
                 }
+            }
+            if (isPractice) {
+                Spacer(modifier = Modifier.width(12.dp))
+                PracticePill()
             }
             if (selected) {
                 Spacer(modifier = Modifier.width(12.dp))

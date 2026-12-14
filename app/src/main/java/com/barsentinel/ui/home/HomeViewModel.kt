@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Home dashboard state, from real Room data only. Priority order for the
@@ -43,16 +44,20 @@ import kotlinx.coroutines.launch
 sealed interface HomeUiState {
     data object Loading : HomeUiState
     data class NoEnvelope(
+        /** Real drafts only; a practice draft is labelled separately. */
         val draftCount: Int = 0,
-        /** The one draft to open when there is exactly one. */
-        val draftId: String? = null
+        /** The one real draft to open when there is exactly one. */
+        val draftId: String? = null,
+        val hasPracticeDraft: Boolean = false
     ) : HomeUiState
     data class Proposed(
         val envelope: EnvelopeEntity,
         val buddyName: String?,
         val buddyPhone: String?,
         /** Real acceptance for this exact version; null = no decision yet. */
-        val acceptance: String?
+        val acceptance: String?,
+        /** A proposal is out and awaiting the buddy's decision. */
+        val proposalPending: Boolean = false
     ) : HomeUiState
     data class Live(
         val envelope: EnvelopeEntity,
@@ -109,6 +114,10 @@ class HomeViewModel(
     private val _latestEnvelopeId = MutableStateFlow<String?>(null)
     val latestEnvelopeId: StateFlow<String?> = _latestEnvelopeId.asStateFlow()
 
+    /** Practice plan ids, so recent activity can label practice events. */
+    private val _practiceEnvelopeIds = MutableStateFlow<Set<String>>(emptySet())
+    val practiceEnvelopeIds: StateFlow<Set<String>> = _practiceEnvelopeIds.asStateFlow()
+
     /** True briefly after a Home check-in so the button can confirm. */
     private val _justCheckedIn = MutableStateFlow(false)
     val justCheckedIn: StateFlow<Boolean> = _justCheckedIn.asStateFlow()
@@ -142,6 +151,8 @@ class HomeViewModel(
                 loadProfile(uid)
                 envelopeDao.getLatestVersionsForOwner(uid).collect { envelopes ->
                     latest = envelopes
+                    _practiceEnvelopeIds.value = envelopes
+                        .filter { it.isPractice }.map { it.id }.toSet()
                     _latestEnvelopeId.value = envelopes
                         .maxByOrNull { it.createdAtEpochMillis }?.id
                     refresh()
@@ -280,6 +291,20 @@ class HomeViewModel(
         viewModelScope.launch {
             val result = runCatching {
                 val fresh = envelopeDao.getLatestVersion(envelope.id) ?: envelope
+                // Past end + grace the plan expires instead of taking
+                // another check-in (same rule as the plan detail).
+                if (EnvelopeLifecycle.isPastEndAndGrace(
+                        fresh.status, fresh.expectedEndEpochMillis,
+                        fresh.graceMinutes, now
+                    )
+                ) {
+                    expireEnvelope(fresh)
+                    error("Plan expired")
+                }
+                check(fresh.id == envelope.id && fresh.version == envelope.version &&
+                    fresh.ownerId == envelope.ownerId) {
+                    "Plan changed"
+                }
                 check(EnvelopeLifecycle.canCheckIn(fresh.status)) {
                     "Cannot check in while the envelope is ${fresh.status}"
                 }
@@ -374,17 +399,109 @@ class HomeViewModel(
         }
     }
 
+    /**
+     * Expires one overdue LIVE plan exactly as the plan detail does:
+     * re-read inside the transaction, status + hash-chained EXPIRED
+     * event together, anchor after commit, then a best-effort mirror
+     * clear for a real plan so sharing stops with the status change.
+     * True when this call expired it.
+     */
+    private suspend fun expireEnvelope(envelope: EnvelopeEntity): Boolean {
+        if (!EnvelopeLifecycle.isPastEndAndGrace(
+                envelope.status, envelope.expectedEndEpochMillis,
+                envelope.graceMinutes, System.currentTimeMillis()
+            )
+        ) return false
+        val expired = runCatching {
+            val write: suspend () -> TimelineEventEntity? = {
+                val fresh = envelopeDao.getLatestVersion(envelope.id)
+                if (fresh == null || fresh.ownerId != envelope.ownerId ||
+                    fresh.version != envelope.version ||
+                    !EnvelopeLifecycle.isPastEndAndGrace(
+                        fresh.status, fresh.expectedEndEpochMillis,
+                        fresh.graceMinutes, System.currentTimeMillis()
+                    )
+                ) {
+                    null
+                } else {
+                    envelopeDao.update(
+                        fresh.copy(status = EnvelopeLifecycle.EXPIRED)
+                    )
+                    TimelineWriter(timelineDao).recordEvent(
+                        envelopeId = fresh.id,
+                        eventType = "EXPIRED",
+                        canonicalPayload = TimelineChain.statusPayload(
+                            EnvelopeLifecycle.EXPIRED,
+                            "Expected end and grace passed without closing"
+                        )
+                    )
+                }
+            }
+            val event = if (database != null) {
+                database.withTransaction { write() }
+            } else {
+                write()
+            } ?: return@runCatching false
+            chainHeadAnchor?.put(event.envelopeId, event.sequence, event.eventHash)
+            latest = latest.map {
+                if (it.id == envelope.id && it.version == envelope.version) {
+                    it.copy(status = EnvelopeLifecycle.EXPIRED)
+                } else {
+                    it
+                }
+            }
+            true
+        }.getOrDefault(false)
+        if (expired && PracticeMode.usesFirestore(envelope.isPractice)) {
+            val repo = buddyRepository
+            if (repo != null) {
+                runCatching {
+                    val mirror = withTimeoutOrNull(3_000L) {
+                        repo.observeMirror(envelope.id).first()
+                    }
+                    if (mirror != null) {
+                        repo.updateMirror(
+                            mirror.copy(
+                                status = EnvelopeLifecycle.EXPIRED,
+                                nextCheckInDueEpochMillis = null,
+                                updatedAtEpochMillis = System.currentTimeMillis()
+                            ),
+                            clearLocation = true,
+                            clearSos = true
+                        )
+                    }
+                }
+            }
+        }
+        return expired
+    }
+
     private suspend fun refresh() {
+        // Expiry sweep: an overdue LIVE plan expires on Home too, not
+        // only when its detail screen is opened.
+        latest.filter { it.status == EnvelopeLifecycle.LIVE }
+            .forEach { expireEnvelope(it) }
         val envelopes = latest
-        val escalating = envelopes.firstOrNull { it.status == "ESCALATING" }
-        val live = envelopes.firstOrNull { it.status == "LIVE" }
-        val proposed = envelopes.firstOrNull { it.status == "PROPOSED" }
+        // Within each status tier a real plan wins over a practice
+        // plan: Home must never present a rehearsal as the current
+        // plan while a real one sits in the same tier.
+        fun pick(status: String): EnvelopeEntity? =
+            envelopes.firstOrNull { it.status == status && !it.isPractice }
+                ?: envelopes.firstOrNull { it.status == status }
+        val escalating = pick(EnvelopeLifecycle.ESCALATING)
+        val live = pick(EnvelopeLifecycle.LIVE)
+        val proposed = pick(EnvelopeLifecycle.PROPOSED)
         val current = escalating ?: live ?: proposed
         if (current == null) {
-            val draftEnvelopes = envelopes.filter { it.status == "DRAFT" }
+            val draftEnvelopes = envelopes.filter {
+                it.status == EnvelopeLifecycle.DRAFT && !it.isPractice
+            }
             _state.value = HomeUiState.NoEnvelope(
                 draftCount = draftEnvelopes.size,
-                draftId = draftEnvelopes.singleOrNull()?.id
+                draftId = draftEnvelopes.singleOrNull()?.id,
+                hasPracticeDraft = envelopes.any {
+                    it.status == EnvelopeLifecycle.DRAFT && it.isPractice
+                }
             )
             return
         }
@@ -415,7 +532,8 @@ class HomeViewModel(
                     envelope = current,
                     buddyName = buddy?.name,
                     buddyPhone = buddy?.phone,
-                    acceptance = acceptance
+                    acceptance = acceptance,
+                    proposalPending = liveProposalStatus == ProposalStatus.PENDING
                 )
             }
             else -> {

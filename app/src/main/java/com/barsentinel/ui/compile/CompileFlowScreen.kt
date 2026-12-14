@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.data.draft.CompileDraftStore
+import com.barsentinel.data.draft.DraftKind
 import com.barsentinel.data.draft.RevisionStore
 import com.barsentinel.domain.compiler.Company
 import com.barsentinel.domain.compiler.Connectivity
@@ -135,6 +136,7 @@ fun CompileFlowScreen(
     val state by viewModel.state.collectAsState()
     var templateNotice by remember { mutableStateOf<UiMessage?>(null) }
     var pendingTemplate by remember { mutableStateOf<Pair<CompileTemplate, String>?>(null) }
+    var showClearConfirm by remember { mutableStateOf(false) }
 
     BackHandler(enabled = state.step != CompileStep.TYPE) {
         viewModel.back()
@@ -175,7 +177,7 @@ fun CompileFlowScreen(
             )
             if (state.step != CompileStep.REVIEW) {
                 TextButton(
-                    onClick = { viewModel.clearAnswers() },
+                    onClick = { showClearConfirm = true },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
@@ -220,10 +222,22 @@ MessageRow(
                 modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 560.dp).padding(horizontal = 22.dp, vertical = 4.dp)
             )
         }
-        if (state.restoredDraft && state.step == CompileStep.TYPE) {
+        if (state.showRestoredDraftBanner) {
+            // The banner names the kind of draft that was restored, so
+            // a practice draft is never mistaken for a real plan's (or
+            // a revision's) answers.
 MessageRow(
                 icon = Icons.Filled.Info,
-                title = stringResource(R.string.compile_draft_loaded),
+                title = stringResource(
+                    when (state.restoredDraftKind) {
+                        DraftKind.PRACTICE ->
+                            R.string.compile_draft_loaded_practice
+                        DraftKind.REAL -> R.string.compile_draft_loaded_real
+                        DraftKind.REVISION ->
+                            R.string.compile_draft_loaded_revision
+                        null -> R.string.compile_draft_loaded
+                    }
+                ),
                 modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 560.dp).padding(horizontal = 22.dp, vertical = 4.dp)
             )
         }
@@ -243,6 +257,31 @@ MessageRow(
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 22.dp, vertical = 4.dp)
+            )
+        }
+        if (showClearConfirm) {
+            // Clearing is destructive (and abandons any revision), so
+            // it asks first instead of wiping the draft on one tap.
+            AlertDialog(
+                modifier = Modifier.safeDrawingPadding().imePadding(),
+                properties = DialogProperties(decorFitsSystemWindows = false),
+                onDismissRequest = { showClearConfirm = false },
+                containerColor = BentoSurface,
+                shape = RoundedCornerShape(24.dp),
+                title = { Text(stringResource(R.string.compile_clear_confirm_title), color = TextPrimary) },
+                text = { Text(stringResource(R.string.compile_clear_confirm_body), color = TextSecondary) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showClearConfirm = false
+                        templateNotice = null
+                        viewModel.clearAnswers()
+                    }) { Text(stringResource(R.string.compile_clear_answers), color = BentoBrick, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearConfirm = false }) {
+                        Text(stringResource(R.string.common_cancel), color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             )
         }
         pendingTemplate?.let { (template, templateLabel) ->
@@ -330,6 +369,7 @@ MessageRow(
                         startEpochMillis = state.answers.startEpochMillis,
                         endEpochMillis = state.answers.endEpochMillis,
                         scheduleError = state.scheduleError,
+                        startInPast = state.scheduleStartInPast,
                         onArea = { value -> viewModel.updateAnswers { it.copy(areaLabel = value) } },
                         onStart = { value -> viewModel.updateAnswers { it.copy(startEpochMillis = value) } },
                         onEnd = { value -> viewModel.updateAnswers { it.copy(endEpochMillis = value) } }
@@ -626,6 +666,7 @@ private fun TimeStep(
     startEpochMillis: Long?,
     endEpochMillis: Long?,
     scheduleError: PlanSchedule.Error?,
+    startInPast: Boolean,
     onArea: (String) -> Unit,
     onStart: (Long) -> Unit,
     onEnd: (Long) -> Unit
@@ -711,7 +752,11 @@ private fun TimeStep(
         PlanSchedule.Error.SPAN_TOO_LONG -> stringResource(
             R.string.schedule_span_too_long, PlanSchedule.MAX_SPAN_MINUTES / 60
         )
-        null -> null
+        null -> if (startInPast) {
+            stringResource(R.string.schedule_start_in_past)
+        } else {
+            null
+        }
     }
     if (errorText != null) {
         Spacer(modifier = Modifier.height(12.dp))

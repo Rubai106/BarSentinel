@@ -27,6 +27,8 @@
     <string name="rule_r10_trigger">The engagement lasts over 3 hours.</string>
     <string name="rule_r11_action">Re-apply the alone rules and re-confirm the plan</string>
     <string name="rule_r11_trigger">Company changed to alone after compilation.</string>
+    <string name="rule_r12_action">Send the plan to the new buddy and require their acceptance; the previous buddy’s acceptance no longer counts</string>
+    <string name="rule_r12_trigger">The buddy changed after the plan was accepted.</string>
 
     <!-- Interval conflict note, worded from the structured conflict data. -->
     <string name="interval_conflict_default">Interval set to %1$d minutes by %2$s, overriding the %3$d-minute default.</string>
@@ -42,7 +44,7 @@
 
     <!-- Auth failures, mapped from AuthErrorCode. -->
     <string name="auth_error_not_configured">Sign-in is not set up on this build yet.</string>
-    <string name="auth_error_no_account">No account with this email. Register first.</string>
+    <string name="auth_error_no_account">Wrong email or password. Try again.</string>
     <string name="auth_error_account_exists">This account already exists. Log in instead.</string>
     <string name="auth_error_weak_password">That password is too weak. Use at least 8 characters.</string>
     <string name="auth_error_wrong_credentials">Wrong email or password. Try again.</string>

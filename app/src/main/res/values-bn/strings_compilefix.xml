@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compile_draft_loaded_practice">আপনার অনুশীলন খসড়া লোড হয়েছে। যেকোনো উত্তর বদলান, অথবা মুছে নতুন করে শুরু করুন।</string>
+    <string name="compile_draft_loaded_real">আপনার আসল পরিকল্পনার খসড়া লোড হয়েছে। যেকোনো উত্তর বদলান, অথবা মুছে নতুন করে শুরু করুন।</string>
+    <string name="compile_draft_loaded_revision">আপনার সংশোধনের খসড়া লোড হয়েছে। যেকোনো উত্তর বদলান, অথবা মুছে নতুন করে শুরু করুন।</string>
+    <string name="compile_clear_confirm_title">এই উত্তরগুলো মুছে ফেলবেন?</string>
+    <string name="compile_clear_confirm_body">এই খসড়ার উত্তরগুলো মুছে যাবে। এটি ফেরানো যাবে না।</string>
+    <string name="schedule_start_in_past">শুরুর সময় ইতিমধ্যে পেরিয়ে গেছে। আরও পরের শুরুর সময় বেছে নিন।</string>
+    <string name="practice_revised_saved">অনুশীলন পরিকল্পনা সংশোধিত হয়েছে — সংস্করণ %1$d হিসেবে সংরক্ষিত।</string>
+    <string name="practice_saved_not_sent">এখনো পাঠানো হয়নি। প্রস্তুত হলে অনুশীলন বাডির কাছে পাঠান।</string>
+    <string name="practice_revised_not_sent">এখনো পাঠানো হয়নি। গ্রহণ করার ধাপটি আবার অনুশীলন করতে অনুশীলন বাডির কাছে পাঠান।</string>
+    <string name="practice_precaution_escrow_note">অনুশীলন: অবস্থান এসক্রো চলে না, এবং কেউ আপনার অবস্থান পায় না। এই ধাপটি শুধু অনুশীলন করা হচ্ছে।</string>
+    <string name="practice_precaution_buddy_note">অনুশীলন: আসল কাউকে জানানো হয় না। অনুশীলন বাডি শুধু এই ধাপটি অনুশীলন করে।</string>
+    <string name="invalidation_still_dismissed">আগে থেকে বাদ দেওয়া আছে</string>
+    <string name="invalidation_dismissed_note">আপনি এটি আগে বাদ দিয়েছিলেন, তাই সংশোধিত পরিকল্পনাতেও এটি বাদ থাকবে।</string>
+</resources>

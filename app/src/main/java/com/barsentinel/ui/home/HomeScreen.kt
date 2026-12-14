@@ -95,7 +95,6 @@ import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoSos
 import com.barsentinel.ui.theme.BentoSosDeep
-import com.barsentinel.ui.theme.BentoTealDeep
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTeal
@@ -137,6 +136,7 @@ fun HomeScreen(
     val advocateName by viewModel.advocateName.collectAsState()
     val photoPath by viewModel.photoPath.collectAsState()
     val recentEvents by viewModel.recentEvents.collectAsState()
+    val practiceEnvelopeIds by viewModel.practiceEnvelopeIds.collectAsState()
     val latestEnvelopeId by viewModel.latestEnvelopeId.collectAsState()
     val justCheckedIn by viewModel.justCheckedIn.collectAsState()
     val checkInFailed by viewModel.checkInFailed.collectAsState()
@@ -214,6 +214,7 @@ fun HomeScreen(
                 is HomeUiState.NoEnvelope -> {
                     NoEnvelopeHero(
                         draftCount = current.draftCount,
+                        hasPracticeDraft = current.hasPracticeDraft,
                         onStartEnvelope = onStartEnvelope,
                         onOpenDraft = {
                             val draftId = current.draftId
@@ -226,7 +227,13 @@ fun HomeScreen(
                         hint = stringResource(R.string.home_sos_not_armed_hint),
                         // The one practice door: no plan live or
                         // proposed, so a rehearsal can start here.
-                        onPracticeRun = onStartPractice
+                        // Hidden while a practice draft already
+                        // exists — that draft is the rehearsal.
+                        onPracticeRun = if (current.hasPracticeDraft) {
+                            null
+                        } else {
+                            onStartPractice
+                        }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     BuddySetupCard(onOpenBuddyTab = onOpenBuddyTab)
@@ -238,34 +245,59 @@ fun HomeScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     SosNotArmedCard(
-                        hint = if (current.envelope.isPractice) {
-                            stringResource(
-                                R.string.home_sos_practice_proposed_hint
-                            )
-                        } else {
-                            stringResource(R.string.home_sos_proposed_hint)
+                        hint = when {
+                            current.envelope.isPractice &&
+                                current.acceptance == "ACCEPTED" ->
+                                stringResource(
+                                    R.string.home_sos_practice_accepted_hint
+                                )
+                            current.envelope.isPractice ->
+                                stringResource(
+                                    R.string.home_sos_practice_proposed_hint
+                                )
+                            current.acceptance == "ACCEPTED" ->
+                                stringResource(
+                                    R.string.home_sos_proposed_accepted_hint
+                                )
+                            current.acceptance == "DECLINED" ->
+                                stringResource(
+                                    R.string.home_sos_proposed_declined_hint
+                                )
+                            current.proposalPending ->
+                                stringResource(
+                                    R.string.home_sos_proposed_waiting_hint
+                                )
+                            else ->
+                                stringResource(R.string.home_sos_proposed_hint)
                         },
                         isPractice = current.envelope.isPractice
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     if (current.envelope.isPractice) {
                         PracticeBuddyCard(
-                            accepted = current.acceptance == "ACCEPTED",
-                            onClick = { onOpenEnvelope(current.envelope.id) }
+                            accepted = current.acceptance == "ACCEPTED"
                         )
                     } else if (current.buddyName.isNullOrBlank()) {
-                        // Proposed but never sent: the setup card is
-                        // the send door, straight to the plan.
-                        SendPlanToBuddyCard(
-                            onClick = { onOpenEnvelope(current.envelope.id) }
-                        )
+                        // Proposed but never sent: a state row — the
+                        // hero above is the one door to the plan.
+                        SendPlanToBuddyCard()
                     } else {
                         BuddyCard(
                             buddyName = current.buddyName,
                             buddyPhone = current.buddyPhone,
                             watching = current.acceptance == "ACCEPTED",
                             declined = current.acceptance == "DECLINED",
-                            onOpenBuddyTab = onOpenBuddyTab
+                            // Declined: the next step is on the plan
+                            // (send to someone else), and the hero is
+                            // already that door — a state row, not a
+                            // second door to the Buddy tab.
+                            onOpenBuddyTab = if (
+                                current.acceptance == "DECLINED"
+                            ) {
+                                null
+                            } else {
+                                onOpenBuddyTab
+                            }
                         )
                     }
                 }
@@ -285,16 +317,23 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     if (current.envelope.isPractice) {
                         PracticeBuddyCard(
-                            accepted = current.acceptance == "ACCEPTED",
-                            onClick = { onOpenEnvelope(current.envelope.id) }
+                            accepted = current.acceptance == "ACCEPTED"
                         )
+                    } else if (current.buddyName.isNullOrBlank()) {
+                        NobodyWatchingCard()
                     } else {
                         BuddyCard(
                             buddyName = current.buddyName,
                             buddyPhone = current.buddyPhone,
                             watching = current.acceptance == "ACCEPTED",
                             declined = current.acceptance == "DECLINED",
-                            onOpenBuddyTab = onOpenBuddyTab
+                            onOpenBuddyTab = if (
+                                current.acceptance == "DECLINED"
+                            ) {
+                                null
+                            } else {
+                                onOpenBuddyTab
+                            }
                         )
                     }
                 }
@@ -307,9 +346,10 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     if (current.envelope.isPractice) {
                         PracticeBuddyCard(
-                            accepted = current.acceptance == "ACCEPTED",
-                            onClick = { onOpenEnvelope(current.envelope.id) }
+                            accepted = current.acceptance == "ACCEPTED"
                         )
+                    } else if (current.buddyName.isNullOrBlank()) {
+                        NobodyWatchingCard()
                     } else {
                         BuddyCard(
                             buddyName = current.buddyName,
@@ -341,6 +381,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(20.dp))
                 RecentActivity(
                     events = recentEvents,
+                    practiceEnvelopeIds = practiceEnvelopeIds,
                     onOpenTimeline = onOpenTimeline
                 )
             }
@@ -382,6 +423,7 @@ private fun greetingLabel(): String = when (LocalTime.now().hour) {
 @Composable
 private fun NoEnvelopeHero(
     draftCount: Int,
+    hasPracticeDraft: Boolean = false,
     onStartEnvelope: () -> Unit,
     onOpenDraft: () -> Unit
 ) {
@@ -416,11 +458,24 @@ private fun NoEnvelopeHero(
                 showDot = false
             )
         }
+        if (hasPracticeDraft) {
+            Spacer(modifier = Modifier.height(8.dp))
+            BentoPill(
+                text = stringResource(R.string.home_practice_draft_saved),
+                containerColor = BentoMustardSoft,
+                contentColor = BentoMustardInk,
+                showDot = false
+            )
+        }
         Spacer(modifier = Modifier.height(16.dp))
         if (draftCount > 0) {
             // An unsent draft is the next step, not a new plan.
             BentoButton(
-                text = stringResource(R.string.home_open_draft_plan),
+                text = if (draftCount == 1) {
+                    stringResource(R.string.home_open_draft_plan)
+                } else {
+                    stringResource(R.string.home_open_draft_plans)
+                },
                 onClick = onOpenDraft,
                 containerColor = BentoSurface,
                 contentColor = BentoTeal
@@ -452,10 +507,10 @@ private fun NoEnvelopeHero(
     }
 }
 
-/** Proposed plan with no buddy yet: send it from the plan itself. */
+/** Proposed plan with no buddy yet: state row; the hero opens the plan. */
 @Composable
-private fun SendPlanToBuddyCard(onClick: () -> Unit) {
-    BentoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+private fun SendPlanToBuddyCard() {
+    BentoCard(modifier = Modifier.fillMaxWidth()) {
         BentoIconChip(
             icon = Icons.Filled.Group,
             containerColor = BentoMustardSoft,
@@ -470,7 +525,34 @@ private fun SendPlanToBuddyCard(onClick: () -> Unit) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f)
         )
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = TextFaint)
+    }
+}
+
+/** Live/escalating with no buddy: say plainly that nobody is watching. */
+@Composable
+private fun NobodyWatchingCard() {
+    BentoCard(modifier = Modifier.fillMaxWidth()) {
+        BentoIconChip(
+            icon = Icons.Filled.Warning,
+            containerColor = BentoMustardSoft,
+            contentColor = BentoMustardInk
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.home_buddy_nobody_watching),
+                color = TextPrimary,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = stringResource(R.string.home_buddy_nobody_watching_hint),
+                color = TextMuted,
+                fontSize = 13.sp,
+                lineHeight = 17.sp
+            )
+        }
     }
 }
 
@@ -619,15 +701,24 @@ private fun LiveHero(
                 )
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
-        // Deep teal on the teal hero: same-colour read as plain
-        // text with a shadow, not a button.
-        BentoButton(
-            text = stringResource(R.string.home_open_envelope),
+        Spacer(modifier = Modifier.height(8.dp))
+        // Ghost: check-in is the hero's one filled action; opening
+        // the plan is the quiet second door.
+        TextButton(
             onClick = onOpenEnvelope,
-            containerColor = BentoTealDeep,
-            contentColor = BentoOnTile
-        )
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp),
+            shape = RoundedCornerShape(50)
+        ) {
+            Text(
+                text = stringResource(R.string.home_open_envelope),
+                color = BentoOnTile,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 
@@ -758,8 +849,9 @@ private fun SosNotArmedCard(
 
 /** The practice buddy on Home: labelled, never a call/message door. */
 @Composable
-private fun PracticeBuddyCard(accepted: Boolean, onClick: () -> Unit) {
-    BentoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+private fun PracticeBuddyCard(accepted: Boolean) {
+    // State row, not a door: the hero above opens the same plan.
+    BentoCard(modifier = Modifier.fillMaxWidth()) {
         BentoIconChip(
             icon = Icons.Filled.Group,
             containerColor = BentoMustardSoft,
@@ -885,7 +977,11 @@ private fun EscalatingHero(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = stringResource(R.string.home_escalating_hint),
+            text = if (envelope.isPractice) {
+                stringResource(R.string.home_escalating_practice_hint)
+            } else {
+                stringResource(R.string.home_escalating_hint)
+            },
             color = BentoOnTileMuted,
             fontSize = 14.sp,
             lineHeight = 20.sp
@@ -945,11 +1041,11 @@ private fun BuddyCard(
     buddyPhone: String?,
     watching: Boolean,
     declined: Boolean,
-    onOpenBuddyTab: () -> Unit
+    onOpenBuddyTab: (() -> Unit)?
 ) {
     val context = LocalContext.current
     if (buddyName.isNullOrBlank()) {
-        BuddySetupCard(onOpenBuddyTab = onOpenBuddyTab)
+        if (onOpenBuddyTab != null) BuddySetupCard(onOpenBuddyTab = onOpenBuddyTab)
         return
     }
     BentoCard(modifier = Modifier.fillMaxWidth(), onClick = onOpenBuddyTab) {
@@ -1170,6 +1266,7 @@ private fun QuickAction(
 @Composable
 private fun RecentActivity(
     events: List<TimelineEventEntity>,
+    practiceEnvelopeIds: Set<String> = emptySet(),
     onOpenTimeline: (String) -> Unit
 ) {
     EyebrowLabel(stringResource(R.string.home_recent_activity))
@@ -1209,6 +1306,11 @@ private fun RecentActivity(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (event.envelopeId in practiceEnvelopeIds) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        PracticePill()
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
                     Text(text = time, color = TextFaint, fontSize = 12.sp, lineHeight = 16.sp)
                 }
             }

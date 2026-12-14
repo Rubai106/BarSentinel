@@ -137,14 +137,26 @@ fun vaultEnvelopeLabel(item: EvidenceItemEntity, envelopes: List<EnvelopeEntity>
     if (item.envelopeId == "unfiled") return stringResource(R.string.vault_unfiled)
     val envelope = envelopes.firstOrNull { it.id == item.envelopeId }
     if (envelope == null) return stringResource(R.string.vault_envelope_short, item.envelopeId.take(8))
-    return "${engagementLabel(envelope.type)} · ${envelope.areaLabel} · ${statusLabel(envelope.status)}"
+    val base = "${engagementLabel(envelope.type)} · ${envelope.areaLabel} · ${statusLabel(envelope.status)}"
+    return if (envelope.isPractice) {
+        "$base · ${stringResource(R.string.practice_badge)}"
+    } else {
+        base
+    }
 }
 
-/** Short label for an evidence item's envelope, without the envelope list. */
+/** Label for an evidence item's envelope, practice plans named as practice. */
 @Composable
-fun evidenceEnvelopeLabel(envelopeId: String): String {
-    if (envelopeId == "unfiled") return stringResource(R.string.vault_unfiled)
-    return stringResource(R.string.vault_envelope_short, envelopeId.take(8))
+fun evidenceEnvelopeLabel(item: EvidenceItemEntity, envelopes: List<EnvelopeEntity>): String {
+    if (item.envelopeId == "unfiled") return stringResource(R.string.vault_unfiled)
+    val envelope = envelopes.firstOrNull { it.id == item.envelopeId }
+        ?: return stringResource(R.string.vault_envelope_short, item.envelopeId.take(8))
+    val base = "${engagementLabel(envelope.type)} · ${envelope.areaLabel} · ${statusLabel(envelope.status)}"
+    return if (envelope.isPractice) {
+        "$base · ${stringResource(R.string.practice_badge)}"
+    } else {
+        base
+    }
 }
 
 /** "FIRST_VISIT" -> "First visit": the old English-only fallback for unknown codes. */
@@ -174,6 +186,7 @@ fun precautionActionLabel(precaution: Precaution): String = when (precaution.rul
     "R-09" -> stringResource(R.string.rule_r09_action)
     "R-10" -> stringResource(R.string.rule_r10_action)
     "R-11" -> stringResource(R.string.rule_r11_action)
+    "R-12" -> stringResource(R.string.rule_r12_action)
     else -> precaution.action.ifBlank { precaution.ruleId }
 }
 
@@ -201,6 +214,7 @@ fun precautionTriggerLabel(precaution: Precaution): String = when (precaution.ru
     "R-09" -> stringResource(R.string.rule_r09_trigger)
     "R-10" -> stringResource(R.string.rule_r10_trigger)
     "R-11" -> stringResource(R.string.rule_r11_trigger)
+    "R-12" -> stringResource(R.string.rule_r12_trigger)
     else -> precaution.triggerText
 }
 
@@ -241,6 +255,16 @@ fun accessLogLabel(raw: String): String {
 
 @Composable
 private fun accessLogSegmentLabel(segment: String): String = when {
+    segment.startsWith("Captured ") && segment.endsWith(" — Practice SOS audio") ->
+        stringResource(
+            R.string.access_captured_practice_sos_audio,
+            segment.removePrefix("Captured ").removeSuffix(" — Practice SOS audio")
+        )
+    segment.startsWith("Captured ") && segment.endsWith(" — Practice SOS video") ->
+        stringResource(
+            R.string.access_captured_practice_sos_video,
+            segment.removePrefix("Captured ").removeSuffix(" — Practice SOS video")
+        )
     segment.startsWith("Captured ") && segment.endsWith(" — SOS audio") ->
         stringResource(
             R.string.access_captured_sos_audio,
@@ -253,6 +277,11 @@ private fun accessLogSegmentLabel(segment: String): String = when {
         )
     segment.startsWith("Captured ") ->
         stringResource(R.string.access_captured, segment.removePrefix("Captured "))
+    segment.startsWith("Hash mismatch when opened ") ->
+        stringResource(
+            R.string.access_hash_mismatch,
+            segment.removePrefix("Hash mismatch when opened ")
+        )
     segment.startsWith("Viewed ") ->
         stringResource(R.string.access_viewed, segment.removePrefix("Viewed "))
     else -> segment

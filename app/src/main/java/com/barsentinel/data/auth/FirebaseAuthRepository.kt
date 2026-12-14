@@ -123,8 +123,17 @@ class FirebaseAuthRepository(context: Context) : AuthRepository {
                 ?: return AuthResult.Failed(AuthErrorCode.UNKNOWN)
             AuthResult.SignedIn(toSignedInUser(user))
         }.getOrElse { error ->
+            // Uniform login error: no-account and wrong-password are
+            // the same code, so login cannot enumerate accounts.
+            val code = mapError(
+                error, invalidCredentials = AuthErrorCode.WRONG_CREDENTIALS
+            )
             AuthResult.Failed(
-                mapError(error, invalidCredentials = AuthErrorCode.WRONG_CREDENTIALS)
+                if (code == AuthErrorCode.NO_ACCOUNT) {
+                    AuthErrorCode.WRONG_CREDENTIALS
+                } else {
+                    code
+                }
             )
         }
     }

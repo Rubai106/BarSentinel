@@ -26,7 +26,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +48,8 @@ import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.components.LoadingRow
 import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.PracticeBanner
+import com.barsentinel.ui.components.PracticePill
 import com.barsentinel.ui.theme.BentoBrick
 import com.barsentinel.ui.theme.BentoBrickSoft
 import com.barsentinel.ui.theme.BentoInk
@@ -76,6 +82,16 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
         )
     )
     val state by viewModel.state.collectAsState()
+    // Practice labelling: the verify state carries no envelope, so
+    // read the plan (owner-checked) here.
+    var isPractice by remember { mutableStateOf(false) }
+    LaunchedEffect(envelopeId) {
+        val uid = app.container.authRepository.currentUser()?.uid
+        val envelope = runCatching {
+            app.container.envelopeDao.getLatestVersion(envelopeId)
+        }.getOrNull()
+        isPractice = envelope != null && envelope.ownerId == uid && envelope.isPractice
+    }
 
     Column(
         modifier = Modifier
@@ -116,6 +132,11 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
             if (state.notFound) {
                 MessageRow(icon = Icons.Filled.History, title = stringResource(R.string.timeline_not_found))
                 return@Column
+            }
+
+            if (isPractice) {
+                PracticeBanner()
+                Spacer(modifier = Modifier.height(12.dp))
             }
 
             // Verdict focal tile: teal when the chain is intact, slate when
@@ -235,6 +256,10 @@ fun TimelineVerifyScreen(envelopeId: String, onBack: () -> Unit) {
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
+                                if (isPractice) {
+                                    PracticePill()
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
                                 BentoPill(
                                     text = stringResource(R.string.common_event_number, event.sequence),
                                     containerColor = BentoSurfaceMuted,

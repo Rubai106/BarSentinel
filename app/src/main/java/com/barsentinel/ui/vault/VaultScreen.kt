@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Videocam
@@ -83,6 +82,7 @@ import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoCard
+import com.barsentinel.ui.components.PracticePill
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoBorder
@@ -100,7 +100,6 @@ import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextFaint
-import com.barsentinel.ui.theme.TextSecondary
 import com.barsentinel.ui.components.LoadingRow
 import com.barsentinel.ui.components.MessageRow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -264,7 +263,16 @@ class VaultViewModel(
                     return@launch
                 }
                 try {
-                    val extension = if (resolver.getType(uri) == "image/png") "png" else "jpg"
+                    val extension = when (resolver.getType(uri)?.lowercase()) {
+                        "image/png" -> "png"
+                        "image/webp" -> "webp"
+                        "image/heic" -> "heic"
+                        "image/heif" -> "heif"
+                        "image/gif" -> "gif"
+                        "image/bmp" -> "bmp"
+                        "image/avif" -> "avif"
+                        else -> "jpg"
+                    }
                     val (file, hash) = withContext(Dispatchers.IO) {
                         EvidenceStore.saveEvidenceFileStreaming(
                             evidenceDir, id, tempFile, extension
@@ -320,9 +328,11 @@ class VaultViewModel(
         _state.update { it.copy(isSaving = true) }
         return try {
             val now = System.currentTimeMillis()
-            // Attach to the escalating plan first (evidence gathered
-            // during SOS belongs to it), then live, then proposed.
-            val envelopes = _state.value.envelopes
+            // Attach to the real escalating plan first (evidence
+            // gathered during SOS belongs to it), then real live,
+            // then real proposed. Practice plans are skipped: a
+            // rehearsal must never collect real evidence.
+            val envelopes = _state.value.envelopes.filter { !it.isPractice }
             val envelopeId = envelopes.firstOrNull { it.status == "ESCALATING" }?.id
                 ?: envelopes.firstOrNull { it.status == "LIVE" }?.id
                 ?: envelopes.firstOrNull { it.status == "PROPOSED" }?.id
@@ -379,7 +389,7 @@ fun VaultScreen(
         factory = VaultViewModelFactory(app.container, context.applicationContext)
     )
     val state by viewModel.state.collectAsState()
-    var noteText by remember { mutableStateOf("") }
+    var noteText by rememberSaveable { mutableStateOf("") }
     // Saveable id + path, so rotating (or the process dying) while
     // the camera app is open does not lose which file the photo
     // lands in; the File and Uri are rebuilt from the path.
@@ -632,6 +642,9 @@ fun VaultScreen(
                             EvidenceTile(
                                 item = item,
                                 envelopeLabel = vaultEnvelopeLabel(item, state.envelopes),
+                                isPractice = state.envelopes.firstOrNull {
+                                    it.id == item.envelopeId
+                                }?.isPractice == true,
                                 onClick = { onOpenEvidence(item.id) }
                             )
                         }
@@ -652,6 +665,7 @@ fun VaultScreen(
 private fun EvidenceTile(
     item: EvidenceItemEntity,
     envelopeLabel: String,
+    isPractice: Boolean = false,
     onClick: () -> Unit
 ) {
     val containerColor = when (item.type) {
@@ -728,6 +742,10 @@ private fun EvidenceTile(
                     fontSize = 12.sp,
                     lineHeight = 16.sp
                 )
+            }
+            if (isPractice) {
+                Spacer(modifier = Modifier.width(10.dp))
+                PracticePill()
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
