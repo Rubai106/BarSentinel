@@ -90,6 +90,7 @@ import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.DisclosureRow
 import com.barsentinel.ui.components.EyebrowLabel
 import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.components.PracticeBanner
 import com.barsentinel.ui.theme.BentoBorder
 import com.barsentinel.ui.theme.BentoInk
 import com.barsentinel.ui.theme.BentoMustard
@@ -121,11 +122,15 @@ import java.time.ZoneOffset
  * precautions review is the final page of this same flow.
  */
 @Composable
-fun CompileFlowScreen(onExit: () -> Unit, onOpenSavedPlan: (String) -> Unit) {
+fun CompileFlowScreen(
+    onExit: () -> Unit,
+    onOpenSavedPlan: (String) -> Unit,
+    practice: Boolean = false
+) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
     val viewModel: CompileViewModel = viewModel(
-        factory = CompileViewModelFactory(CompileDraftStore(context), app.container, RevisionStore(context), context.applicationContext)
+        factory = CompileViewModelFactory(CompileDraftStore(context), app.container, RevisionStore(context), context.applicationContext, practice)
     )
     val state by viewModel.state.collectAsState()
     var templateNotice by remember { mutableStateOf<UiMessage?>(null) }
@@ -228,6 +233,16 @@ MessageRow(
                 icon = Icons.Filled.Info,
                 title = stringResource(R.string.flows_revision_blocked),
                 modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 560.dp).padding(horizontal = 22.dp, vertical = 4.dp)
+            )
+        }
+        if (state.isPractice) {
+            PracticeBanner(
+                detail = stringResource(R.string.practice_wizard_hint),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 4.dp)
             )
         }
         pendingTemplate?.let { (template, templateLabel) ->

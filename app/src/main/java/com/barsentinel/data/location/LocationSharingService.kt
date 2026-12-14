@@ -225,6 +225,11 @@ class LocationSharingService : Service() {
                 }
                 continue
             }
+            if (envelope.isPractice) {
+                // Practice plans never publish location.
+                store.remove(envelopeId)
+                continue
+            }
             val storedUid = store.advocateUid(envelopeId)
             if (storedUid != null && storedUid != envelope.ownerId) {
                 // Another account's envelope: drop our switch, never

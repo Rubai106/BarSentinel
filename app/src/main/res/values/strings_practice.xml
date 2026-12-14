@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="practice_badge">Practice</string>
+    <string name="practice_run">Practice run</string>
+    <string name="practice_run_hint">Try the full flow with a practice buddy. Nobody is contacted.</string>
+    <string name="practice_disclosure">Practice — nobody is watching. This does not protect you.</string>
+    <string name="practice_buddy_name">Practice buddy — not a real person</string>
+    <string name="practice_buddy_sub">Not a real person — nobody is watching</string>
+    <string name="practice_send">Send to practice buddy</string>
+    <string name="practice_waiting">Waiting for the practice buddy to accept…</string>
+    <string name="practice_waiting_hint">This stays on this phone. The practice buddy accepts in a few seconds.</string>
+    <string name="practice_accepted">Practice buddy accepted — not a real person</string>
+    <string name="practice_accepted_confirmation">Practice buddy accepted. Nobody is watching.</string>
+    <string name="practice_not_sent">Not sent to the practice buddy yet</string>
+    <string name="practice_wizard_hint">This plan is practice only. It stays on this phone and nobody is contacted.</string>
+    <string name="practice_saved">Practice plan saved</string>
+    <string name="practice_second_contact_note">Practice: no second contact is needed. Nobody is contacted.</string>
+    <string name="practice_delete">Delete practice plan</string>
+    <string name="practice_delete_hint">Deletes this practice plan and its records on this phone.</string>
+    <string name="practice_event_accepted">Practice buddy accepted</string>
+    <string name="practice_sos_own">Practice SMS goes only to your own number.</string>
+    <string name="practice_sos_none">No own number is set, so no text will be sent. A real SOS would send to your buddy and trusted contacts.</string>
+    <string name="practice_sos_sent_own">Practice SOS sent to your own number only. Nobody else was contacted.</string>
+    <string name="practice_sos_queued_own">Practice SOS text to your own number is queued. Nobody else was contacted.</string>
+    <string name="practice_sos_failed_own">Practice SOS text to your own number could not be sent. Nobody else was contacted.</string>
+    <string name="practice_sos_none_sent">Practice SOS recorded. No text was sent — a real SOS would send to your buddy and trusted contacts.</string>
+    <string name="practice_sos_template">BarSentinel PRACTICE SOS: %1$s needs help. %2$s. %3$s. Location: %4$s. This is a practice run — nobody is watching.</string>
+    <string name="practice_delete_live_hint">Close this practice plan first, then delete it.</string>
+</resources>

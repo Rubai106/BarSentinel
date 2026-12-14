@@ -185,8 +185,20 @@ fun PrecautionsReviewScreen(
 
         // R-05 second contact: collected here, from existing trusted
         // contacts, because the precaution requires a designated
-        // person — save stays blocked until one is chosen.
-        if (result.precautions.any { it.ruleId == "R-05" }) {
+        // person — save stays blocked until one is chosen. A practice
+        // plan designates nobody, so the picker is replaced by the
+        // plain note; the precaution itself stays listed above.
+        if (state.isPractice &&
+            result.precautions.any { it.ruleId == "R-05" }
+        ) {
+            DisclosureRow(
+                icon = Icons.Filled.Info,
+                text = stringResource(R.string.practice_second_contact_note),
+                containerColor = BentoMustardSoft,
+                contentColor = BentoInk
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+        } else if (result.precautions.any { it.ruleId == "R-05" }) {
             BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BentoIconChip(icon = Icons.Filled.Group)
@@ -280,7 +292,13 @@ fun PrecautionsReviewScreen(
                         )
                     } else {
                         Text(
-                            stringResource(R.string.precautions_draft_saved),
+                            stringResource(
+                                if (state.isPractice) {
+                                    R.string.practice_saved
+                                } else {
+                                    R.string.precautions_draft_saved
+                                }
+                            ),
                             color = BentoOnTile,
                             fontSize = 16.sp,
                             lineHeight = 21.sp,
@@ -297,10 +315,11 @@ fun PrecautionsReviewScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 BentoButton(
                     text = stringResource(
-                        if (state.savedRevisionVersion != null) {
-                            R.string.envelope_send_revised_plan
-                        } else {
-                            R.string.envelope_detail_send_to_buddy
+                        when {
+                            state.isPractice -> R.string.practice_send
+                            state.savedRevisionVersion != null ->
+                                R.string.envelope_send_revised_plan
+                            else -> R.string.envelope_detail_send_to_buddy
                         }
                     ),
                     onClick = {

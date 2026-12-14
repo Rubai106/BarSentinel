@@ -33,4 +33,12 @@ interface CompilerDao {
 
     @Query("SELECT * FROM precautions WHERE envelopeId IN (:envelopeIds) ORDER BY envelopeId, envelopeVersion, ruleId")
     suspend fun getPrecautionsForEnvelopes(envelopeIds: List<String>): List<PrecautionEntity>
+
+    /** Practice-plan delete only. */
+    @Query("DELETE FROM compiler_inputs WHERE envelopeId = :envelopeId")
+    suspend fun deleteInputsByEnvelope(envelopeId: String): Int
+
+    /** Practice-plan delete only. */
+    @Query("DELETE FROM precautions WHERE envelopeId = :envelopeId")
+    suspend fun deletePrecautionsByEnvelope(envelopeId: String): Int
 }

@@ -24,6 +24,7 @@ import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.buddy.ProposalStatus
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
+import com.barsentinel.domain.practice.PracticeMode
 import com.barsentinel.domain.timeline.TimelineChain
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -196,6 +197,15 @@ class HomeViewModel(
      * later acceptance by the same buddy on a resent proposal.
      */
     private fun observeProposalFor(envelope: EnvelopeEntity) {
+        // Practice plans have no Firestore proposal to observe; their
+        // acceptance is the local practice row, read in refresh().
+        if (!PracticeMode.usesFirestore(envelope.isPractice)) {
+            proposalJob?.cancel()
+            proposalKey = null
+            observedProposalId = null
+            proposalStatus = null
+            return
+        }
         val key = envelope.id to envelope.version
         val proposalId = settingsStore?.proposalId(envelope.id, envelope.version)
             ?: "${envelope.id}-v${envelope.version}"
@@ -310,6 +320,13 @@ class HomeViewModel(
             } else {
                 _justCheckedIn.value = true
                 refresh()
+                // Practice check-ins stay on this phone: no mirror.
+                if (!PracticeMode.usesFirestore(fresh.isPractice)) {
+                    delay(2_500)
+                    _justCheckedIn.value = false
+                    checkingIn = false
+                    return@launch
+                }
                 // Best-effort mirror merge after the local save: creates
                 // the mirror when none exists yet, and never overwrites
                 // an escalating/SOS mirror status with LIVE.

@@ -662,7 +662,8 @@ class YouViewModel(
                                 createdAtEpochMillis = envelope.createdAtEpochMillis,
                                 ownerId = envelope.ownerId,
                                 buddyId = envelope.buddyId,
-                                secondContactId = envelope.secondContactId
+                                secondContactId = envelope.secondContactId,
+                                isPractice = envelope.isPractice
                             )
                         },
                         timelineEvents = timelineEvents,

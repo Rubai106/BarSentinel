@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plan_next_step_title">পরবর্তী ধাপ</string>
+    <string name="plan_protocol_title">আপনার প্রোটোকল</string>
+    <string name="plan_protocol_empty">এই পরিকল্পনার জন্য কোনো সতর্কতা নেই।</string>
+    <string name="plan_sending">পাঠানো হচ্ছে…</string>
+    <string name="plan_sending_hint">আপনার বাডির কাছে অনুরোধ পাঠানো হচ্ছে। এক মুহূর্ত অ্যাপটি খোলা রাখুন।</string>
+</resources>

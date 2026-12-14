@@ -59,4 +59,11 @@ interface VenueDao {
 
     @Query("DELETE FROM venue_notes WHERE id = :id AND ownerId = :ownerId")
     suspend fun deleteOwned(id: String, ownerId: String): Int
+
+    /** Unlinks notes pointing at a deleted practice plan; the notes stay. */
+    @Query(
+        "UPDATE venue_notes SET linkKind = '', linkedId = NULL " +
+            "WHERE linkedId = :envelopeId AND ownerId = :ownerId"
+    )
+    suspend fun clearLinkToEnvelope(envelopeId: String, ownerId: String): Int
 }

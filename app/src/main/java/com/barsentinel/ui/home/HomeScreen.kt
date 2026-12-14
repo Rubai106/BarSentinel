@@ -82,6 +82,7 @@ import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.components.PracticePill
 import com.barsentinel.ui.components.ProfileAvatar
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoBrick
@@ -96,6 +97,7 @@ import com.barsentinel.ui.theme.BentoSos
 import com.barsentinel.ui.theme.BentoSosDeep
 import com.barsentinel.ui.theme.BentoTealDeep
 import com.barsentinel.ui.theme.BentoSurface
+import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.TextFaint
@@ -108,13 +110,15 @@ import java.time.LocalTime
  * Home dashboard (Direction A): greeting, status hero for every state
  * (escalating included), buddy card, six quick actions, recent activity
  * from the real timeline. Everything shown is real Room state. SOS
- * has its own state-aware card under the hero in every state — armed
- * and red while a plan is live, explained (not faked) while it is
- * not — so it is never hidden inside the plan.
+ * has its own state-aware card under the hero in every state — an
+ * ink tile with a red action while a plan is live, calm and
+ * explained (not faked) while it is not — so it is never hidden
+ * inside the plan.
  */
 @Composable
 fun HomeScreen(
     onStartEnvelope: () -> Unit,
+    onStartPractice: () -> Unit = {},
     onOpenEnvelope: (String) -> Unit,
     onOpenBuddyTab: () -> Unit,
     onOpenYouTab: () -> Unit,
@@ -220,21 +224,9 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     SosNotArmedCard(
                         hint = stringResource(R.string.home_sos_not_armed_hint),
-                        actionLabel = if (current.draftCount > 0) {
-                            stringResource(R.string.home_sos_open_draft_to_arm)
-                        } else {
-                            stringResource(R.string.home_sos_start_to_arm)
-                        },
-                        onAction = {
-                            val draftId = current.draftId
-                            if (current.draftCount > 0 && draftId != null) {
-                                onOpenEnvelope(draftId)
-                            } else if (current.draftCount > 0) {
-                                onOpenPlans()
-                            } else {
-                                onStartEnvelope()
-                            }
-                        }
+                        // The one practice door: no plan live or
+                        // proposed, so a rehearsal can start here.
+                        onPracticeRun = onStartPractice
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     BuddySetupCard(onOpenBuddyTab = onOpenBuddyTab)
@@ -246,14 +238,22 @@ fun HomeScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     SosNotArmedCard(
-                        hint = stringResource(R.string.home_sos_proposed_hint),
-                        actionLabel = stringResource(
-                            R.string.home_sos_open_plan_to_go_live
-                        ),
-                        onAction = { onOpenEnvelope(current.envelope.id) }
+                        hint = if (current.envelope.isPractice) {
+                            stringResource(
+                                R.string.home_sos_practice_proposed_hint
+                            )
+                        } else {
+                            stringResource(R.string.home_sos_proposed_hint)
+                        },
+                        isPractice = current.envelope.isPractice
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    if (current.buddyName.isNullOrBlank()) {
+                    if (current.envelope.isPractice) {
+                        PracticeBuddyCard(
+                            accepted = current.acceptance == "ACCEPTED",
+                            onClick = { onOpenEnvelope(current.envelope.id) }
+                        )
+                    } else if (current.buddyName.isNullOrBlank()) {
                         // Proposed but never sent: the setup card is
                         // the send door, straight to the plan.
                         SendPlanToBuddyCard(
@@ -278,15 +278,25 @@ fun HomeScreen(
                         onOpenEnvelope = { onOpenEnvelope(current.envelope.id) }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    SosArmedCard(onOpenSos = { onOpenSos(current.envelope.id) })
-                    Spacer(modifier = Modifier.height(12.dp))
-                    BuddyCard(
-                        buddyName = current.buddyName,
-                        buddyPhone = current.buddyPhone,
-                        watching = current.acceptance == "ACCEPTED",
-                        declined = current.acceptance == "DECLINED",
-                        onOpenBuddyTab = onOpenBuddyTab
+                    SosArmedCard(
+                        onOpenSos = { onOpenSos(current.envelope.id) },
+                        isPractice = current.envelope.isPractice
                     )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    if (current.envelope.isPractice) {
+                        PracticeBuddyCard(
+                            accepted = current.acceptance == "ACCEPTED",
+                            onClick = { onOpenEnvelope(current.envelope.id) }
+                        )
+                    } else {
+                        BuddyCard(
+                            buddyName = current.buddyName,
+                            buddyPhone = current.buddyPhone,
+                            watching = current.acceptance == "ACCEPTED",
+                            declined = current.acceptance == "DECLINED",
+                            onOpenBuddyTab = onOpenBuddyTab
+                        )
+                    }
                 }
                 is HomeUiState.Escalating -> {
                     EscalatingHero(
@@ -295,13 +305,20 @@ fun HomeScreen(
                         onOpenSos = { onOpenSos(current.envelope.id) }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    BuddyCard(
-                        buddyName = current.buddyName,
-                        buddyPhone = current.buddyPhone,
-                        watching = current.acceptance == "ACCEPTED",
-                        declined = current.acceptance == "DECLINED",
-                        onOpenBuddyTab = onOpenBuddyTab
-                    )
+                    if (current.envelope.isPractice) {
+                        PracticeBuddyCard(
+                            accepted = current.acceptance == "ACCEPTED",
+                            onClick = { onOpenEnvelope(current.envelope.id) }
+                        )
+                    } else {
+                        BuddyCard(
+                            buddyName = current.buddyName,
+                            buddyPhone = current.buddyPhone,
+                            watching = current.acceptance == "ACCEPTED",
+                            declined = current.acceptance == "DECLINED",
+                            onOpenBuddyTab = onOpenBuddyTab
+                        )
+                    }
                 }
             }
 
@@ -465,11 +482,27 @@ private fun ProposedHero(current: HomeUiState.Proposed, onOpenEnvelope: () -> Un
         containerColor = BentoTeal,
         contentColor = BentoOnTile
     ) {
-        BentoPill(
-            text = stringResource(R.string.status_proposed),
-            containerColor = BentoMustardSoft,
-            contentColor = BentoMustardInk
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BentoPill(
+                text = stringResource(R.string.status_proposed),
+                containerColor = BentoMustardSoft,
+                contentColor = BentoMustardInk
+            )
+            if (envelope.isPractice) {
+                Spacer(modifier = Modifier.width(8.dp))
+                PracticePill()
+            }
+        }
+        if (envelope.isPractice) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.practice_disclosure),
+                color = BentoOnTile,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
@@ -508,11 +541,27 @@ private fun LiveHero(
         containerColor = BentoTeal,
         contentColor = BentoOnTile
     ) {
-        BentoPill(
-            text = stringResource(R.string.home_live_plan),
-            containerColor = BentoMustard,
-            contentColor = BentoMustardInk
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BentoPill(
+                text = stringResource(R.string.home_live_plan),
+                containerColor = BentoMustard,
+                contentColor = BentoMustardInk
+            )
+            if (envelope.isPractice) {
+                Spacer(modifier = Modifier.width(8.dp))
+                PracticePill()
+            }
+        }
+        if (envelope.isPractice) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.practice_disclosure),
+                color = BentoOnTile,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
@@ -583,138 +632,223 @@ private fun LiveHero(
 }
 
 /**
- * SOS while a plan is live: the one saturated-red card on Home, one
- * tap from the real SOS flow (category, hold/tap, device-auth gate,
- * cancel window). The button opens that flow — nothing sends from
- * here, and the hint says so.
+ * SOS card, one design in every state so Home reads as one system:
+ * icon chip + title/subtitle header, then a single full-width
+ * [BentoButton] in the same pill shape as the hero's actions.
+ *
+ * Armed: an ink tile under the teal hero — distinct at a glance
+ * without a second saturated block competing with the hero. Red is
+ * concentrated where it means something: the chip and the button.
+ * The button opens the real SOS flow; nothing sends from here.
  */
 @Composable
-private fun SosArmedCard(onOpenSos: () -> Unit) {
+private fun SosArmedCard(onOpenSos: () -> Unit, isPractice: Boolean = false) {
     BentoColumnCard(
         modifier = Modifier.fillMaxWidth(),
-        containerColor = BentoSos,
+        containerColor = BentoInk,
         contentColor = BentoOnTile
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BentoIconChip(
                 icon = Icons.Filled.Emergency,
-                containerColor = BentoSosDeep,
+                containerColor = BentoSos,
                 contentColor = BentoOnTile
             )
             Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                text = stringResource(R.string.home_sos_ready_title),
-                color = BentoOnTile,
-                fontSize = 20.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.home_sos_ready_title),
+                    color = BentoOnTile,
+                    fontSize = 17.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = if (isPractice) {
+                        stringResource(R.string.home_sos_practice_ready_hint)
+                    } else {
+                        stringResource(R.string.home_sos_ready_hint)
+                    },
+                    color = BentoOnTileMuted,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp
+                )
+            }
+            if (isPractice) {
+                Spacer(modifier = Modifier.width(10.dp))
+                PracticePill()
+            }
         }
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = stringResource(R.string.home_sos_ready_hint),
-            color = BentoOnTileMuted,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
-        )
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
         BentoButton(
             text = stringResource(R.string.envelope_detail_sos),
             onClick = onOpenSos,
-            containerColor = BentoSurface,
-            contentColor = BentoSos
+            containerColor = BentoSos,
+            contentColor = BentoOnTile
         )
     }
 }
 
 /**
- * SOS while no plan is live: plainly not armed, what it will do once
- * armed as structured icon rows, and one tap towards arming it
- * (start a plan, open the draft, or open the proposed plan to send
- * it and go live). No demo, no fake armed state: the card stays
- * white and only the SOS chip carries the red.
+ * SOS while no plan is live: calm white card, muted chip — nothing
+ * is armed, so nothing here is red. What SOS will do is a row of
+ * summary chips, not a five-row list taller than the hero. There
+ * is deliberately no "start/open plan" button: the hero directly
+ * above already carries that action. The card's only action, in
+ * the no-plan state, is the practice run.
  */
 @Composable
 private fun SosNotArmedCard(
     hint: String,
-    actionLabel: String,
-    onAction: () -> Unit
+    isPractice: Boolean = false,
+    onPracticeRun: (() -> Unit)? = null
 ) {
     BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BentoIconChip(
                 icon = Icons.Filled.Emergency,
-                containerColor = BentoBrickSoft,
-                contentColor = BentoBrick
+                containerColor = BentoSurfaceMuted,
+                contentColor = TextMuted
             )
             Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.home_sos_not_armed_title),
+                    color = TextPrimary,
+                    fontSize = 17.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = hint,
+                    color = TextMuted,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp
+                )
+            }
+            if (isPractice) {
+                Spacer(modifier = Modifier.width(10.dp))
+                PracticePill()
+            }
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        EyebrowLabel(stringResource(R.string.home_sos_what_title))
+        Spacer(modifier = Modifier.height(8.dp))
+        SosWhatChips(isPractice = isPractice)
+        if (onPracticeRun != null) {
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = stringResource(R.string.home_sos_not_armed_title),
-                color = TextPrimary,
-                fontSize = 17.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.weight(1f)
+                text = stringResource(R.string.practice_run_hint),
+                color = TextMuted,
+                fontSize = 13.sp,
+                lineHeight = 17.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            BentoButton(
+                text = stringResource(R.string.practice_run),
+                onClick = onPracticeRun,
+                containerColor = BentoMustard,
+                contentColor = BentoMustardInk
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = hint,
-            color = TextMuted,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
+    }
+}
+
+/** The practice buddy on Home: labelled, never a call/message door. */
+@Composable
+private fun PracticeBuddyCard(accepted: Boolean, onClick: () -> Unit) {
+    BentoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        BentoIconChip(
+            icon = Icons.Filled.Group,
+            containerColor = BentoMustardSoft,
+            contentColor = BentoMustardInk
         )
-        Spacer(modifier = Modifier.height(16.dp))
-        EyebrowLabel(stringResource(R.string.home_sos_what_title))
-        Spacer(modifier = Modifier.height(6.dp))
-        SosWhatRow(
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.practice_buddy_name),
+                color = TextPrimary,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = if (accepted) {
+                    stringResource(R.string.practice_accepted)
+                } else {
+                    stringResource(R.string.practice_buddy_sub)
+                },
+                color = TextMuted,
+                fontSize = 13.sp,
+                lineHeight = 17.sp
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        PracticePill()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SosWhatChips(isPractice: Boolean) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        SosWhatChip(
             icon = Icons.Filled.Lock,
-            text = stringResource(R.string.home_sos_what_confirm)
+            text = stringResource(R.string.home_sos_chip_confirm)
         )
-        SosWhatRow(
+        SosWhatChip(
             icon = Icons.Filled.Message,
-            text = stringResource(R.string.home_sos_what_sms)
+            text = if (isPractice) {
+                stringResource(R.string.home_sos_chip_sms_practice)
+            } else {
+                stringResource(R.string.home_sos_chip_sms)
+            }
         )
-        SosWhatRow(
+        SosWhatChip(
             icon = Icons.Filled.Place,
-            text = stringResource(R.string.home_sos_what_location)
+            text = stringResource(R.string.home_sos_chip_location)
         )
-        SosWhatRow(
+        SosWhatChip(
             icon = Icons.Filled.Mic,
-            text = stringResource(R.string.home_sos_what_recording)
+            text = stringResource(R.string.home_sos_chip_recording)
         )
-        SosWhatRow(
+        SosWhatChip(
             icon = Icons.Filled.Call,
-            text = stringResource(R.string.home_sos_what_999)
+            text = stringResource(R.string.home_sos_chip_999)
         )
-        Spacer(modifier = Modifier.height(14.dp))
-        BentoButton(text = actionLabel, onClick = onAction)
     }
 }
 
 @Composable
-private fun SosWhatRow(icon: ImageVector, text: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun SosWhatChip(icon: ImageVector, text: String) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = BentoSurfaceMuted
     ) {
-        BentoIconChip(
-            icon = icon,
-            containerColor = BentoTealSoft,
-            contentColor = BentoTeal
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = text,
-            color = TextSecondary,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            modifier = Modifier.weight(1f)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = TextMuted,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = text,
+                color = TextSecondary,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 
@@ -730,6 +864,18 @@ private fun EscalatingHero(
         containerColor = BentoSos,
         contentColor = BentoOnTile
     ) {
+        if (envelope.isPractice) {
+            PracticePill()
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.practice_disclosure),
+                color = BentoOnTile,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
         Text(
             text = "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
             color = BentoOnTile,

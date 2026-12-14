@@ -81,6 +81,7 @@ class BarSentinelApp : Application(), Configuration.Provider {
                         .first().firstOrNull()
                 }.getOrNull()
                 envelope != null &&
+                    !envelope.isPractice &&
                     envelope.status == EnvelopeLifecycle.LIVE &&
                     envelope.ownerId == uid
             }

@@ -40,6 +40,7 @@ import com.barsentinel.domain.compiler.VenueFamiliarity
 import com.barsentinel.domain.envelope.EnvelopeVersionData
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
 import com.barsentinel.domain.envelope.PlanSchedule
+import com.barsentinel.domain.practice.PracticeMode
 import com.barsentinel.domain.envelope.nextVersion
 import com.barsentinel.domain.timeline.TimelineChain
 import com.barsentinel.di.AppContainer
@@ -89,12 +90,22 @@ data class CompileUiState(
     /** Designated second contact (R-05), chosen on the review page. */
     val secondContactId: String? = null,
     /** Schedule validation failure for the current answers, if any. */
-    val scheduleError: PlanSchedule.Error? = null
+    val scheduleError: PlanSchedule.Error? = null,
+    /**
+     * Practice run: the saved plan is practice (sentinel buddy, stays
+     * on this phone). From the route for a fresh run, or from the
+     * envelope being revised — a revision never converts either way.
+     */
+    val isPractice: Boolean = false
 ) {
-    /** R-05 fired and no second contact is designated yet: save is blocked. */
+    /** R-05 fired and no second contact is designated yet: save is blocked. Practice needs none. */
     val secondContactRequired: Boolean
-        get() = result?.precautions?.any { it.ruleId == "R-05" } == true &&
-            secondContactId == null
+        get() = PracticeMode.secondContactRequired(
+            isPractice = isPractice,
+            hasSecondContactRule =
+                result?.precautions?.any { it.ruleId == "R-05" } == true,
+            secondContactDesignated = secondContactId != null
+        )
 }
 
 /** Why a revision save was refused, as a typed code — never string-matched. */
@@ -117,7 +128,9 @@ class CompileViewModel(
     private val settingsStore: SettingsStore? = null,
     private val buddyRepository: BuddyRepository? = null,
     private val contactDao: ContactDao? = null,
-    private val appContext: Context? = null
+    private val appContext: Context? = null,
+    /** True when this run was opened as a practice run (Home's one door). */
+    private val practiceRun: Boolean = false
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CompileUiState())
@@ -152,6 +165,9 @@ class CompileViewModel(
                 restoredDraft = hasAnything,
                 dismissals = draftStore.loadDismissals(),
                 isRevision = revisingEnvelopeId != null,
+                // A revision takes practice-ness from its envelope
+                // (loaded below), never from the route.
+                isPractice = practiceRun && revisingEnvelopeId == null,
                 scheduleError = scheduleErrorFor(answers)
             )
         }
@@ -205,6 +221,7 @@ class CompileViewModel(
                         )
                     )
                     current.copy(
+                        isPractice = latest.isPractice,
                         revisionBlocked = latest.status !in REVISABLE_STATUSES,
                         answers = answers,
                         scheduleError = scheduleErrorFor(answers),
@@ -498,15 +515,25 @@ class CompileViewModel(
                             graceMinutes = 10,
                             tier = result.tier.name,
                             rulesetVersion = result.rulesetVersion,
-                            buddyId = null,
+                            // Practice plans carry the sentinel buddy
+                            // from creation, so the data itself says
+                            // nobody real is involved. No second
+                            // contact is designated for practice.
+                            buddyId = if (current.isPractice) {
+                                PracticeMode.BUDDY_ID
+                            } else {
+                                null
+                            },
                             secondContactId = if (
+                                !current.isPractice &&
                                 result.precautions.any { it.ruleId == "R-05" }
                             ) {
                                 current.secondContactId
                             } else {
                                 null
                             },
-                            createdAtEpochMillis = now
+                            createdAtEpochMillis = now,
+                            isPractice = current.isPractice
                         )
                     )
                     compilerDao.insertInput(
@@ -538,13 +565,25 @@ class CompileViewModel(
                             )
                         }
                     )
-                    timelineWriter.recordDraftCreated(
-                        envelopeId = envelopeId,
-                        tier = result.tier.name,
-                        rulesetVersion = result.rulesetVersion,
-                        intervalMinutes = result.intervalMinutes,
-                        timestampEpochMillis = now
-                    )
+                    if (current.isPractice) {
+                        timelineWriter.recordEvent(
+                            envelopeId = envelopeId,
+                            eventType = TimelineChain.DRAFT_CREATED,
+                            canonicalPayload = TimelineChain.statusPayload(
+                                "DRAFT",
+                                "Practice plan created — nobody is watching"
+                            ),
+                            timestampEpochMillis = now
+                        )
+                    } else {
+                        timelineWriter.recordDraftCreated(
+                            envelopeId = envelopeId,
+                            tier = result.tier.name,
+                            rulesetVersion = result.rulesetVersion,
+                            intervalMinutes = result.intervalMinutes,
+                            timestampEpochMillis = now
+                        )
+                    }
                 }
                 // The anchor is recorded only after the transaction has
                 // committed (in onSuccess below): SharedPreferences is
@@ -595,6 +634,7 @@ class CompileViewModel(
                 var revisedVersion = 0
                 var revisedEnd = 0L
                 var revisedGrace = 0
+                var wasPractice = false
                 // Re-read the latest version inside the transaction and
                 // guard on it: owner must be the signed-in advocate and
                 // only DRAFT/PROPOSED/LIVE may be revised. Refusals are
@@ -613,14 +653,21 @@ class CompileViewModel(
                     wasLive = latest.status == EnvelopeLifecycle.LIVE
                     wasProposed = latest.status == EnvelopeLifecycle.PROPOSED
                     revisedGrace = latest.graceMinutes
+                    wasPractice = latest.isPractice
 
                     val newArea = current.answers.areaLabel.trim()
                     val newStart = current.answers.startEpochMillis!!
                     val newEnd = current.answers.endEpochMillis!!
                     revisedEnd = newEnd
-                    val secondContactId = current.secondContactId
-                        ?: latest.secondContactId
-                    if (result.precautions.any { it.ruleId == "R-05" } &&
+                    // Practice designates nobody: no second contact
+                    // is carried into a revised practice version.
+                    val secondContactId = if (latest.isPractice) {
+                        null
+                    } else {
+                        current.secondContactId ?: latest.secondContactId
+                    }
+                    if (!latest.isPractice &&
+                        result.precautions.any { it.ruleId == "R-05" } &&
                         secondContactId != null &&
                         secondContactId == latest.buddyId
                     ) {
@@ -676,7 +723,9 @@ class CompileViewModel(
                         ?: (newArea != latest.areaLabel ||
                             newStart != latest.startEpochMillis ||
                             newEnd != latest.expectedEndEpochMillis)
-                    if (secondContactId != latest.secondContactId) {
+                    if (!latest.isPractice &&
+                        secondContactId != latest.secondContactId
+                    ) {
                         material = true
                     }
 
@@ -698,7 +747,9 @@ class CompileViewModel(
                         areaLabel = newArea,
                         startEpochMillis = newStart,
                         expectedEndEpochMillis = newEnd,
-                        secondContactId = if (
+                        secondContactId = if (latest.isPractice) {
+                            null
+                        } else if (
                             result.precautions.any { it.ruleId == "R-05" }
                         ) {
                             secondContactId
@@ -779,7 +830,9 @@ class CompileViewModel(
                 // committed: SharedPreferences is not part of the Room
                 // transaction, so recording it inside could leave it
                 // pointing at an event that was rolled back.
-                if (wasLive && material) {
+                // Practice never touches Firestore: no mirror to
+                // clear or update, and no location was ever shared.
+                if (!wasPractice && wasLive && material) {
                     // Demoted to PROPOSED: the mirror must clear its
                     // location fields explicitly or the rules reject a
                     // PROPOSED mirror carrying coordinates, and sharing
@@ -812,7 +865,9 @@ class CompileViewModel(
                             context, envelopeId
                         )
                     }
-                } else if (wasLive || (wasProposed && material)) {
+                } else if (!wasPractice &&
+                    (wasLive || (wasProposed && material))
+                ) {
                     // Non-material LIVE: buddy keeps watching, expected
                     // end moves, location fields omitted so sharing is
                     // untouched. Material PROPOSED: status stays
@@ -909,7 +964,8 @@ private fun EnvelopeEntity.toVersionData(): EnvelopeVersionData = EnvelopeVersio
     rulesetVersion = rulesetVersion,
     buddyId = buddyId,
     secondContactId = secondContactId,
-    createdAtEpochMillis = createdAtEpochMillis
+    createdAtEpochMillis = createdAtEpochMillis,
+    isPractice = isPractice
 )
 
 private fun EnvelopeVersionData.toEnvelopeEntity(): EnvelopeEntity = EnvelopeEntity(
@@ -928,7 +984,8 @@ private fun EnvelopeVersionData.toEnvelopeEntity(): EnvelopeEntity = EnvelopeEnt
     rulesetVersion = rulesetVersion,
     buddyId = buddyId,
     secondContactId = secondContactId,
-    createdAtEpochMillis = createdAtEpochMillis
+    createdAtEpochMillis = createdAtEpochMillis,
+    isPractice = isPractice
 )
 
 private val REVISABLE_STATUSES = setOf("DRAFT", "PROPOSED", "LIVE")
@@ -938,7 +995,8 @@ class CompileViewModelFactory(
     private val draftStore: CompileDraftStore,
     private val container: AppContainer,
     private val revisionStore: RevisionStore? = null,
-    private val appContext: Context? = null
+    private val appContext: Context? = null,
+    private val practiceRun: Boolean = false
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -957,7 +1015,8 @@ class CompileViewModelFactory(
             container.settingsStore,
             container.buddyRepository,
             container.contactDao,
-            appContext
+            appContext,
+            practiceRun
         ) as T
     }
 }

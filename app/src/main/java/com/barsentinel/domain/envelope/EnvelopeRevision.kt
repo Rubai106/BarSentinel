@@ -31,7 +31,9 @@ data class EnvelopeVersionData(
     val rulesetVersion: String,
     val buddyId: String?,
     val secondContactId: String?,
-    val createdAtEpochMillis: Long
+    val createdAtEpochMillis: Long,
+    /** Practice plans stay practice across revisions; never converted either way. */
+    val isPractice: Boolean = false
 )
 
 /**
@@ -76,5 +78,6 @@ fun nextVersion(
     rulesetVersion = result.rulesetVersion,
     buddyId = previous.buddyId,
     secondContactId = secondContactId,
-    createdAtEpochMillis = now
+    createdAtEpochMillis = now,
+    isPractice = previous.isPractice
 )

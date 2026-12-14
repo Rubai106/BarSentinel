@@ -6,7 +6,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Room database (spec §13), version 6. Schema export is on and the
+ * Room database (spec §13), version 7. Schema export is on and the
  * build passes room.schemaLocation to KSP (app/schemas), but no
  * generated schema JSON is committed yet — app/schemas holds only
  * .gitkeep, and the JSON can only be produced by a real Room/KSP
@@ -27,6 +27,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * MIGRATION_5_6 appends after it — the same positions as the
  * entity. The v6 columns are nullable REAL with no default,
  * matching the entity's Double? fields with no defaultValue.
+ * MIGRATION_6_7 appends envelopes.isPractice INTEGER NOT NULL
+ * DEFAULT 0 as the last column, matching EnvelopeEntity's last
+ * field with @ColumnInfo(defaultValue = "0").
  *
  * Migrations are additive where possible; the timeline hash chain and
  * vault must survive every upgrade intact (v5 never touches
@@ -47,7 +50,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         IncidentRecordEntity::class,
         VenueNoteEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class BarSentinelDatabase : RoomDatabase() {
@@ -163,6 +166,24 @@ abstract class BarSentinelDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE venue_notes ADD COLUMN latitude REAL")
                 db.execSQL("ALTER TABLE venue_notes ADD COLUMN longitude REAL")
+            }
+        }
+
+        /**
+         * v6 -> v7 (14 Dec 2026, practice mode): envelopes gains
+         * isPractice. Existing plans are real plans, so every row
+         * gets 0; a practice plan is only ever created as one.
+         * Additive only — no other table is touched, so the
+         * timeline hash chain and vault survive exactly as they
+         * were. The builder must register this migration
+         * (AppContainer.addMigrations) or Room will refuse the
+         * upgrade.
+         */
+        val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE envelopes ADD COLUMN isPractice INTEGER NOT NULL DEFAULT 0"
+                )
             }
         }
 

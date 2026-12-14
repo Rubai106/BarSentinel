@@ -14,7 +14,8 @@ object Routes {
     const val VAULT = "vault"
     /** Optional expand arg: "you?expand=contacts" opens trusted contacts. */
     const val YOU = "you?expand={expand}"
-    const val COMPILE = "compile"
+    /** Optional practice arg: "compile?practice=true" starts a practice run. */
+    const val COMPILE = "compile?practice={practice}"
     const val ENVELOPE_DETAIL = "envelope/{envelopeId}"
     const val INVALIDATION_DIFF = "invalidation/{envelopeId}"
     /** SOS takes an optional envelope id: "sos" alone still matches (nullable arg). */
@@ -35,6 +36,8 @@ object Routes {
     const val VENUE_DETAIL = "venue/{venueId}"
     const val VENUE_FORM = "venue/form/{venueId}"
 
+    fun compile(practice: Boolean = false) =
+        if (practice) "compile?practice=true" else "compile"
     fun you(expand: String? = null) =
         if (expand.isNullOrBlank()) "you" else "you?expand=$expand"
     fun sos(envelopeId: String? = null) =

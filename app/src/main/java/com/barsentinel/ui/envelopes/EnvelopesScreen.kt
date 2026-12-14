@@ -64,6 +64,7 @@ import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.components.EyebrowLabel
 import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.PracticePill
 import com.barsentinel.ui.engagementLabel
 import com.barsentinel.ui.formatAppDateTime
 import com.barsentinel.ui.statusLabel
@@ -517,6 +518,10 @@ private fun PlanCard(
                 containerColor = palette.pillContainer,
                 contentColor = palette.pillContent
             )
+            if (envelope.isPractice) {
+                Spacer(modifier = Modifier.width(8.dp))
+                PracticePill()
+            }
             Spacer(modifier = Modifier.weight(1f))
             MetaChip(
                 text = stringResource(R.string.common_version, envelope.version),
@@ -801,6 +806,26 @@ private fun BuddyBlock(
 ) {
     val isPast = envelope.status == "CLOSED_SAFE" ||
         envelope.status == "CLOSED_SOS" || envelope.status == "EXPIRED"
+    if (envelope.isPractice) {
+        // Labelled everywhere: practice buddy, not a real person,
+        // with the recorded local state as the chip.
+        Spacer(modifier = Modifier.height(12.dp))
+        BuddyRow(
+            palette = palette,
+            buddyName = stringResource(R.string.practice_buddy_name),
+            subtitle = stringResource(R.string.practice_disclosure),
+            chipText = when (detail.sendState) {
+                PlanSendState.ACCEPTED ->
+                    stringResource(R.string.plans14_chip_accepted)
+                PlanSendState.SENT_WAITING ->
+                    stringResource(R.string.plans14_chip_waiting)
+                else -> null
+            },
+            chipContainer = BentoMustardSoft,
+            chipContent = BentoMustardInk
+        )
+        return
+    }
     when (detail.sendState) {
         PlanSendState.NOT_SENT -> {
             Spacer(modifier = Modifier.height(12.dp))
@@ -1001,7 +1026,7 @@ private fun BuddyRow(
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))

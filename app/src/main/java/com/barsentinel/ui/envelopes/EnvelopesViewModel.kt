@@ -11,6 +11,7 @@ import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.settings.SettingsStore
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
+import com.barsentinel.domain.practice.PracticeMode
 import com.barsentinel.di.AppContainer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,7 +81,11 @@ class EnvelopesViewModel(
                 envelopeDao.getLatestVersionsForOwner(uid).collect { envelopes ->
                     val unsent = envelopes.filter { envelope ->
                         envelope.status == EnvelopeLifecycle.DRAFT ||
-                            (envelope.status == EnvelopeLifecycle.PROPOSED &&
+                            // A practice plan is sent locally; it has
+                            // no proposal id and is never "unsent"
+                            // once proposed.
+                            (!envelope.isPractice &&
+                                envelope.status == EnvelopeLifecycle.PROPOSED &&
                                 settingsStore?.proposalId(
                                     envelope.id, envelope.version
                                 ) == null)
@@ -128,13 +133,24 @@ class EnvelopesViewModel(
                 val sendState = when {
                     latestDecision == "ACCEPTED" -> PlanSendState.ACCEPTED
                     latestDecision == "DECLINED" -> PlanSendState.DECLINED
+                    // Sent to the practice buddy, waiting on this phone.
+                    envelope.isPractice &&
+                        envelope.status == EnvelopeLifecycle.PROPOSED &&
+                        PracticeMode.isPracticeBuddy(envelope.buddyId) ->
+                        PlanSendState.SENT_WAITING
                     envelope.id in unsentIds -> PlanSendState.NOT_SENT
                     settingsStore?.proposalId(envelope.id, envelope.version) != null ->
                         PlanSendState.SENT_WAITING
                     else -> PlanSendState.NONE
                 }
                 envelope.id to PlanCardDetail(
-                    buddyName = envelope.buddyId?.let { contactNames[it] },
+                    // The practice sentinel is not a contact; the
+                    // card labels it practice instead of naming it.
+                    buddyName = if (envelope.isPractice) {
+                        null
+                    } else {
+                        envelope.buddyId?.let { contactNames[it] }
+                    },
                     sendState = sendState,
                     checkInCount = ownCheckIns.size,
                     lastCheckInEpochMillis =

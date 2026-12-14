@@ -117,6 +117,7 @@ import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.buddy.PhoneNormalization
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
+import com.barsentinel.domain.practice.PracticeMode
 import com.barsentinel.domain.settings.SosConfirmationMode
 import com.barsentinel.domain.sos.AudioRecording
 import com.barsentinel.domain.sos.AudioStopReason
@@ -165,6 +166,7 @@ import com.barsentinel.ui.components.LoadingRow
 import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.components.FactRow
 import com.barsentinel.ui.components.DisclosureRow
+import com.barsentinel.ui.components.PracticeBanner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -382,14 +384,32 @@ class SosViewModel(
         }
     }
 
+    /** The advocate's own number: profile first, then the per-account setting. */
+    private suspend fun ownPhone(envelope: EnvelopeEntity): String? =
+        userDao.getById(envelope.ownerId)?.phone?.takeIf { it.isNotBlank() }
+            ?: settingsStore.ownPhone(envelope.ownerId).takeIf { it.isNotBlank() }
+
     private fun loadRecipientCount(envelope: EnvelopeEntity) {
         viewModelScope.launch {
-            val buddy = envelope.buddyId?.let { contactDao.getByIdOwned(it, envelope.ownerId) }
-            val contacts = contactDao.getAllForOwnerList(envelope.ownerId)
-            val count = resolveSosRecipients(
-                buddy?.name, buddy?.phone,
-                contacts.map { SosRecipient(it.name, it.phone) }
-            ).size
+            val count = if (envelope.isPractice) {
+                // Practice texts only the advocate's own number, or
+                // nobody. Contacts are not even read.
+                PracticeMode.sosRecipients(
+                    isPractice = true,
+                    ownName = "",
+                    ownPhone = ownPhone(envelope),
+                    realRecipients = emptyList()
+                ).size
+            } else {
+                val buddy = envelope.buddyId?.let {
+                    contactDao.getByIdOwned(it, envelope.ownerId)
+                }
+                val contacts = contactDao.getAllForOwnerList(envelope.ownerId)
+                resolveSosRecipients(
+                    buddy?.name, buddy?.phone,
+                    contacts.map { SosRecipient(it.name, it.phone) }
+                ).size
+            }
             _state.update { it.copy(recipientCount = count) }
         }
     }
@@ -401,7 +421,15 @@ class SosViewModel(
 
     private fun loadBuddy(envelope: EnvelopeEntity) {
         viewModelScope.launch {
-            val buddy = envelope.buddyId?.let { buddyId -> contactDao.getByIdOwned(buddyId, envelope.ownerId) }
+            // The practice sentinel is not a contact; the screen
+            // labels it practice instead of naming a buddy.
+            val buddy = if (envelope.isPractice) {
+                null
+            } else {
+                envelope.buddyId?.let { buddyId ->
+                    contactDao.getByIdOwned(buddyId, envelope.ownerId)
+                }
+            }
             _state.update { it.copy(buddyName = buddy?.name) }
         }
     }
@@ -525,8 +553,17 @@ class SosViewModel(
         val currentEnvelope = currentState.envelope
         if (currentEnvelope == null) return
         if (currentState.lockState != LockState.READY) return
-        if (currentState.smsPermissionGranted != true) return
-        if ((currentState.recipientCount ?: 0) <= 0) return
+        // A practice SOS with no own number sends no text, so it
+        // needs no SMS permission and no recipient to arm; every
+        // other guard (lock, auth, cancel window) is unchanged.
+        val practiceNoText = currentEnvelope.isPractice &&
+            currentState.recipientCount == 0
+        if (currentState.smsPermissionGranted != true && !practiceNoText) return
+        if (!PracticeMode.canArmSos(
+                currentEnvelope.isPractice,
+                currentState.recipientCount ?: 0
+            )
+        ) return
         if (currentState.isBusy || currentState.phase != SosPhase.IDLE) return
         if (!machine.startHold(System.currentTimeMillis())) return
         _state.update { it.copy(phase = SosPhase.HOLDING, holdProgress = 0f, error = null, confirmation = null) }
@@ -564,8 +601,17 @@ class SosViewModel(
         val currentEnvelope = currentState.envelope
         if (currentEnvelope == null) return
         if (currentState.lockState != LockState.READY) return
-        if (currentState.smsPermissionGranted != true) return
-        if ((currentState.recipientCount ?: 0) <= 0) return
+        // A practice SOS with no own number sends no text, so it
+        // needs no SMS permission and no recipient to arm; every
+        // other guard (lock, auth, cancel window) is unchanged.
+        val practiceNoText = currentEnvelope.isPractice &&
+            currentState.recipientCount == 0
+        if (currentState.smsPermissionGranted != true && !practiceNoText) return
+        if (!PracticeMode.canArmSos(
+                currentEnvelope.isPractice,
+                currentState.recipientCount ?: 0
+            )
+        ) return
         if (currentState.isBusy || currentState.phase != SosPhase.IDLE) return
         if (!machine.tapToAuthenticate(System.currentTimeMillis())) return
         _state.update { it.copy(phase = SosPhase.AUTHENTICATING, holdProgress = 0f, error = null, confirmation = null, authRequested = true) }
@@ -640,7 +686,9 @@ class SosViewModel(
         val currentEnvelope = currentState.envelope
         if (currentEnvelope == null) return
         if (machine.phase != SosPhase.ARMED) return
-        if (currentState.smsPermissionGranted != true) {
+        val practiceNoText = currentEnvelope.isPractice &&
+            currentState.recipientCount == 0
+        if (currentState.smsPermissionGranted != true && !practiceNoText) {
             // Permission was revoked after arming: do not send, do not record.
             countdownJob?.cancel()
             if (machine.cancel()) {
@@ -668,17 +716,43 @@ class SosViewModel(
                 signedInUser != null -> userDao.getById(signedInUser.uid)?.displayName ?: "Advocate"
                 else -> "Advocate"
             }
-            val buddy = currentEnvelope.buddyId?.let { buddyId -> contactDao.getByIdOwned(buddyId, currentEnvelope.ownerId) }
-            val trustedContacts = contactDao.getAllForOwnerList(currentEnvelope.ownerId)
+            val isPractice = currentEnvelope.isPractice
+            // Practice: contacts are not even read. The only possible
+            // recipient is the advocate's own number.
+            val buddy = if (isPractice) {
+                null
+            } else {
+                currentEnvelope.buddyId?.let { buddyId ->
+                    contactDao.getByIdOwned(buddyId, currentEnvelope.ownerId)
+                }
+            }
+            val trustedContacts = if (isPractice) {
+                emptyList()
+            } else {
+                contactDao.getAllForOwnerList(currentEnvelope.ownerId)
+            }
             val trustedRecipients = trustedContacts.map { contact ->
                 SosRecipient(name = contact.name, phoneNormalized = contact.phone)
             }
-            val recipients = resolveSosRecipients(buddy?.name, buddy?.phone, trustedRecipients)
+            val recipients = PracticeMode.sosRecipients(
+                isPractice = isPractice,
+                ownName = advocateName,
+                ownPhone = if (isPractice) ownPhone(currentEnvelope) else null,
+                realRecipients = resolveSosRecipients(
+                    buddy?.name, buddy?.phone, trustedRecipients
+                )
+            )
             val category = _state.value.category
             val categoryLabel = SOS_CATEGORIES.firstOrNull { it.first == category }
                 ?.second?.let { appContext.getString(it) } ?: category
             val template = SosMessageTemplate(
-                template = appContext.getString(R.string.sos_sms_template),
+                template = appContext.getString(
+                    if (isPractice) {
+                        R.string.practice_sos_template
+                    } else {
+                        R.string.sos_sms_template
+                    }
+                ),
                 locationUnavailable = appContext.getString(
                     R.string.sos_sms_location_unavailable
                 ),
@@ -711,7 +785,8 @@ class SosViewModel(
                 result?.location == null -> "; location unavailable"
                 else -> ""
             }
-            val detail = "SOS $category: ${result?.sentCount ?: 0} of " +
+            val detail = (if (isPractice) "Practice SOS " else "SOS ") +
+                "$category: ${result?.sentCount ?: 0} of " +
                 "${result?.attemptedCount ?: recipients.size} " +
                 "texts sent, ${result?.queuedCount ?: 0} queued, " +
                 "${result?.failedCount ?: 0} failed$locationNote"
@@ -733,8 +808,9 @@ class SosViewModel(
                 }
                 chainHeadAnchor?.put(event.envelopeId, event.sequence, event.eventHash)
             }
-            // Mirror, best effort: a Firestore failure never blocks the local record.
-            runCatching {
+            // Mirror, best effort: a Firestore failure never blocks
+            // the local record. Practice writes no mirror at all.
+            if (PracticeMode.usesFirestore(isPractice)) runCatching {
                 // The mirror read is bounded: offline with nothing cached
                 // the listener never emits, and without the timeout the
                 // send path would hang here and SOS audio/video (which
@@ -791,6 +867,14 @@ class SosViewModel(
             val sentCount = result?.sentCount ?: 0
             val attemptedCount = result?.attemptedCount ?: recipients.size
             val confirmation: UiMessage = when {
+                isPractice && attemptedCount == 0 ->
+                    UiMessage.Res(R.string.practice_sos_none_sent)
+                isPractice && sentCount == attemptedCount ->
+                    UiMessage.Res(R.string.practice_sos_sent_own)
+                isPractice && (result?.queuedCount ?: 0) > 0 ->
+                    UiMessage.Res(R.string.practice_sos_queued_own)
+                isPractice ->
+                    UiMessage.Res(R.string.practice_sos_failed_own)
                 sendThrew -> UiMessage.Res(R.string.sos_send_failed)
                 attemptedCount == 0 -> UiMessage.Res(R.string.sos_no_contacts)
                 sentCount == attemptedCount && sentCount == 1 -> UiMessage.Res(R.string.sos_alert_sent_one)
@@ -1362,17 +1446,26 @@ fun SosScreen(
         runCatching { context.startActivity(intent) }
     }
 
+    val isPractice = envelope?.isPractice == true
+    // Practice with no own number sends no text: no SMS permission
+    // or recipient is needed to rehearse the rest of the flow.
+    val practiceNoText = isPractice && stateValue.recipientCount == 0
+    val smsReady = smsGranted == true || practiceNoText
+    val recipientsReady = envelope != null && PracticeMode.canArmSos(
+        envelope.isPractice, stateValue.recipientCount ?: 0
+    )
+
     val holdEnabled = envelope != null &&
         lockState == LockState.READY &&
-        smsGranted == true &&
-        (stateValue.recipientCount ?: 0) > 0 &&
+        smsReady &&
+        recipientsReady &&
         !stateValue.isBusy &&
         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
 
     val tapEnabled = envelope != null &&
         lockState == LockState.READY &&
-        smsGranted == true &&
-        (stateValue.recipientCount ?: 0) > 0 &&
+        smsReady &&
+        recipientsReady &&
         !stateValue.isBusy &&
         phase == SosPhase.IDLE
 
@@ -1406,6 +1499,16 @@ fun SosScreen(
                     fontWeight = FontWeight.ExtraBold
                 )
                 Spacer(modifier = Modifier.height(16.dp))
+                if (isPractice) {
+                    PracticeBanner(
+                        detail = when (stateValue.recipientCount) {
+                            0 -> stringResource(R.string.practice_sos_none)
+                            null -> null
+                            else -> stringResource(R.string.practice_sos_own)
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
 
                 if (stateValue.isLoading) {
                     LoadingRow(stringResource(R.string.common_loading))
@@ -1426,10 +1529,21 @@ fun SosScreen(
                             icon = Icons.Filled.Description,
                             title = stringResource(R.string.sos_plan_label),
                             value = engagementLabel(liveEnvelope.type) + " · " + liveEnvelope.areaLabel,
-                            showDivider = stateValue.buddyName != null || stateValue.locationApproximate
+                            showDivider = isPractice ||
+                                stateValue.buddyName != null ||
+                                stateValue.locationApproximate
                         )
                         val buddyName = stateValue.buddyName
-                        if (buddyName != null) {
+                        if (isPractice) {
+                            FactRow(
+                                icon = Icons.Filled.Group,
+                                title = stringResource(R.string.envelope_detail_buddy),
+                                value = stringResource(
+                                    R.string.practice_buddy_name
+                                ),
+                                showDivider = stateValue.locationApproximate
+                            )
+                        } else if (buddyName != null) {
                             FactRow(
                                 icon = Icons.Filled.Group,
                                 title = stringResource(R.string.envelope_detail_buddy),
@@ -1470,7 +1584,7 @@ fun SosScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
-                    if (smsGranted == false) {
+                    if (smsGranted == false && !practiceNoText) {
                         MessageRow(
                             icon = Icons.Filled.Sms,
                             title = stringResource(R.string.sos_sms_title),
@@ -1485,7 +1599,7 @@ fun SosScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
-                    if (stateValue.recipientCount == 0 &&
+                    if (!isPractice && stateValue.recipientCount == 0 &&
                         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
                     ) {
                         MessageRow(
@@ -1595,6 +1709,20 @@ fun SosScreen(
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            if (isPractice) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    stringResource(
+                                        R.string.practice_disclosure
+                                    ),
+                                    color = BentoOnTile,
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                             Spacer(modifier = Modifier.height(12.dp))
                             BentoButton(
                                 text = stringResource(R.string.sos_cancel_button),

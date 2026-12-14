@@ -20,4 +20,8 @@ interface CheckInDao {
 
     @Query("SELECT * FROM check_ins WHERE envelopeId IN (:envelopeIds) ORDER BY timestampEpochMillis ASC")
     suspend fun getForEnvelopes(envelopeIds: List<String>): List<CheckInEntity>
+
+    /** Practice-plan delete only (real check-ins are append-only). */
+    @Query("DELETE FROM check_ins WHERE envelopeId = :envelopeId")
+    suspend fun deleteByEnvelope(envelopeId: String): Int
 }

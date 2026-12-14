@@ -35,7 +35,9 @@ data class ExportEnvelope(
     val createdAtEpochMillis: Long,
     val ownerId: String = "",
     val buddyId: String? = null,
-    val secondContactId: String? = null
+    val secondContactId: String? = null,
+    /** Practice plans are exported labelled as practice, never as real cover. */
+    val isPractice: Boolean = false
 )
 
 /** One timeline event, as exported — hashes included, payload as recorded. */
@@ -192,7 +194,8 @@ object ExportBuilder {
             out.append("\"createdAtEpochMillis\":").append(envelope.createdAtEpochMillis).append(",")
             out.append("\"ownerId\":").append(jsonString(envelope.ownerId)).append(",")
             out.append("\"buddyId\":").append(jsonValue(envelope.buddyId)).append(",")
-            out.append("\"secondContactId\":").append(jsonValue(envelope.secondContactId))
+            out.append("\"secondContactId\":").append(jsonValue(envelope.secondContactId)).append(",")
+            out.append("\"isPractice\":").append(envelope.isPractice)
             out.append("}")
         }
         out.append("],")

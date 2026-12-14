@@ -142,7 +142,10 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
             ) {
                 composable(Routes.HOME) {
                     HomeScreen(
-                        onStartEnvelope = { navController.navigate(Routes.COMPILE) },
+                        onStartEnvelope = { navController.navigate(Routes.compile()) },
+                        onStartPractice = {
+                            navController.navigate(Routes.compile(practice = true))
+                        },
                         onOpenEnvelope = { id -> navController.navigate(Routes.envelopeDetail(id)) },
                         onOpenBuddyTab = { switchTab(Routes.BUDDY) },
                         onOpenYouTab = { switchTab(Routes.you()) },
@@ -159,7 +162,7 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                 composable(Routes.ENVELOPES) {
                     EnvelopesScreen(
                         onOpenEnvelope = { id -> navController.navigate(Routes.envelopeDetail(id)) },
-                        onStartEnvelope = { navController.navigate(Routes.COMPILE) }
+                        onStartEnvelope = { navController.navigate(Routes.compile()) }
                     )
                 }
                 composable(Routes.BUDDY) {
@@ -275,8 +278,18 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                         onOpenEvidence = { id -> navController.navigate(Routes.evidenceDetail(id)) }
                     )
                 }
-                composable(Routes.COMPILE) {
+                composable(
+                    Routes.COMPILE,
+                    arguments = listOf(
+                        navArgument("practice") {
+                            type = NavType.BoolType
+                            defaultValue = false
+                        }
+                    )
+                ) { backStackEntry ->
                     CompileFlowScreen(
+                        practice = backStackEntry.arguments
+                            ?.getBoolean("practice") == true,
                         onExit = { navController.popBackStack() },
                         onOpenSavedPlan = { id ->
                             navController.navigate(Routes.envelopeDetail(id))
@@ -300,7 +313,7 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                     InvalidationDiffScreen(
                         envelopeId = envelopeId,
                         onBack = { navController.popBackStack() },
-                        onOpenCompile = { navController.navigate(Routes.COMPILE) }
+                        onOpenCompile = { navController.navigate(Routes.compile()) }
                     )
                 }
                 composable(
@@ -315,7 +328,7 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
                 ) { backStackEntry ->
                     SosScreen(
                         onBack = { navController.popBackStack() },
-                        onStartEnvelope = { navController.navigate(Routes.COMPILE) },
+                        onStartEnvelope = { navController.navigate(Routes.compile()) },
                         envelopeId = backStackEntry.arguments?.getString("envelopeId")
                     )
                 }

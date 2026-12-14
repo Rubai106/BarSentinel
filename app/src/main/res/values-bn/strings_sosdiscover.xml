@@ -7,13 +7,13 @@
     <string name="home_sos_not_armed_title">লাইভ পরিকল্পনার সঙ্গে SOS সক্রিয় হয়</string>
     <string name="home_sos_not_armed_hint">পরিকল্পনা লাইভ থাকলেই SOS সক্রিয় হয়, যাতে আপনার বাডি জানেন কীসের দিকে নজর রাখতে হবে।</string>
     <string name="home_sos_proposed_hint">এই পরিকল্পনা এখনো লাইভ নয়, তাই SOS সক্রিয় নয়। বাডিকে পাঠিয়ে লাইভ করুন — তাহলেই SOS সক্রিয় হবে।</string>
-    <string name="home_sos_start_to_arm">SOS সক্রিয় করতে পরিকল্পনা শুরু করুন</string>
-    <string name="home_sos_open_draft_to_arm">খসড়া খুলে SOS সক্রিয় করুন</string>
-    <string name="home_sos_open_plan_to_go_live">লাইভ করতে পরিকল্পনা খুলুন</string>
     <string name="home_sos_what_title">সক্রিয় হলে SOS যা করে</string>
-    <string name="home_sos_what_confirm">ধরন বেছে নিন, ৩ সেকেন্ড চেপে ধরুন (বা সেট করা থাকলে এক ট্যাপ), নিজেকে নিশ্চিত করুন — তারপর কিছু পাঠানোর আগে বাতিলের সময় চলে</string>
-    <string name="home_sos_what_sms">এই ফোন থেকে আপনার বাডি ও বিশ্বস্ত যোগাযোগদের বার্তা পাঠায় — পৌঁছানো নিশ্চিত নয়</string>
-    <string name="home_sos_what_location">ফোন অবস্থান পেলে বার্তায় আপনার অবস্থান যোগ করে</string>
-    <string name="home_sos_what_recording">মাইক্রোফোন ও ক্যামেরার অনুমতি দিলে অডিও ও ভিডিও আপনার প্রমাণ ভল্টে রেকর্ড করে</string>
-    <string name="home_sos_what_999">৯৯৯ ডায়ালারের বোতাম দেয় — কল আপনাকেই চাপতে হয়</string>
+    <string name="home_sos_chip_confirm">আগে আপনি নিশ্চিত করেন</string>
+    <string name="home_sos_chip_sms">বাডি ও যোগাযোগদের বার্তা</string>
+    <string name="home_sos_chip_sms_practice">শুধু আপনাকে বার্তা</string>
+    <string name="home_sos_chip_location">অবস্থান ভাগ করে</string>
+    <string name="home_sos_chip_recording">ভল্টে রেকর্ড করে</string>
+    <string name="home_sos_chip_999">৯৯৯ ডায়ালার</string>
+    <string name="home_sos_practice_ready_hint">অনুশীলন SOS সক্রিয়। এটি আসল প্রক্রিয়াটি খোলে — আর কারো সঙ্গে যোগাযোগ করা হয় না।</string>
+    <string name="home_sos_practice_proposed_hint">এই অনুশীলন পরিকল্পনা এখনো লাইভ নয়, তাই অনুশীলন SOS সক্রিয় নয়। অনুশীলন বাডির কাছে পাঠিয়ে লাইভ করুন।</string>
 </resources>

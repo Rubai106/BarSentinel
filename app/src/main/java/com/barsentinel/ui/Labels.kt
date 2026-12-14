@@ -85,6 +85,7 @@ fun eventTypeLabel(type: String): String = when (type) {
     "SOS" -> stringResource(R.string.event_sos)
     "BUDDY_CHANGED" -> stringResource(R.string.event_buddy_changed)
     "EXPIRED" -> stringResource(R.string.event_expired)
+    "PRACTICE_ACCEPTED" -> stringResource(R.string.practice_event_accepted)
     else -> prettyStoredName(type)
 }
 

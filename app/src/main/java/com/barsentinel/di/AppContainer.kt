@@ -29,7 +29,8 @@ class AppContainer(context: Context) {
         BarSentinelDatabase.MIGRATION_2_3,
         BarSentinelDatabase.MIGRATION_3_4,
         BarSentinelDatabase.MIGRATION_4_5,
-        BarSentinelDatabase.MIGRATION_5_6
+        BarSentinelDatabase.MIGRATION_5_6,
+        BarSentinelDatabase.MIGRATION_6_7
     ).build()
 
     init {

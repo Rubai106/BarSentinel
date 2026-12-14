@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="practice_badge">অনুশীলন</string>
+    <string name="practice_run">অনুশীলন চালান</string>
+    <string name="practice_run_hint">অনুশীলন বাডি দিয়ে পুরো প্রক্রিয়াটি চেষ্টা করুন। কারো সঙ্গে যোগাযোগ করা হবে না।</string>
+    <string name="practice_disclosure">অনুশীলন — কেউ দেখছে না। এটি আপনাকে রক্ষা করে না।</string>
+    <string name="practice_buddy_name">অনুশীলন বাডি — আসল মানুষ নয়</string>
+    <string name="practice_buddy_sub">আসল মানুষ নয় — কেউ দেখছে না</string>
+    <string name="practice_send">অনুশীলন বাডির কাছে পাঠান</string>
+    <string name="practice_waiting">অনুশীলন বাডির গ্রহণের অপেক্ষায়…</string>
+    <string name="practice_waiting_hint">এটি এই ফোনেই থাকে। অনুশীলন বাডি কয়েক সেকেন্ডে গ্রহণ করবে।</string>
+    <string name="practice_accepted">অনুশীলন বাডি গ্রহণ করেছে — আসল মানুষ নয়</string>
+    <string name="practice_accepted_confirmation">অনুশীলন বাডি গ্রহণ করেছে। কেউ দেখছে না।</string>
+    <string name="practice_not_sent">এখনো অনুশীলন বাডির কাছে পাঠানো হয়নি</string>
+    <string name="practice_wizard_hint">এই পরিকল্পনাটি শুধু অনুশীলনের জন্য। এটি এই ফোনেই থাকে এবং কারো সঙ্গে যোগাযোগ করা হয় না।</string>
+    <string name="practice_saved">অনুশীলন পরিকল্পনা সংরক্ষিত হয়েছে</string>
+    <string name="practice_second_contact_note">অনুশীলন: দ্বিতীয় যোগাযোগের দরকার নেই। কারো সঙ্গে যোগাযোগ করা হয় না।</string>
+    <string name="practice_delete">অনুশীলন পরিকল্পনা মুছুন</string>
+    <string name="practice_delete_hint">এই অনুশীলন পরিকল্পনা ও এই ফোনে থাকা এর রেকর্ড মুছে ফেলে।</string>
+    <string name="practice_event_accepted">অনুশীলন বাডি গ্রহণ করেছে</string>
+    <string name="practice_sos_own">অনুশীলন SMS শুধু আপনার নিজের নম্বরে যাবে।</string>
+    <string name="practice_sos_none">নিজের কোনো নম্বর দেওয়া নেই, তাই কোনো বার্তা পাঠানো হবে না। আসল SOS আপনার বাডি ও বিশ্বস্ত যোগাযোগদের কাছে যেত।</string>
+    <string name="practice_sos_sent_own">অনুশীলন SOS শুধু আপনার নিজের নম্বরে পাঠানো হয়েছে। আর কারো সঙ্গে যোগাযোগ করা হয়নি।</string>
+    <string name="practice_sos_queued_own">আপনার নিজের নম্বরে অনুশীলন SOS বার্তা সারিতে আছে। আর কারো সঙ্গে যোগাযোগ করা হয়নি।</string>
+    <string name="practice_sos_failed_own">আপনার নিজের নম্বরে অনুশীলন SOS বার্তা পাঠানো যায়নি। আর কারো সঙ্গে যোগাযোগ করা হয়নি।</string>
+    <string name="practice_sos_none_sent">অনুশীলন SOS রেকর্ড হয়েছে। কোনো বার্তা পাঠানো হয়নি — আসল SOS আপনার বাডি ও বিশ্বস্ত যোগাযোগদের কাছে যেত।</string>
+    <string name="practice_sos_template">BarSentinel অনুশীলন SOS: %1$s-এর সাহায্য দরকার। %2$s। %3$s। অবস্থান: %4$s। এটি অনুশীলন — কেউ দেখছে না।</string>
+    <string name="practice_delete_live_hint">আগে এই অনুশীলন পরিকল্পনা বন্ধ করুন, তারপর মুছুন।</string>
+</resources>

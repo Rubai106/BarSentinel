@@ -41,6 +41,12 @@ class LocationSharingWorker(
             val envelope = runCatching {
                 container.envelopeDao.getAllVersions(envelopeId).first().firstOrNull()
             }.getOrNull()
+            if (envelope?.isPractice == true) {
+                // Practice plans never share location and have no
+                // mirror: drop any switch, publish nothing.
+                sharingStore.remove(envelopeId)
+                continue
+            }
             val mirror = runCatching {
                 container.buddyRepository.observeMirror(envelopeId).first()
             }.getOrNull()

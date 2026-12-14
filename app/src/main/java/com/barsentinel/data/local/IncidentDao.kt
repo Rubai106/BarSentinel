@@ -33,4 +33,8 @@ interface IncidentDao {
 
     @Query("SELECT * FROM incident_records WHERE ownerId = :ownerId ORDER BY envelopeId ASC")
     suspend fun getAllForOwnerList(ownerId: String): List<IncidentRecordEntity>
+
+    /** Practice-plan delete only. */
+    @Query("DELETE FROM incident_records WHERE envelopeId = :envelopeId AND ownerId = :ownerId")
+    suspend fun deleteByEnvelopeOwned(envelopeId: String, ownerId: String): Int
 }
