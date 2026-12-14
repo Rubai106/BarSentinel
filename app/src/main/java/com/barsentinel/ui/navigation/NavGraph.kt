@@ -75,8 +75,9 @@ fun BarSentinelNavGraph(onSignOut: () -> Unit) {
     // derivedStateOf so the keyboard animation only recomposes this
     // when visibility flips, not on every inset frame.
     val density = LocalDensity.current
-    val imeVisible by remember(density) {
-        derivedStateOf { WindowInsets.ime.getBottom(density) > 0 }
+    val imeInsets = WindowInsets.ime
+    val imeVisible by remember(density, imeInsets) {
+        derivedStateOf { imeInsets.getBottom(density) > 0 }
     }
     val showBottomBar = currentRoute in Routes.bottomNavRoutes && !imeVisible
 
