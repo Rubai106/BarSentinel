@@ -143,6 +143,8 @@ private class PlanActionException(val uiMessage: UiMessage) : Exception()
  * becomes ACCEPTED this screen stops asking for re-acceptance for this
  * version, and when it becomes DECLINED the screen offers to send again.
  */
+private const val PROPOSAL_LOAD_TIMEOUT_MILLIS = 10_000L
+
 class EnvelopeDetailViewModel(
     private val envelopeId: String,
     private val database: BarSentinelDatabase,
