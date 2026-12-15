@@ -94,6 +94,7 @@ import com.barsentinel.data.local.IncidentDao
 import com.barsentinel.data.local.IncidentRecordEntity
 import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.incident.IncidentError
+import com.barsentinel.domain.incident.UnfiledIncident
 import com.barsentinel.domain.incident.IncidentForm
 import com.barsentinel.domain.incident.IncidentNarrativeKeys
 import com.barsentinel.domain.incident.parseNarrativeFields
@@ -429,7 +430,12 @@ class IncidentFormViewModel(
         try {
             val uid = authRepository?.currentUser()?.uid
             val envelope = envelopeDao.getLatestVersion(envelopeId)
-            if (uid == null || envelope == null || envelope.ownerId != uid) {
+            // Unfiled report: no envelope exists by design; the
+            // evidence row keys to the unfiled report id + owner.
+            if (uid == null ||
+                (!UnfiledIncident.isUnfiled(envelopeId) &&
+                    (envelope == null || envelope.ownerId != uid))
+            ) {
                 evidenceDir?.let { File(it, fileName).delete() }
                 showAttachMessage(UiMessage.Res(R.string.flows_incident_error_envelope))
                 return
@@ -505,7 +511,10 @@ class IncidentFormViewModel(
             runCatching {
                 val uid = authRepository?.currentUser()?.uid
                 val envelope = envelopeDao.getLatestVersion(envelopeId)
-                if (envelope == null || uid == null || envelope.ownerId != uid) {
+                val unfiled = UnfiledIncident.isUnfiled(envelopeId)
+                if (uid == null ||
+                    (!unfiled && (envelope == null || envelope.ownerId != uid))
+                ) {
                     _state.update {
                         it.copy(isSaving = false, errors = listOf(IncidentError.ENVELOPE_NOT_FOUND))
                     }
@@ -531,7 +540,7 @@ class IncidentFormViewModel(
                 )
                 val db = database
                 val writer = timelineWriter
-                if (db != null && writer != null) {
+                if (!unfiled && db != null && writer != null) {
                     // Record + timeline event in one transaction; anchor after commit.
                     val event = db.withTransaction {
                         incidentDao.insert(record)
@@ -770,6 +779,16 @@ fun IncidentFormScreen(envelopeId: String, onBack: () -> Unit, onSaved: () -> Un
                     )
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
+                        if (UnfiledIncident.isUnfiled(envelopeId)) {
+                            Text(
+                                stringResource(R.string.incidents_unfiled),
+                                color = BentoOnTile,
+                                fontSize = 16.sp,
+                                lineHeight = 21.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
                         if (state.envelopeType.isNotEmpty()) {
                             Text(
                                 "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}",

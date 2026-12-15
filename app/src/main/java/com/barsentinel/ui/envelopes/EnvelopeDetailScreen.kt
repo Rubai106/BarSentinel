@@ -787,8 +787,8 @@ private fun DetailContent(
         Text(
             "${engagementLabel(envelope.type)} · ${envelope.areaLabel}",
             color = focalTitleColor,
-            fontSize = 26.sp,
-            lineHeight = 32.sp,
+            fontSize = 30.sp,
+            lineHeight = 34.sp,
             fontWeight = FontWeight.ExtraBold
         )
         Spacer(modifier = Modifier.height(6.dp))

@@ -50,6 +50,36 @@ data class Proposal(
 
 const val DEFAULT_GRACE_MINUTES = 30
 
+/**
+ * Firestore rules caps for a proposal payload (docs/firestore.rules
+ * validProposal). A field over its cap is refused PERMISSION_DENIED,
+ * which reads as a rules problem; clamping at the payload boundary
+ * means a long display name or area label can never block a buddy
+ * request. The advocate's own copy in Room is untouched.
+ */
+object ProposalPayloadCaps {
+    const val ADVOCATE_NAME_MAX_LENGTH = 200
+    const val AREA_LABEL_MAX_LENGTH = 500
+    const val TYPE_MAX_LENGTH = 50
+    const val TIER_MAX_LENGTH = 50
+    const val INTERVAL_MIN_MINUTES = 1
+    const val INTERVAL_MAX_MINUTES = 10_080
+    const val GRACE_MIN_MINUTES = 0
+    const val GRACE_MAX_MINUTES = 10_080
+
+    /** This proposal with every rules-capped field inside its cap. */
+    fun clamped(proposal: Proposal): Proposal = proposal.copy(
+        advocateName = proposal.advocateName.take(ADVOCATE_NAME_MAX_LENGTH),
+        envelopeType = proposal.envelopeType.take(TYPE_MAX_LENGTH),
+        areaLabel = proposal.areaLabel.take(AREA_LABEL_MAX_LENGTH),
+        intervalMinutes = proposal.intervalMinutes
+            .coerceIn(INTERVAL_MIN_MINUTES, INTERVAL_MAX_MINUTES),
+        graceMinutes = proposal.graceMinutes
+            ?.coerceIn(GRACE_MIN_MINUTES, GRACE_MAX_MINUTES),
+        tier = proposal.tier.take(TIER_MAX_LENGTH)
+    )
+}
+
 object ProposalStatus {
     const val PENDING = "PENDING"
     const val ACCEPTED = "ACCEPTED"

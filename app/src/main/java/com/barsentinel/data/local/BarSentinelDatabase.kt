@@ -206,9 +206,12 @@ abstract class BarSentinelDatabase : RoomDatabase() {
          * the plan's protocol, the extend guard reads the stored
          * answers, and export carries both.
          *
-         * Residuals a migration cannot reach: evidence FILES the
-         * deleted practice evidence rows named stay on disk (the
-         * vault orphan sweep removes unreferenced files), and
+         * Evidence FILES the deleted practice evidence rows named
+         * are swept by the Room onOpen callback AppContainer
+         * registers (first open after this upgrade; age-guarded,
+         * like the vault orphan sweep);
+         * any younger orphan is removed by that vault sweep later.
+         * Residual a migration cannot reach:
          * per-envelope SharedPreferences entries for a practice
          * plan (chain-head anchor, sharing switch, proposal ids)
          * stay until the account wipe clears them — they name an
@@ -274,7 +277,14 @@ abstract class BarSentinelDatabase : RoomDatabase() {
                         "expectedEndEpochMillis, intervalMinutes, " +
                         "graceMinutes, tier, rulesetVersion, buddyId, " +
                         "secondContactId, createdAtEpochMillis " +
-                        "FROM envelopes WHERE isPractice = 0"
+                        // Zombie edge: an id that ever held a practice
+                        // row is excluded ENTIRELY, even if a real row
+                        // shares the id — its dependent rows were
+                        // already deleted above by id, so copying the
+                        // real row back would resurrect a plan whose
+                        // timeline/vault links are gone.
+                        "FROM envelopes WHERE isPractice = 0 " +
+                        "AND id NOT IN " + practiceIds
                 )
                 db.execSQL("DROP TABLE envelopes")
                 db.execSQL("ALTER TABLE envelopes_new RENAME TO envelopes")

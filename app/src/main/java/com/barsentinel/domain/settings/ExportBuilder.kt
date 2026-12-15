@@ -11,7 +11,7 @@ package com.barsentinel.domain.settings
  * reports, evidence metadata, trusted contacts, venue notes, compiler
  * inputs and precautions (with dismissals), check-ins, acceptances,
  * the profile, plus the app's own settings (including the SOS
- * confirmation mode).
+ * confirmation mode and shake-to-SOS on/off + sensitivity).
  * What is never exported: file bytes (evidence carries the file
  * reference and its SHA-256 hash only), passwords, or any credential.
  * Nothing here leaves the phone on its own — the screen writes the file
@@ -87,7 +87,11 @@ data class ExportSettings(
     /** Nearby-advocates discoverability for this account. */
     val discoverable: Boolean = false,
     /** Whether the discoverability listing shows the phone number. */
-    val discoverableShowPhone: Boolean = false
+    val discoverableShowPhone: Boolean = false,
+    /** Shake-to-SOS opt-in as stored on this phone. */
+    val shakeSosEnabled: Boolean = false,
+    /** Shake-to-SOS sensitivity threshold as stored on this phone. */
+    val shakeSosSensitivity: Float = 0f
 )
 
 /** One venue note, as exported. */
@@ -168,7 +172,9 @@ object ExportBuilder {
         out.append("\"ownPhone\":").append(jsonString(settings.ownPhone)).append(",")
         out.append("\"sosConfirmationMode\":").append(jsonString(settings.sosConfirmationMode)).append(",")
         out.append("\"discoverable\":").append(settings.discoverable).append(",")
-        out.append("\"discoverableShowPhone\":").append(settings.discoverableShowPhone)
+        out.append("\"discoverableShowPhone\":").append(settings.discoverableShowPhone).append(",")
+        out.append("\"shakeSosEnabled\":").append(settings.shakeSosEnabled).append(",")
+        out.append("\"shakeSosSensitivity\":").append(settings.shakeSosSensitivity)
         out.append("},")
         out.append("\"contacts\":[")
         contacts.forEachIndexed { index, contact ->

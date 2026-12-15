@@ -2,37 +2,14 @@
 <resources>
     <!-- Direction A information architecture: five tabs, Home dashboard,
          Buddy tab, You screen. -->
-    <string name="nav_buddy">Buddy</string>
     <string name="nav_you">You</string>
 
-    <string name="home_greeting_morning">Good morning</string>
-    <string name="home_greeting_afternoon">Good afternoon</string>
-    <string name="home_greeting_evening">Good evening</string>
-    <string name="home_greeting_fallback">Advocate</string>
-    <string name="home_live_plan">LIVE PLAN</string>
-    <string name="home_next_checkin">Next check-in in %1$d min · ends %2$s</string>
-    <string name="home_check_in_now">Check in now</string>
-    <string name="home_checked_in">Checked in ✓</string>
-    <string name="home_escalating_hint">SOS is active for this plan. Alerts were sent to your buddy and trusted contacts, but delivery is not guaranteed — call 999 if you are in danger.</string>
-    <string name="home_buddy_watching">%1$s is watching</string>
+    <string name="home_escalating_hint">SOS is active for this plan. Alerting your buddy and trusted contacts was attempted, but delivery is not guaranteed — call 999 if you are in danger.</string>
     <string name="home_buddy_alerted">Alerted if you miss a check-in</string>
     <string name="home_buddy_declined">Declined this plan — pick another buddy</string>
     <string name="home_buddy_call">Call %1$s</string>
     <string name="home_buddy_message">Message %1$s</string>
-    <string name="home_buddy_setup_title">Your buddy</string>
-    <string name="home_buddy_setup_hint">Requests and plans you watch live here</string>
-    <string name="home_quick_emergency">Emergency</string>
-    <string name="home_quick_nearby">Nearby</string>
-    <string name="home_quick_report">Report</string>
-    <string name="home_quick_venues">Venues</string>
-    <string name="home_quick_sos_history">SOS history</string>
-    <string name="home_quick_timeline">Timeline</string>
-    <string name="home_recent_activity">Recent activity</string>
     <string name="home_buddy_not_accepted">Your buddy hasn\'t accepted this plan yet</string>
-    <string name="home_open_sos">Open SOS</string>
-    <string name="home_checkin_overdue">Check-in overdue · ends %1$s</string>
-    <string name="home_checkin_failed">Check-in couldn\'t be saved. Try again.</string>
-    <string name="home_timeline_no_plan">No plan yet. Start a plan first — its timeline will show here.</string>
 
     <string name="buddy_watching_you">WATCHING YOU</string>
     <string name="buddy_nobody_watching">Nobody is watching you right now</string>

@@ -49,8 +49,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra("open_sos", false)) {
+            openSos.value = true
+            // Clear the extra so a later recreation/rotation does
+            // not replay the deep link (C4).
+            intent.removeExtra("open_sos")
+        }
         setIntent(intent)
-        if (intent.getBooleanExtra("open_sos", false)) openSos.value = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Shake flag vs service reconcile from the foreground,
+        // where a foreground-service start is allowed.
+        runCatching {
+            com.barsentinel.data.sos.ShakeSosController.reconcile(this)
+        }
     }
 
     /**
@@ -70,7 +84,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (intent?.getBooleanExtra("open_sos", false) == true) openSos.value = true
+        if (intent?.getBooleanExtra("open_sos", false) == true) {
+            openSos.value = true
+            intent?.removeExtra("open_sos")
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
                 android.graphics.Color.TRANSPARENT,
@@ -97,7 +114,17 @@ class MainActivity : ComponentActivity() {
                             onOpenSosHandled = { openSos.value = false }
                         )
                     }
-                    else -> AuthScreen(viewModel = authViewModel)
+                    else -> {
+                        // Signed out: the widget/shake deep link
+                        // expires here instead of firing after a
+                        // later sign-in (C4).
+                        if (openSos.value) {
+                            androidx.compose.runtime.LaunchedEffect(Unit) {
+                                openSos.value = false
+                            }
+                        }
+                        AuthScreen(viewModel = authViewModel)
+                    }
                 }
             }
         }

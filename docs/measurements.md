@@ -1,61 +1,79 @@
 # Measurements
 
-Spec §17. **No invented numbers.** Until a measurement below has actually
-been run, it reads "Not yet measured." A single fabricated metric, discovered,
-destroys the credibility the other gates built. Every published table records
-its method, device and date, reports median and worst case, and includes
-failures — never merged into "sent".
+**No invented numbers.** Until a measurement below has actually been
+run, it reads "Not yet measured." A single fabricated metric,
+discovered, destroys the credibility the other gates built. Every
+published table records its method, device and date, reports median
+and worst case, and includes failures — never merged into "sent".
 
-## Escalation timing per step (Gate G8)
+Counts below were taken from the code on 15 Dec 2026 (after the
+SOS-first redesign): **337 JVM unit tests** (`@Test` in `app/src/test`,
+run in CI on every push to `main`), **14 instrumented tests**
+(`@Test` in `app/src/androidTest`, run on a device/emulator, not in
+CI), **1,048 English / 1,048 বাংলা strings**, Room database
+**version 8**.
 
-Method: at least 10 logged runs per step, mixed connectivity.
+## SOS state machine
 
-| Step | Median | Worst case | Failures | Status |
-|---|---|---|---|---|
-| 0 — pre-due reminder | Not yet measured | | | AT RISK |
-| 1 — grace alert | Not yet measured | | | AT RISK |
-| 2 — buddy push + location release | Not yet measured | | | AT RISK |
-| 3 — structured SMS to buddy | Not yet measured | | | AT RISK |
-| 4 — second contact | Not yet measured | | | AT RISK |
-
-## Battery — session location (Gate G7)
-
-Method: real device, 2-hour active envelope per sampling profile; device
-model and battery health noted.
-
-| Profile | % per hour | Device | Date | Status |
-|---|---|---|---|---|
-| High tier (5 min) | Not yet measured | | | AT RISK |
-| Standard (10–15 min) | Not yet measured | | | AT RISK |
-
-## Envelope creation time
-
-Method: timed task test with at least 5 users, or a scripted equivalent
-stated honestly as such. Median and slowest, not just the best run.
-
-| Result | Status |
-|---|---|
-| Not yet measured | AT RISK |
-
-## Delivery success by channel (Gate G6)
-
-Method: all test messages logged by channel and state. Queued and failed are
-reported, never merged into "sent".
-
-| Channel | Delivered | Queued | Failed | Status |
-|---|---|---|---|---|
-| Data / push | Not yet measured | | | AT RISK |
-| Structured SMS | Not yet measured | | | AT RISK |
-
-## Chain verification (Gate G5)
-
-Method: verify every exported test bundle; tamper one event per bundle.
-Verification must pass clean bundles and fail tampered ones at the correct
-event — both results published.
+Method: pure-Kotlin unit tests (`SosMachineTest`, 23 tests) driving
+time explicitly; on-device timing recorded separately below.
 
 | Check | Status |
 |---|---|
-| Unit tests: clean / tampered / deleted / reordered | Passing (see `HashChainTest`) |
+| Tap (default) and 3-second hold both reach the device-auth gate; neither can send before auth succeeds | Passing (unit tests) |
+| Cancel countdown (default 5 s, configurable 3–10 s): cancel sends and records nothing; expiry while armed sends | Passing (unit tests) |
+| No-lock / auth-failed / released-hold states return to idle without sending | Passing (unit tests) |
+| Confirmation-mode normalisation (tap default, hold opt-in) | Passing (`SosConfirmationModeTest`, 4 tests) |
+| Recipient rules: valid numbers only, de-duplicated, own number excluded, readiness pill claims "Protected" only when recipients + SMS + lock are all present | Passing (`SosHomeRulesTest`, 8 tests) |
+| SOS device-auth prompt behaviour on a real device | Not yet measured |
+| Tap-to-SMS-sent time on a real device (auth + countdown + radio) | Not yet measured |
+| Audio/video recording start latency and vault save on a real device | Not yet measured |
+
+## Watch-me timer and missed check-in
+
+Method: unit tests for the deadline decision (`SosHomeRulesTest`
+watch-deadline cases); on-device worker timing not yet run.
+
+| Check | Status |
+|---|---|
+| Deadline action: alert once per exact end time; check-in extension reschedules and the old firing waits; closed/escalated timers never alert | Passing (unit tests) |
+| Deadline SMS worker sends to the circle and records the outcome in the timeline | Built; on-device delivery and timing not yet measured |
+| Buddy-side missed-check-in detection (WorkManager, 15-minute cadence, alerts on the buddy's phone) | Built; on-device detection and alert timing not yet measured |
+| WorkManager deadline punctuality under battery optimisation / Doze | Not yet measured |
+
+## Delivery success by channel
+
+Method: all test messages logged by channel and state. Queued and
+failed are reported, never merged into "sent".
+
+| Channel | Delivered | Queued | Failed | Status |
+|---|---|---|---|---|
+| Structured SMS (SOS / Watch me / broadcast) | Not yet measured | | | AT RISK |
+| Firestore mirror / proposal sync | Not yet measured | | | AT RISK |
+
+SMS outbox behaviour itself (retry up to 5 attempts, doubling
+backoff, failed state after the cap) is unit-tested
+(`SmsOutboxTest`, 14 tests); that is not a delivery measurement.
+
+## Battery — live location sharing
+
+Method: real device, 2-hour sharing session at the shipped fixed
+15-minute refresh; device model and battery health noted.
+
+| Profile | % per hour | Device | Date | Status |
+|---|---|---|---|---|
+| Live sharing on (15-minute refresh, foreground service) | Not yet measured | | | AT RISK |
+| Shake-to-SOS listening (opt-in foreground service) | Not yet measured | | | AT RISK |
+
+## Chain verification
+
+Method: verify every exported test bundle; tamper one event per
+bundle. Verification must pass clean bundles and fail tampered ones
+at the correct event — both results published.
+
+| Check | Status |
+|---|---|
+| Unit tests: clean / tampered / deleted / reordered | Passing (see `HashChainTest`, 8 tests; `TimelineChainTest`, 19 tests) |
 | Anchor: tail deletion detected | Passing (see `TimelineChainTest` — checkAnchor) |
 | Anchor: recorded only after the Room commit, never inside the transaction | Passing (see `ChainHeadAnchorTest` — rollback leaves no anchor) |
 | Anchor: lagging anchor advanced after a verified chain | Passing (see `TimelineChainTest` — reconciledAnchor; `ChainHeadAnchorTest` — interruption and verification) |
@@ -68,8 +86,7 @@ chain against a chain-head anchor: the (sequence, hash) of the last
 event the writer recorded, kept in SharedPreferences apart from the
 Room database. That catches truncation and casual tampering. It does
 not rule out someone rewriting the database and the anchor together;
-a signed export (Phase 6) would be the next step, not a claim made
-here.
+a signed export would be the next step, not a claim made here.
 
 The anchor is recorded only after the Room transaction that appended
 the event has committed. SharedPreferences is not part of a Room
@@ -89,26 +106,19 @@ The distinction is preserved in the treatment: a missing anchor is
 never read as tampering for either kind of record, an empty chain
 has nothing to anchor to, and a broken chain never gains an anchor.
 
-## Compiler correctness (Gate G1)
-
-Method: 33-case scenario suite, in the unit tests run in CI (no in-app tester).
+## Other unit-tested behaviour
 
 | Check | Status |
 |---|---|
-| 33/33 unit tests (28 compile + 5 invalidation) | Passing locally; CI runs them on every push to main |
+| Buddy proposal / accept / decline transitions, phone normalisation, missed-check-in decision | Passing (`BuddyModelsTest`, 29 tests) |
+| Timer/session lifecycle transitions and expiry | Passing (`EnvelopeLifecycleTest`, 30 tests — the internal session record) |
+| Nearby advocates: coarse grid, 2 / 5 / 10 km bands, staleness | Passing (`NearbyAdvocatesTest`, 15 tests) |
+| Emergency directory: exactly 999 · 109 · 1098 · 16699, grouped | Passing (`EmergencyDirectoryTest`, 7 tests) |
+| Vault encryption and evidence hashing | Passing (`VaultEncryptionTest`, 12 tests; `EvidenceHashTest`, 9 tests) |
+| Settings validation, export builder (JSON, no file bytes or passwords), SOS confirmation mode | Passing (`SettingsValidationTest`, `ExportBuilderTest`, `SosConfirmationModeTest`, 23 tests) |
+| Auth mode enforcement (register vs login refusals) | Passing on device/emulator (`AuthModeEnforcementTest`, 7 instrumented tests; not run in CI) |
 
-## SOS and buddy gates
-
-Method: unit tests in the sandbox (kotlinc + JUnit); on-device timing and
-delivery are not yet measured and are recorded as such below.
-
-| Check | Status |
-|---|---|
-| SOS state machine (hold 3 s, cancel window, send / cancel / no-envelope / no-lock / no-SMS states) | Passing (see `SosMachineTest`, 18 tests) |
-| SOS sends SMS to buddy + trusted contacts with category, time and location when available; "location unavailable" when there is no fix | Built; delivery success on a real device not yet measured |
-| SOS device-auth gate (BiometricPrompt / device credential before sending; refuses to arm with no screen lock) | Built; on-device prompt behaviour not yet verified |
-| SOS hold-to-send and cancel window on a real device | Not yet measured |
-| Buddy proposal / accept / decline state machine, phone normalisation | Passing (see `BuddyModelsTest`, 25 tests) |
-| Buddy-side missed-check-in detection (WorkManager, works even if the advocate's phone is dead) | Built; on-device detection and alert timing not yet measured |
-| Settings validation and export builder (JSON export, no file bytes or passwords) | Passing (see `SettingsValidationTest`, `ExportBuilderTest`, 21 tests) |
-| SMS delivery success (Gate G6, structured SMS row above) | Not yet measured |
+The engagement-compiler correctness gate that used to sit here was
+removed with the compiler itself on 15 Dec 2026; see
+[rules-catalogue.md](rules-catalogue.md). Its scenario suite is not
+counted in the test totals above.

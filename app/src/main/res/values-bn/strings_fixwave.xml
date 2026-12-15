@@ -9,7 +9,7 @@
     <string name="location_sharing_pending">শেয়ারিং আপডেট হচ্ছে…</string>
     <string name="location_sharing_approximate">শুধু আনুমানিক অবস্থান — আপনার বাডি মোটামুটি অবস্থান দেখবেন।</string>
     <string name="location_permission_rationale_title">আপনার লাইভ অবস্থান শেয়ার করবেন?</string>
-    <string name="location_permission_rationale_body">এই এনভেলপ লাইভ থাকা অবস্থায় এবং শেয়ারিং চালু থাকলেই আপনার গৃহীত বাডি আপনার সর্বশেষ অবস্থান দেখবেন, প্রায় প্রতি ১৫ মিনিটে আপডেট হবে। শেয়ারিং চলাকালে একটি নোটিফিকেশন দেখা যাবে। যেকোনো সময় বন্ধ করতে পারবেন।</string>
+    <string name="location_permission_rationale_body">এই পরিকল্পনা লাইভ থাকা অবস্থায় এবং শেয়ারিং চালু থাকলেই আপনার গৃহীত বাডি আপনার সর্বশেষ অবস্থান দেখবেন, প্রায় প্রতি ১৫ মিনিটে আপডেট হবে। শেয়ারিং চলাকালে একটি নোটিফিকেশন দেখা যাবে। যেকোনো সময় বন্ধ করতে পারবেন।</string>
     <string name="location_permission_denied">অবস্থানের অনুমতি বন্ধ, তাই শেয়ারিং শুরু করা যাচ্ছে না। অ্যাপ সেটিংসে অনুমতি দিতে পারবেন।</string>
     <string name="common_open_app_settings">অ্যাপ সেটিংস খুলুন</string>
     <string name="common_allow">অনুমতি দিন</string>
@@ -19,7 +19,7 @@
     <string name="missed_checkin_title">চেক-ইন মিস হয়েছে</string>
     <string name="missed_checkin_body">%1$s-এর চেক-ইন মিস হয়েছে — অবস্থা দেখতে অ্যাপ খুলুন</string>
     <string name="missed_checkin_channel_name">মিস হওয়া চেক-ইন</string>
-    <string name="missed_checkin_channel_description">আপনি যে এনভেলপ দেখছেন তার চেক-ইন মিস হলে সতর্কবার্তা</string>
+    <string name="missed_checkin_channel_description">আপনি যে পরিকল্পনা দেখছেন তার চেক-ইন মিস হলে সতর্কবার্তা</string>
     <string name="sos_sms_template">BarSentinel SOS: %1$s-এর সাহায্য দরকার। %2$s। %3$s। অবস্থান: %4$s। স্বয়ংক্রিয় সতর্কবার্তা; পৌঁছানোর নিশ্চয়তা নেই।</string>
     <string name="sos_sms_location_unavailable">পাওয়া যায়নি</string>
     <string name="sos_no_recipients_title">টেক্সট পাঠানোর কেউ নেই</string>

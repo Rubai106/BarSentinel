@@ -36,6 +36,8 @@ object SmsOutbox {
     const val STATE_SENT = "SENT"
     const val STATE_DELIVERED = "DELIVERED"
     const val STATE_FAILED = "FAILED"
+    /** Cancelled before dispatch (SOS ended): never sent, never retried. */
+    const val STATE_CANCELLED = "CANCELLED"
 
     /** Backoff between retries: 1 minute, doubling each attempt, capped at 1 hour. */
     fun nextRetryAtMillis(nowEpochMillis: Long, attempts: Int): Long {
@@ -91,7 +93,41 @@ object SmsOutbox {
     }
 
     fun isTerminal(state: String): Boolean =
-        state == STATE_SENT || state == STATE_DELIVERED || state == STATE_FAILED
+        state == STATE_SENT || state == STATE_DELIVERED ||
+            state == STATE_FAILED || state == STATE_CANCELLED
+
+    /**
+     * Ending the SOS cancels its still-queued texts: a QUEUED row
+     * becomes CANCELLED (never dispatched, never shown as sent).
+     * SENDING rows are left alone here — the radio may already have
+     * them; the retry worker re-checks the envelope status before
+     * any redispatch. Terminal rows are untouched.
+     */
+    fun cancelQueued(entry: QueuedSms): QueuedSms =
+        if (entry.state == STATE_QUEUED) {
+            entry.copy(state = STATE_CANCELLED, nextRetryAtEpochMillis = null)
+        } else {
+            entry
+        }
+
+    /**
+     * SEND_SMS permission is off: defer without burning an attempt.
+     * The row stays QUEUED with its attempt count intact and the
+     * next drain pushed out, so re-granting permission later still
+     * gets the full retry budget.
+     */
+    fun deferForPermission(entry: QueuedSms, nowEpochMillis: Long): QueuedSms =
+        if (entry.state == STATE_QUEUED || entry.state == STATE_SENDING) {
+            entry.copy(
+                state = STATE_QUEUED,
+                nextRetryAtEpochMillis = nowEpochMillis + PERMISSION_DEFER_MILLIS
+            )
+        } else {
+            entry
+        }
+
+    /** How long a permission-blocked drain waits before re-checking. */
+    const val PERMISSION_DEFER_MILLIS = 15 * 60_000L
 
     /**
      * The base row [SosSender] feeds to [recordAttempt]/[recordTimeout]

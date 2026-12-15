@@ -5,17 +5,17 @@ rules_version = '2';
 // the Firebase console:
 // Firestore Database -> Rules -> paste this file -> Publish.
 //
-// History: the previous version of this file WAS republished on
-// 12 Dec 2026 (E2E rewrite + discoverable listings; location only
-// while escalating/SOS or LIVE+sharing). THIS version hardens it
-// further and is NOT published yet — Rubai must republish for the
-// changes below to take effect:
+// History: an earlier version was republished on 12 Dec 2026 (E2E
+// rewrite + discoverable listings; location only while
+// escalating/SOS or LIVE+sharing). THIS version was published in
+// the Firebase console on 15 Dec 2026 at 00:09 Dhaka time. It
+// hardens the 12 Dec rules:
 //   - the mirror buddy-binding carve-out is removed (any signed-in
 //     user could bind themselves as buddyUid on an unbound mirror;
 //     the app never relied on it — the advocate binds buddyUid on
 //     their next mirror push);
 //   - key allowlists + type validation for users, proposals and
-//     envelopeMirrors (including the mirror's expectedEnd, so plan
+//     envelopeMirrors (including the mirror's expectedEnd, so timer
 //     extensions reach the buddy), mirroring exactly the fields the
 //     app writes
 //     (FirestoreBuddyRepository payload builders, LocationMirrorWriter,
@@ -26,8 +26,9 @@ rules_version = '2';
 //   - discoverable updatedAt may not be in the future (5-minute
 //     clock-skew allowance), so a listing cannot be made to look
 //     fresh forever.
-// Until republished, the app keeps working under the 12 Dec rules:
-// every payload it writes already fits the allowlists below.
+// If these rules are ever edited, republish them in the console for
+// the change to take effect, and update this header in the same
+// change.
 
 service cloud.firestore {
   match /databases/{database}/documents {

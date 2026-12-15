@@ -1,108 +1,137 @@
 # Architecture
 
-Spec §14. This document describes the system as specified; the "Built" column
-says what exists in this repository today.
+This document describes the app as built after the 15 Dec 2026
+SOS-first redesign (Direction A). Four tabs — Home · Circle · Records
+· You — with SOS and Watch me reached in one tap from Home and a
+pinned SOS bar above the bottom bar on Circle, Records and You.
 
 ## Layers
 
 | Layer | Choice | Built |
 |---|---|---|
-| Language / UI | Kotlin, Jetpack Compose, Material 3, Navigation Compose, single activity | Yes — Home, envelopes, vault, incidents, invalidation diff, privacy centre |
-| Architecture | MVVM, unidirectional data flow; domain use-cases for Compile, Propose, CheckIn, Escalate, VerifyChain | Partial — compiler + chain are pure domain code; use-cases land with their phases |
-| Local store | Room (envelopes, timeline, vault metadata, outbox), DataStore (preferences) | Room schema (13 entities) yes; preferences in SharedPreferences (SettingsStore), no DataStore |
-| Background | Foreground service (session location only); WorkManager (outbox drain, sync, retries); exact alarms only for local pre-due reminders | WorkManager yes (SMS retry drain, 15-minute location-sharing refresh, missed-check-in check); no foreground service, no exact alarms |
-| Location | Fused Location Provider, adaptive sampling by tier and battery | Partial — Fused Location Provider, one fresh high-accuracy fix at a time; live sharing refreshes every 15 minutes while on, SOS takes one fix; no adaptive sampling by tier or battery |
-| Push / SMS | Firebase Cloud Messaging; structured SMS with delivery-state tracking | Partial — SMS yes (structured SOS texts with a local outbox: queued / sent / failed, up to 5 tries with doubling backoff); FCM push no |
-| Security | Android Keystore for local keys; EncryptedFile / encrypted Room fields for vault metadata; biometric gate for the vault | Partial — vault files AES-GCM encrypted with a key held in Android Keystore; vault metadata in Room is not separately encrypted; biometric gate for the vault no |
-| DI / async | Explicit construction root (`di/AppContainer`) in Phase 1; Hilt from Phase 3 | AppContainer yes |
+| Language / UI | Kotlin 2.0.20, Jetpack Compose, Material 3, Navigation Compose, single activity | Yes — Home, Circle, Records, You, SOS, Watch me, vault, incidents, saved places, privacy centre |
+| Architecture | MVVM, unidirectional data flow; pure-Kotlin domain logic | Yes — SOS machine, hash chain, timeline, nearby, directory, export are pure domain code with unit tests; screens talk to ViewModels |
+| Local store | Room (database version 8, 12 entities), SharedPreferences for settings | Yes — Room is the source of truth; preferences in SharedPreferences (`SettingsStore`), no DataStore |
+| Background | WorkManager; foreground services only while a visible feature is on | Yes — SMS retry drain, Watch-me deadline worker, buddy missed-check-in check (15-minute cadence), location-sharing refresh; foreground services for live location sharing and opt-in shake-to-SOS, both with persistent notifications |
+| Location | Fused Location Provider | Yes — one fresh fix at a time; SOS takes one fix, live sharing refreshes every 15 minutes while on; no adaptive sampling by tier or battery |
+| Push / SMS | Structured SMS with delivery-state tracking | SMS yes (queued / sent / failed, up to 5 tries with doubling backoff); FCM push no |
+| Security | Android Keystore for local keys; AES-GCM vault files; device-auth gate for SOS | Yes — vault files AES-GCM encrypted with a Keystore key, SHA-256 fingerprint at capture; vault metadata in Room is not separately encrypted; no separate biometric gate for the vault |
+| DI / async | Explicit construction root (`di/AppContainer`) | Yes — no DI framework; construction stays visible in one file |
 
-### Why no DI framework in Phase 1
-
-Phase 1 has one constructed object (the database). A DI framework would add
-build complexity before there is anything to inject. `AppContainer` keeps
-construction visible in one file; Hilt replaces it when the backend, scheduler
-client and repositories arrive in Phase 3. This is a recorded, deliberate
-deviation from the spec's stack table, not an oversight.
-
-## System context — the scheduler owns the deadline
+## System context
 
 ```
-ADVOCATE PHONE            MINIMAL BACKEND            BUDDY PHONE
-Compose UI · Room ·       Firebase Auth ·            Accept / decline ·
-Compiler                  Firestore                  Watching
-Foreground location       Escalation scheduler       Escalation ·
-service                   Escrow · FCM · SMS         Acknowledge
-WorkManager outbox ·                               Location only
-Vault                    after release
+ADVOCATE PHONE            FIREBASE               BUDDY / CIRCLE
+Compose UI · Room         Auth (email+password)  Trusted contacts:
+SOS machine · Watch me    Firestore: proposals,  receive SMS directly
+WorkManager workers       timer mirrors, phone   Buddy: accepts in app,
+Vault (AES-GCM)           record, nearby         watches status, missed-
+SMS outbox                listings + rules       check-in alert on own phone
 ```
 
-The non-negotiable rule (spec §8): escalation Steps 1–4 must not depend on
-the advocate's phone being alive. The deadline, grace and step windows are
-stored with the backend and the buddy when the request is sent (the status
-mirror is pushed on send, before acceptance; the buddy can read it only
-after accepting and being bound to it), and the backend
-scheduler drives escalation. A timer that lives only on the advocate's device
-fails Gate G3.
+There is no custom server, no cloud scheduler, no FCM and no
+server-driven SMS. The backend is Firebase Auth + Firestore under the
+security rules in `docs/firestore.rules` (published in the Firebase
+console on 15 Dec 2026, 00:09 Dhaka). See `backend/README.md`.
 
-## Backend — deliberately minimal (Phase 3)
+## SOS flow
 
-- **Auth:** email + password Firebase Authentication. The password is
-  stored by Firebase only. No professional verification is performed
-  or implied.
-- **Mirror store:** Firestore holds envelope metadata, acceptance, deadlines
-  and escrowed fixes — the minimum for buddy-side escalation — under security
-  rules that give the buddy status-only access until a release event.
-- **Scheduler:** not built. A scheduled cloud function was the design; today the
-  buddy's phone checks for missed check-ins on a 15-minute WorkManager cadence
-  and posts a local notification. There is no cloud scheduler, no FCM and no
-  server-driven SMS, and its decisions are not written back as timeline events.
-- **No web dashboard.** Pilot review uses exported bundles and in-app views.
+`SosMachine` (pure Kotlin, unit-tested) is the single definition of
+the sequence:
 
-## Escrow model
+```
+IDLE -> (tap, default) ----------> AUTHENTICATING
+IDLE -> HOLDING (3 s, optional) -> AUTHENTICATING
+AUTHENTICATING -> ARMED (cancel countdown, default 5 s, 3–10 s)
+ARMED -> SENT      (countdown expired; SMS + recording run)
+ARMED -> CANCELLED (nothing sent, nothing recorded)
+```
 
-- Precise location is taken only while a live envelope is running and the
-  advocate has switched live location sharing on, or once when SOS fires.
-  While a live envelope is sharing, a visible foreground service runs and
-  sharing refreshes on a 15-minute cadence (WorkManager sweep as backstop);
-  every fix is one fresh fix, never a cached one.
-- While the envelope is healthy and sharing is off, the buddy sees heartbeat
-  and status only.
-- Only the latest fix is retained. It is visible to the buddy while sharing
-  is on, or on SOS; a missed check-in shows the buddy a location only if
-  sharing was already on. The SOS event in the timeline records whether a
-  location went with the SOS.
-- On safe closure, or when sharing is switched off, the shared location is
-  deleted from the mirror.
-- Sampling does not adapt to tier or battery: the refresh is a fixed
-  15 minutes while sharing is on.
+Sending is impossible from any phase except ARMED, and ARMED requires
+the tap/hold **and** successful device authentication. SOS refuses to
+arm on a phone with no screen lock. The giant Home button, the pinned
+SOS bar, shake-to-SOS and the home-screen widget all only open the
+SOS screen; none of them sends anything by itself. On send, SMS goes
+to the buddy (if any) and every valid trusted contact with category,
+time and location link or "location unavailable", the 999 dialler is
+offered (never auto-called), and audio + video record into the vault.
+Recipients are resolved by shared pure rules (`SosHomeRules`): valid
+10–15-digit numbers only, de-duplicated, never the advocate's own
+number — the same definition drives the Home readiness pill, the
+broadcast count and the SOS screen, so they cannot disagree.
 
-## Transport ladder
+## Watch-me timer
 
-Data (Firestore/FCM) → structured SMS → local queue, with one per-message
-state machine integrated into the timeline. The UI never displays "sent" for
-a message that was only queued. See spec §9.
+Starting Watch me stores one live timer record, mirrors its status to
+Firestore for a buddy watching in the app, and texts the circle the
+end time. Check-in extends the end; ending texts the circle that all
+is well. Two independent missed-deadline paths exist:
 
-## Offline-first
+- **This phone:** `WatchDeadlineWorker` (WorkManager) fires at the
+  deadline and texts the circle once per exact end time. It needs
+  this phone on, with signal and SMS permission, at the deadline;
+  the outcome is written to the timeline either way.
+- **Buddy's phone:** `MissedCheckInWorker` checks watched mirrors on
+  a 15-minute cadence and posts a local notification, so a buddy can
+  be alerted even if the advocate's phone is dead — provided the
+  buddy's phone is on and has data.
 
-Room is the on-device source of truth; the UI always reads locally. Create,
-compile, check in, extend, close, capture evidence and view the plan all work
-offline. Conflicts resolve by version, never by overwrite. An offline device
-cannot guarantee delivery when neither data nor cellular service is available
-— an SOS text with no signal is kept in the on-device outbox and retried
-up to 5 times, and the SOS screen states the outcome per recipient.
+Neither path is a server guarantee, and the app copy says so.
 
-## No simulated buddy
+## Storage and the legacy envelope record
 
-An earlier design had a clearly labelled simulation replacing the buddy
-and scheduler on one device. It was removed in Dec 2026: the app works
-only with the user's real data, and a marker tests the buddy path with
-two real devices. Gates G3, G6 and G10 are therefore tested on real
-devices, not simulated.
+Room database version 8 holds 12 entities: users, contacts,
+envelopes, compiler_inputs, precautions, acceptances, check_ins,
+timeline_events, evidence_items, outbox_messages, incident_records
+and venue_notes. The **envelope** table is now internal storage for
+timer and SOS sessions (status, end time, buddy link); it is not a
+user-facing "plan" any more. The engagement compiler, its wizard and
+generated precautions were removed on 15 Dec 2026, and practice/demo
+mode with them (migration 7→8 deletes practice records). The
+`compiler_inputs` and `precautions` tables remain so records created
+before the redesign keep their stored data: a legacy record's detail
+screen can still show its stored precautions and export still carries
+them, but nothing new is compiled. Schema export is on; no generated
+schema JSON is committed yet (`app/schemas` holds only `.gitkeep`),
+so migration correctness rests on the column-by-column check recorded
+in `BarSentinelDatabase.kt`, not on exported schemas.
+
+## Location rules
+
+- No location is collected or written to Firestore while things are
+  healthy and sharing is off; a watching buddy sees status only.
+- Precise location is taken once when SOS fires, or while the
+  advocate has switched live sharing on for a running timer (visible
+  foreground service, 15-minute refresh, latest fix only, no trail).
+- Firestore rules reject a mirror carrying location outside
+  ESCALATING (SOS) or LIVE-with-sharing, and closed records must
+  carry no location. Switching sharing off or closing deletes the
+  shared fix from the mirror.
+- Nearby-advocate listings carry only a coarse ~1 km grid cell,
+  never exact coordinates; results are shown in 2 / 5 / 10 km bands
+  and nothing beyond 10 km.
+
+## Transport and offline behaviour
+
+Room is the on-device source of truth; the UI always reads locally.
+SOS, Watch me, check-in, evidence capture, incidents and records all
+work offline. SMS that cannot send sits in the on-device outbox
+(queued / sent / failed) and is retried up to 5 times with doubling
+backoff; the UI never displays "sent" for a message that was only
+queued. With neither data nor cellular service, delivery cannot be
+guaranteed, and the SOS screen states the outcome per recipient.
+
+## No simulated anything
+
+There is no demo mode, practice run, simulated buddy or seeded
+content. The app works only with the user's real data; buddy
+behaviour is tested with two real accounts/devices.
 
 ## Permissions discipline
 
-Location is requested in context when live location sharing is switched on,
-or on the SOS screen. Background location is never requested. SMS permission
-is requested on the SOS screen before anything is sent. Camera permission is requested
-only when taking a photo for the vault. Denied permissions degrade
-gracefully with a clear statement of reduced protection — never a dead end.
+Location is requested in context (SOS screen, live-sharing switch,
+nearby search, map pin). Background location is never requested. SMS
+permission is requested before anything is sent. Camera/microphone
+are requested for vault capture and SOS recording. Denied permissions
+degrade gracefully with a clear statement of reduced protection —
+never a dead end, and readiness copy reflects the real state.

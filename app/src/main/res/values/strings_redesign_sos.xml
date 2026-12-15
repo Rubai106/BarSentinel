@@ -13,7 +13,7 @@
     <string name="sos_redesign_button_hold">SOS\nHold 3 seconds</string>
     <string name="sos_redesign_im_safe">I\'m safe — end SOS</string>
     <string name="sos_redesign_ended_title">SOS ended</string>
-    <string name="sos_redesign_ended_body">You marked yourself safe at %1$s. Any recording that was running was saved to your vault.</string>
+    <string name="sos_redesign_ended_body">You marked yourself safe at %1$s. If a recording was running and finished saving, it is in your vault — check Records if you need it.</string>
     <string name="sos_redesign_help_sent">Help alert sent</string>
     <string name="sos_redesign_status_sms">SMS sent to your circle</string>
     <string name="sos_redesign_status_location_shared">Location shared in the text</string>
@@ -23,7 +23,7 @@
 
     <string name="sos_widget_label">SOS</string>
     <string name="sos_widget_description">One tap opens BarSentinel SOS. Nothing is sent until you confirm in the app.</string>
-    <string name="sos_widget_tap_hint">Tap to open SOS</string>
+    <string name="sos_widget_tap_hint">Tap — confirm in app</string>
 
     <string name="shake_sos_channel_name">Shake-to-SOS</string>
     <string name="shake_sos_channel_description">Shows while shake-to-SOS is switched on, so you can see it is running and stop it.</string>
@@ -37,4 +37,25 @@
     <string name="shake_sos_start_failed">Shake-to-SOS could not start. Open BarSentinel and try again.</string>
     <!-- Pre-existing SosScreen reference with no definition in res/values; defined here so the screen compiles. -->
     <string name="sos_intent_failed">That could not be opened on this phone. Call 999 if you need help now.</string>
+    <string name="sos_redesign_active_title">SOS is active</string>
+    <string name="sos_redesign_active_body">This SOS is still open. End it when you are safe — queued texts that have not gone out will be cancelled. You can also send SOS again below.</string>
+    <string name="sos_redesign_add_circle">Add to circle</string>
+    <string name="sos_redesign_setup_title">Setup checks</string>
+    <string name="sos_redesign_setup_body">Location and recording permissions. SOS texting does not wait for these.</string>
+    <string name="sos_redesign_back_blocked">SOS is armed. Tap Cancel SOS to stop it, or wait for it to send.</string>
+    <string name="sos_redesign_back_sending">SOS is sending. Wait for it to finish.</string>
+    <string name="sos_redesign_cancel_auth">Cancel</string>
+    <string name="sos_redesign_record_failed_sent">Your texts went out, but the record could not be saved. Tell your circle directly.</string>
+    <string name="sos_redesign_record_failed_none">Nothing was sent and the record could not be saved. Call 999 if you need help now.</string>
+    <string name="sos_redesign_end_record_failed">SOS ended on this phone, but the record could not be saved.</string>
+    <string name="sos_redesign_status_sms_queued">SMS queued — not sent yet</string>
+    <string name="sos_redesign_status_sms_failed">SMS could not be sent</string>
+    <string name="sos_redesign_status_sms_partial">SMS sent to some of your circle</string>
+    <string name="sos_redesign_status_recording_audio">Recording audio to your vault</string>
+    <string name="sos_redesign_status_recording_video">Recording video to your vault</string>
+    <string name="sos_redesign_status_recording_unavailable">Recording could not start</string>
+    <string name="sos_redesign_queue_cancelled">Cancelled — not sent</string>
+    <string name="sos_redesign_checking_circle">Checking your circle…</string>
+    <string name="sos_redesign_setup_show">Show setup checks</string>
+    <string name="sos_redesign_setup_hide">Hide setup checks</string>
 </resources>

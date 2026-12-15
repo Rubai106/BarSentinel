@@ -41,6 +41,8 @@ class FirestoreDiscoverableRepository(context: Context) {
         RULES_NOT_PUBLISHED,
         /** The payload itself breaks the listing caps; not a rules problem. */
         INVALID_LISTING,
+        /** updatedAt is future-dated: this phone's clock is ahead. */
+        CLOCK_AHEAD,
         TIMED_OUT,
         FAILED
     }
@@ -80,6 +82,14 @@ class FirestoreDiscoverableRepository(context: Context) {
     private fun publishErrorOf(e: Exception, payload: Map<String, Any>): NearbyError =
         if (e is FirebaseFirestoreException &&
             e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED &&
+            NearbyAdvocates.isFutureDated(payload)
+        ) {
+            // The rules refuse a future-dated updatedAt; naming that
+            // "rules not published" would send the advocate to wait
+            // for a publish that changes nothing.
+            NearbyError.CLOCK_AHEAD
+        } else if (e is FirebaseFirestoreException &&
+            e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED &&
             !NearbyAdvocates.payloadRespectsCaps(payload)
         ) {
             NearbyError.INVALID_LISTING
@@ -97,6 +107,9 @@ class FirestoreDiscoverableRepository(context: Context) {
      */
     suspend fun publish(uid: String, payload: Map<String, Any>): Result<Unit> {
         if (!isConfigured) return Result.Failed(NearbyError.NOT_CONFIGURED)
+        if (NearbyAdvocates.isFutureDated(payload)) {
+            return Result.Failed(NearbyError.CLOCK_AHEAD)
+        }
         if (!NearbyAdvocates.payloadRespectsCaps(payload)) {
             return Result.Failed(NearbyError.INVALID_LISTING)
         }

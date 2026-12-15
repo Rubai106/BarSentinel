@@ -66,11 +66,9 @@ import com.barsentinel.ui.theme.BentoMustardSoft
 import com.barsentinel.ui.theme.BentoMustardInk
 import com.barsentinel.ui.theme.BentoSlate
 import com.barsentinel.ui.theme.BentoSos
-import com.barsentinel.ui.theme.BentoSosDeep
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTeal
-import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 import com.barsentinel.ui.components.LoadingRow
@@ -293,14 +291,12 @@ fun BuddyWatchingContent(
             )
         }
         if (active.isNotEmpty()) {
-            Text(
-                stringResource(R.string.buddy_watching_active_heading),
-                color = TextPrimary,
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.ExtraBold
+            WatchingSectionBand(
+                title = stringResource(R.string.buddy_watching_active_heading),
+                containerColor = BentoTeal,
+                contentColor = BentoOnTile
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             active.forEach { item ->
                 WatchingCard(
                     item = item,
@@ -313,14 +309,12 @@ fun BuddyWatchingContent(
             }
         }
         if (past.isNotEmpty()) {
-            Text(
-                stringResource(R.string.buddy_watching_past_heading),
-                color = TextMuted,
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.ExtraBold
+            WatchingSectionBand(
+                title = stringResource(R.string.buddy_watching_past_heading),
+                containerColor = BentoSurfaceMuted,
+                contentColor = BentoSlate
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             past.forEach { item ->
                 WatchingCard(
                     item = item,
@@ -343,6 +337,28 @@ fun BuddyWatchingContent(
     if (watchingError != null) {
         MessageRow(icon = Icons.Filled.WarningAmber, title = watchingError.resolve(), containerColor = BentoBrickSoft, contentColor = BentoBrick)
     }
+    }
+}
+
+/** Full-width band heading a watching section, like Circle's section bands. */
+@Composable
+private fun WatchingSectionBand(
+    title: String,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color
+) {
+    BentoColumnCard(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = containerColor,
+        contentColor = contentColor
+    ) {
+        Text(
+            text = title,
+            color = contentColor,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
     }
 }
 
@@ -524,18 +540,9 @@ private fun WatchingCard(
 private fun StatusPill(mirror: EnvelopeMirror?, isSos: Boolean, isMissed: Boolean) {
     // SOS/missed lines below carry the state; no duplicate pill.
     if (isSos || isMissed) return
-    // Mustard LIVE, white SOS, brick missed, muted waiting/closed.
+    // Mustard LIVE, muted waiting/closed. (SOS/missed returned above:
+    // their lines below carry the state, no duplicate pill.)
     val labelAndColors = when {
-        isSos -> Triple(
-            stringResource(R.string.buddy_watching_status_sos),
-            BentoSurface,
-            BentoSosDeep
-        )
-        isMissed -> Triple(
-            stringResource(R.string.buddy_watching_status_missed),
-            BentoBrick,
-            BentoOnTile
-        )
         mirror == null -> Triple(
             stringResource(R.string.buddy_watching_status_waiting),
             BentoSurfaceMuted,

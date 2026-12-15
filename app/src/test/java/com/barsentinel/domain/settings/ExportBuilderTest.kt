@@ -185,4 +185,25 @@ class ExportBuilderTest {
         assertTrue(json.contains("\"discoverable\":true"))
         assertTrue(json.contains("\"discoverableShowPhone\":true"))
     }
+    @Test
+    fun shakeSettingsAreExported() {
+        val json = ExportBuilder.build(
+            exportedAtEpochMillis = 1L,
+            settings = ExportSettings(
+                "en", 30, 5, "",
+                shakeSosEnabled = true, shakeSosSensitivity = 12.5f
+            ),
+            contacts = emptyList(),
+            envelopes = emptyList(),
+            timelineEvents = emptyList(),
+            evidence = emptyList(),
+            incidents = listOf(
+                ExportIncident("unfiled-abc", "Other", "narrative", null, "")
+            )
+        )
+        assertTrue(json.contains("\"shakeSosEnabled\":true"))
+        assertTrue(json.contains("\"shakeSosSensitivity\":12.5"))
+        // Unfiled reports export like any other report.
+        assertTrue(json.contains("\"envelopeId\":\"unfiled-abc\""))
+    }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,12 +22,14 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +42,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,11 +59,18 @@ import com.barsentinel.ui.formatAppDateTime
 import com.barsentinel.ui.home.HomeUiState
 import com.barsentinel.ui.home.HomeViewModel
 import com.barsentinel.ui.home.HomeViewModelFactory
+import com.barsentinel.domain.sos.SosHomeRules
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.home.HomeBanner
+import com.barsentinel.ui.home.HomeBannerRow
+import com.barsentinel.ui.home.checkInWithSms
+import com.barsentinel.ui.home.endWatchWithSms
 import com.barsentinel.ui.home.formatRemaining
 import com.barsentinel.ui.home.hasSmsPermission
 import com.barsentinel.ui.home.sendSmsToCircle
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoBrickSoft
 import com.barsentinel.ui.theme.BentoInk
 import com.barsentinel.ui.theme.BentoMustardInk
 import com.barsentinel.ui.theme.BentoMustardSoft
@@ -65,6 +79,7 @@ import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -82,20 +97,47 @@ fun WatchMeScreen(
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
-    val viewModel: HomeViewModel = viewModel(factory = HomeViewModelFactory(app.container))
+    val viewModel: HomeViewModel = viewModel(
+        factory = HomeViewModelFactory(app.container, context.applicationContext)
+    )
     val state by viewModel.state.collectAsState()
     val contacts by viewModel.contacts.collectAsState()
+    val ownPhone by viewModel.ownPhone.collectAsState()
+    val validCount by viewModel.validRecipientCount.collectAsState()
+    val liveEnvelope by viewModel.liveEnvelope.collectAsState()
+    val escalatingEnvelope by viewModel.escalatingEnvelope.collectAsState()
     val justCheckedIn by viewModel.justCheckedIn.collectAsState()
     val checkInFailed by viewModel.checkInFailed.collectAsState()
     val scope = rememberCoroutineScope()
 
     var durationMinutes by remember { mutableIntStateOf(60) }
     var starting by remember { mutableStateOf(false) }
-    var banner by remember { mutableStateOf<String?>(null) }
-    var bannerIsError by remember { mutableStateOf(false) }
+    var banner by remember { mutableStateOf<HomeBanner?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    // Tick so minutes-left/overdue stay honest while the screen is open.
+    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
 
-    val live = state as? HomeUiState.Live
-    val safeText = stringResource(R.string.broadcast_safe)
+    // Live timer and active SOS are independent facts: derive the
+    // timer display from the live envelope itself, so an active SOS
+    // never hides a running timer here either.
+    val liveState = state as? HomeUiState.Live
+    val live = liveEnvelope
+    val minutesLeft = live?.let {
+        liveState?.minutesLeft ?: SosHomeRules.minutesLeftCeil(
+            nowMillis, it.expectedEndEpochMillis
+        )
+    } ?: 0
+    val overdue = live?.let {
+        liveState?.overdue ?: SosHomeRules.isOverdue(
+            nowMillis, it.expectedEndEpochMillis
+        )
+    } ?: false
 
     Box(
         modifier = Modifier
@@ -115,7 +157,7 @@ fun WatchMeScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.Filled.ArrowBack,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.common_back),
                         tint = BentoInk
                     )
                 }
@@ -138,33 +180,8 @@ fun WatchMeScreen(
             )
             Spacer(modifier = Modifier.height(18.dp))
 
-            banner?.let { message ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (bannerIsError) BentoMustardSoft else BentoTealSoft,
-                    contentColor = if (bannerIsError) BentoMustardInk else BentoTeal
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (!bannerIsError) {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Text(
-                            text = message,
-                            fontSize = 14.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
+            banner?.let { current ->
+                HomeBannerRow(current)
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
@@ -184,7 +201,10 @@ fun WatchMeScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(R.string.watch_active_title),
+                                text = stringResource(
+                                    if (overdue) R.string.home_watch_overdue
+                                    else R.string.watch_active_title
+                                ),
                                 fontSize = 16.sp,
                                 lineHeight = 20.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -193,7 +213,7 @@ fun WatchMeScreen(
                                 text = stringResource(
                                     R.string.watch_ends_at,
                                     formatAppDateTime(
-                                        live.envelope.expectedEndEpochMillis,
+                                        live.expectedEndEpochMillis,
                                         "d MMM, HH:mm"
                                     )
                                 ),
@@ -210,10 +230,10 @@ fun WatchMeScreen(
                             Text(
                                 text = stringResource(
                                     R.string.watch_left,
-                                    formatRemaining(live.minutesLeft)
+                                    formatRemaining(minutesLeft)
                                 ),
                                 modifier = Modifier.padding(
-                                    horizontal = 12.dp, vertical = 6.dp
+                                    horizontal = 12.dp, vertical = 12.dp
                                 ),
                                 fontSize = 13.sp,
                                 lineHeight = 17.sp,
@@ -223,31 +243,48 @@ fun WatchMeScreen(
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = formatRemaining(live.minutesLeft),
+                        text = formatRemaining(minutesLeft),
                         fontSize = 44.sp,
                         lineHeight = 48.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     if (justCheckedIn || checkInFailed) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(
+                        MessageRow(
+                            icon = if (justCheckedIn) {
+                                Icons.Filled.CheckCircle
+                            } else {
+                                Icons.Filled.WarningAmber
+                            },
+                            title = stringResource(
                                 if (justCheckedIn) R.string.home_watch_checked_in
                                 else R.string.home_check_in_failed
                             ),
-                            fontSize = 13.sp,
-                            lineHeight = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (justCheckedIn) BentoTeal else BentoBrick
+                            containerColor = BentoSurface,
+                            contentColor = if (justCheckedIn) {
+                                BentoTeal
+                            } else {
+                                BentoBrick
+                            }
                         )
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                     BentoButton(
                         text = stringResource(
                             R.string.watch_check_in_now,
-                            formatRemaining(live.envelope.intervalMinutes)
+                            formatRemaining(live.intervalMinutes)
                         ),
-                        onClick = { viewModel.checkIn() },
+                        onClick = {
+                            if (busy) return@BentoButton
+                            busy = true
+                            checkInWithSms(
+                                context, viewModel, contacts, ownPhone, scope
+                            ) { result ->
+                                busy = false
+                                if (result != null) banner = result
+                            }
+                        },
+                        enabled = !busy,
                         modifier = Modifier.fillMaxWidth(),
                         containerColor = BentoTeal
                     )
@@ -255,33 +292,86 @@ fun WatchMeScreen(
                     BentoButton(
                         text = stringResource(R.string.watch_end),
                         onClick = {
-                            viewModel.endWatch { ended ->
-                                if (ended && contacts.isNotEmpty() &&
-                                    hasSmsPermission(context)
-                                ) {
-                                    scope.launch {
-                                        sendSmsToCircle(context, contacts, safeText)
-                                    }
-                                }
+                            if (busy) return@BentoButton
+                            busy = true
+                            endWatchWithSms(
+                                context, viewModel, contacts, ownPhone, scope
+                            ) { result ->
+                                busy = false
+                                banner = result
                             }
                         },
+                        enabled = !busy,
                         modifier = Modifier.fillMaxWidth(),
                         containerColor = BentoSurface,
                         contentColor = BentoTeal
                     )
                     Spacer(modifier = Modifier.height(10.dp))
+                    MessageRow(
+                        icon = Icons.Filled.Schedule,
+                        title = stringResource(R.string.watch_deadline_note),
+                        containerColor = BentoSurface,
+                        contentColor = BentoMustardInk
+                    )
+                    if (!hasSmsPermission(context)) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        MessageRow(
+                            icon = Icons.Filled.WarningAmber,
+                            title = stringResource(R.string.watch_sms_off_note),
+                            containerColor = BentoSurface,
+                            contentColor = BentoBrick
+                        )
+                    }
+                }
+            } else if (escalatingEnvelope != null) {
+                // An active SOS blocks starting Watch me — surface
+                // ending it here instead of a start form that fails.
+                BentoColumnCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = BentoBrickSoft,
+                    contentColor = BentoBrick
+                ) {
                     Text(
-                        text = stringResource(R.string.watch_end_note),
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        color = BentoMustardInk.copy(alpha = 0.8f)
+                        text = stringResource(R.string.home_sos_card_title),
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = stringResource(R.string.watch_extend_note),
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        color = BentoMustardInk.copy(alpha = 0.8f)
+                        text = stringResource(R.string.home_sos_card_body),
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BentoButton(
+                        text = stringResource(R.string.home_end_sos),
+                        onClick = {
+                            if (busy) return@BentoButton
+                            busy = true
+                            viewModel.endEscalatingSos { ended ->
+                                busy = false
+                                banner = if (ended) {
+                                    HomeBanner(
+                                        context.getString(
+                                            R.string.home_end_sos_done
+                                        ),
+                                        isError = false
+                                    )
+                                } else {
+                                    HomeBanner(
+                                        context.getString(
+                                            R.string.home_end_sos_failed
+                                        ),
+                                        isError = true
+                                    )
+                                }
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = BentoSurface,
+                        contentColor = BentoBrick
                     )
                 }
             } else {
@@ -335,10 +425,24 @@ fun WatchMeScreen(
                                 color = BentoInk
                             )
                             Text(
-                                text = if (contacts.isEmpty()) {
+                                text = if (contacts.isEmpty() ||
+                                    (validCount ?: 0) == 0
+                                ) {
                                     stringResource(R.string.watch_no_circle)
                                 } else {
-                                    contacts.joinToString(", ") { it.name }
+                                    contacts.joinToString(", ") { contact ->
+                                        if (SosHomeRules.isValidRecipient(
+                                                contact.phone, ownPhone
+                                            )
+                                        ) {
+                                            contact.name
+                                        } else {
+                                            contact.name + " (" +
+                                                context.getString(
+                                                    R.string.home_circle_blocked_chip
+                                                ) + ")"
+                                        }
+                                    }
                                 },
                                 fontSize = 13.sp,
                                 lineHeight = 17.sp,
@@ -347,7 +451,7 @@ fun WatchMeScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        if (contacts.isNotEmpty()) {
+                        if ((validCount ?: 0) > 0) {
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = BentoTealSoft,
@@ -355,7 +459,7 @@ fun WatchMeScreen(
                             ) {
                                 Text(
                                     text = stringResource(
-                                        R.string.watch_who_circle, contacts.size
+                                        R.string.watch_who_circle, validCount ?: 0
                                     ),
                                     modifier = Modifier.padding(
                                         horizontal = 12.dp, vertical = 6.dp
@@ -370,7 +474,7 @@ fun WatchMeScreen(
                 }
                 Spacer(modifier = Modifier.height(18.dp))
 
-                if (contacts.isEmpty()) {
+                if (contacts.isEmpty() || (validCount ?: 0) == 0) {
                     BentoButton(
                         text = stringResource(R.string.watch_add_circle),
                         onClick = onOpenCircle,
@@ -384,46 +488,54 @@ fun WatchMeScreen(
                             if (starting) return@BentoButton
                             starting = true
                             banner = null
-                            val endAt = System.currentTimeMillis() +
-                                durationMinutes * 60_000L
-                            // Plain formatter here: formatAppDateTime is
-                            // composable-only and this runs in a click.
-                            val endLabel = java.text.SimpleDateFormat(
-                                "HH:mm", java.util.Locale.getDefault()
-                            ).format(java.util.Date(endAt))
-                            val smsBody = context.getString(
-                                R.string.watch_sms_body, endLabel
-                            )
-                            viewModel.startWatch(durationMinutes) { started ->
-                                if (!started) {
+                            viewModel.startWatch(durationMinutes) { endAt ->
+                                if (endAt == null) {
                                     starting = false
-                                    bannerIsError = true
-                                    banner = context.getString(
-                                        R.string.watch_start_failed
+                                    banner = HomeBanner(
+                                        context.getString(
+                                            R.string.watch_start_failed
+                                        ),
+                                        isError = true
                                     )
                                 } else if (hasSmsPermission(context)) {
+                                    // SMS carries the stored end time,
+                                    // not a click-time estimate.
+                                    val endLabel = java.text.SimpleDateFormat(
+                                        "HH:mm", java.util.Locale.getDefault()
+                                    ).format(java.util.Date(endAt))
+                                    val smsBody = context.getString(
+                                        R.string.watch_sms_body, endLabel
+                                    )
                                     scope.launch {
                                         val (sent, total) = sendSmsToCircle(
-                                            context, contacts, smsBody
+                                            context, contacts, smsBody,
+                                            ownPhone
                                         )
                                         starting = false
-                                        bannerIsError = sent == 0
                                         banner = if (sent > 0) {
-                                            context.getString(
-                                                R.string.watch_started_sms,
-                                                sent, total
+                                            HomeBanner(
+                                                context.getString(
+                                                    R.string.watch_started_sms,
+                                                    sent, total
+                                                ),
+                                                isError = sent < total
                                             )
                                         } else {
-                                            context.getString(
-                                                R.string.watch_started_no_sms
+                                            HomeBanner(
+                                                context.getString(
+                                                    R.string.watch_started_no_sms
+                                                ),
+                                                isError = true
                                             )
                                         }
                                     }
                                 } else {
                                     starting = false
-                                    bannerIsError = true
-                                    banner = context.getString(
-                                        R.string.watch_started_no_sms
+                                    banner = HomeBanner(
+                                        context.getString(
+                                            R.string.watch_started_no_sms
+                                        ),
+                                        isError = true
                                     )
                                 }
                             }
@@ -440,12 +552,20 @@ fun WatchMeScreen(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                     }
-                    Text(
-                        text = stringResource(R.string.watch_start_note),
-                        color = BentoMuted,
-                        fontSize = 13.sp,
-                        lineHeight = 17.sp
+                    MessageRow(
+                        icon = Icons.Filled.Schedule,
+                        title = stringResource(R.string.watch_start_note),
+                        body = stringResource(R.string.watch_deadline_note),
+                        containerColor = BentoTealSoft,
+                        contentColor = BentoTeal
                     )
+                    if (!hasSmsPermission(context)) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        MessageRow(
+                            icon = Icons.Filled.WarningAmber,
+                            title = stringResource(R.string.watch_sms_off_note)
+                        )
+                    }
                 }
             }
         }
@@ -460,23 +580,31 @@ private fun DurationChip(
     onClick: () -> Unit
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .semantics {
+                role = Role.RadioButton
+                this.selected = selected
+            },
         shape = RoundedCornerShape(50),
         color = if (selected) BentoInk else BentoSurface,
         contentColor = if (selected) BentoOnTile else BentoInk,
         onClick = onClick
     ) {
-        Text(
-            text = label,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 12.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = androidx.compose.ui.Alignment.Center
+        ) {
+            Text(
+                text = label,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

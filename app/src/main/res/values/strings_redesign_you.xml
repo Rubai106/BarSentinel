@@ -2,5 +2,30 @@
 <resources>
     <string name="you_shake_sos">Shake to SOS</string>
     <string name="you_shake_sos_hint">Shake the phone hard three times to open SOS. Nothing is sent until you confirm. Uses battery while on; some phones may stop it in the background.</string>
-    <string name="you_widget_hint">Add the BarSentinel SOS widget to your home screen for one-tap SOS without opening the app.</string>
+    <string name="you_widget_hint">Add the BarSentinel SOS widget to your home screen. Tapping it opens the app at SOS — you still sign in if needed, confirm it is you, and get the cancel countdown before anything is sent.</string>
+    <string name="you_directory">Emergency numbers</string>
+    <string name="you_directory_hint">999, 109, 1098 and more — tap a number to open the dialler.</string>
+    <string name="circle_sub_scoped">Your trusted contacts and accepted buddy get your SOS; location is shared only as your settings and the live session allow.</string>
+    <string name="records_filter_places">Places</string>
+    <string name="records_sos_history_sub_qualified">Recorded SOS events from your timeline</string>
+    <string name="vault_empty_title">Nothing saved yet</string>
+    <string name="vault_empty_body">Take a photo, choose one from the gallery, or write a note above. Saved items stay encrypted on this phone with a SHA-256 hash recorded at capture.</string>
+    <string name="qr_done">Done</string>
+    <string name="qr_scan_another">Scan another</string>
+    <string name="privacy_map_t">Venue map tiles and pin lookup</string>
+    <string name="privacy_map_b">Opening the venue map requests map tiles from OpenStreetMap servers; like any web request, that reveals your IP address and the map area being viewed. Tiles are cached in the app cache and cleared on sign-out or delete. When you drop or move a pin, its coordinates are sent to the Android Geocoder service on this phone to suggest an area name; that service may contact its provider.</string>
+    <string name="nearby_query_disclosure">Searching sends Firestore only a coarse latitude band around you (a range of about 1 km grid rows) to fetch listings there — never your exact position or longitude. Sorting by distance happens on this phone.</string>
+    <string name="incidents_unfiled">Not filed under a plan</string>
+    <string name="incidents_new_unfiled">Write a report without a plan</string>
+    <string name="incidents_unfiled_hint">You do not need a check-in timer or plan first. The report is saved on this phone only, like every report here.</string>
+    <string name="you_export_delete_cached">Delete cached export copy</string>
+    <string name="you_export_cache_deleted">Cached export copy deleted from this phone.</string>
+    <string name="you_export_cache_delete_failed">The cached export copy could not be deleted. It stays in the app cache until sign-out, delete, or Android clears it.</string>
+    <string name="pending_wipe_title">Local deletion is not finished</string>
+    <string name="pending_wipe_body">A previous account deletion did not finish removing that account’s data from this phone. You can finish it now without signing in; other accounts’ data on this phone is not touched.</string>
+    <string name="pending_wipe_retry">Finish deleting local data</string>
+    <string name="pending_wipe_done">That account’s local data has been deleted from this phone.</string>
+    <string name="pending_wipe_failed">Local deletion still could not finish. Keep this phone as it is and try again; nothing was signed in or sent.</string>
+    <string name="you_widget_title">SOS home-screen widget</string>
+    <string name="you_widget_add">Add widget</string>
 </resources>

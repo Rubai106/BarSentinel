@@ -26,6 +26,7 @@
     <string name="nearby_no_fix">আপনার অবস্থান পাওয়া যায়নি। বাইরে বা জানালার কাছে গিয়ে আবার চেষ্টা করুন।</string>
     <string name="nearby_error_not_configured">এই বিল্ডে Firebase সেট আপ করা নেই, তাই কাছের আইনজীবী লোড করা যাচ্ছে না।</string>
     <string name="nearby_error_rules">কাছের আইনজীবী এখনো চালু হয়নি। এর জন্য Firestore-এর নিয়ম এখনো প্রকাশ করা বাকি।</string>
+    <string name="nearby_error_clock_ahead">এই ফোনের ঘড়ি সার্ভারের সময়ের চেয়ে এগিয়ে থাকায় আপনার তালিকা প্রকাশ করা হয়নি। ফোনের সেটিংসে তারিখ ও সময় দেখে আবার চেষ্টা করুন।</string>
     <string name="nearby_error_timeout">অনেক সময় লেগে গেছে। সংযোগ দেখে আবার চেষ্টা করুন।</string>
     <string name="nearby_error_failed">কাজটি হয়নি। আবার চেষ্টা করুন।</string>
     <string name="nearby_publish_failed">আপনার তালিকা প্রকাশ করা যায়নি, তাই নিজেকে দেখানো বন্ধই থাকল।</string>

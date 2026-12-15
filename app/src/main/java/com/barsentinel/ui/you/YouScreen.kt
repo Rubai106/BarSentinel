@@ -9,6 +9,8 @@ import android.app.Activity
 
 import android.content.ClipData
 import android.content.Context
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
@@ -35,6 +37,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -65,6 +68,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -84,10 +89,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -103,6 +111,8 @@ import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.auth.AuthResult
 import com.barsentinel.data.auth.DeleteAccountResult
 import com.barsentinel.data.buddy.AccountCleanup
+import com.barsentinel.data.buddy.LocalDataWiper
+import com.barsentinel.data.buddy.PendingLocalWipe
 import com.barsentinel.data.buddy.BuddyRepository
 import com.barsentinel.data.buddy.BuddyResult
 import com.barsentinel.data.local.BarSentinelDatabase
@@ -169,6 +179,7 @@ import com.barsentinel.ui.components.LoadingRow
 import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.components.FactRow
 import com.barsentinel.ui.components.DisclosureRow
+import com.barsentinel.widget.SosWidgetProvider
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -211,6 +222,8 @@ data class YouUiState(
     val signOutCleanupFailed: Boolean = false,
     /** Delete needs the password again (recent-login requirement). */
     val deleteNeedsPassword: Boolean = false,
+    /** Account gone (or local-only chosen) but the local wipe failed; retryable. */
+    val localWipeFailed: Boolean = false,
     /** Bumped on each successful contact add/update; the form clears only then. */
     val contactSavedCount: Int = 0,
     /** Profile header facts, from the saved profile row. */
@@ -712,7 +725,13 @@ class YouViewModel(
                             sosConfirmationMode = settingsStore.sosConfirmationMode,
                             discoverable = settingsStore.isDiscoverable(uid),
                             discoverableShowPhone =
-                                settingsStore.discoverableShowPhone(uid)
+                                settingsStore.discoverableShowPhone(uid),
+                            shakeSosEnabled = appContext?.let {
+                                ShakeSosSettings.isEnabled(it)
+                            } ?: false,
+                            shakeSosSensitivity = appContext?.let {
+                                ShakeSosSettings.sensitivity(it)
+                            } ?: ShakeSosSettings.DEFAULT_SENSITIVITY
                         ),
                         contacts = contacts,
                         envelopes = envelopes.map { envelope ->
@@ -787,6 +806,49 @@ class YouViewModel(
         }
     }
 
+    /** Deletes the prepared export copy from the app cache, on request. */
+    fun deleteCachedExport() {
+        val file = _state.value.exportFile ?: return
+        viewModelScope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                !file.exists() || (file.delete() && !file.exists())
+            }
+            _state.update {
+                if (deleted) {
+                    it.copy(
+                        exportFile = null, exportSizeBytes = 0L,
+                        message = UiMessage.Res(R.string.you_export_cache_deleted),
+                        error = null
+                    )
+                } else {
+                    it.copy(
+                        message = null,
+                        error = UiMessage.Res(R.string.you_export_cache_delete_failed)
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Retries a local wipe that failed after the account was deleted
+     * (or local-only deletion was chosen). Uses the pending marker,
+     * so it works even though nobody is signed in any more; the
+     * signed-out screen offers the same retry.
+     */
+    fun retryLocalWipe() {
+        if (_state.value.isBusy) return
+        val context = appContext ?: return
+        val marker = PendingLocalWipe.pending(context) ?: return
+        _state.update { it.copy(isBusy = true, message = null, error = null) }
+        viewModelScope.launch {
+            clearLocalData(
+                marker.uid, marker.envelopeIds,
+                hasSignedInAccount = currentUid != null
+            )
+        }
+    }
+
     /**
      * Sign out, clearing the buddy mirrors/phone and stopping location
      * sharing BEFORE the session ends (afterwards Firestore writes are
@@ -819,7 +881,11 @@ class YouViewModel(
         AccountCleanup.clearLocalSharingFor(
             context, uid, envelopeIds, keepPendingClear = true
         )
-        AccountCleanup.rescheduleRemainingWorkers(context)
+        // The delete failed, so this account is still signed in and
+        // its missed-check-in watching resumes.
+        AccountCleanup.rescheduleRemainingWorkers(
+            context, hasSignedInAccount = true
+        )
     }
 
     fun signOut(onDone: () -> Unit, force: Boolean = false) {
@@ -980,182 +1046,48 @@ class YouViewModel(
                     )
                 }
             }
-            clearLocalData(uid, envelopeIds)
+            // Local-only deletion: the account itself remains
+            // signed in, so missed-check-in watching resumes.
+            clearLocalData(uid, envelopeIds, hasSignedInAccount = true)
         }
     }
 
     /**
-     * Wipes ONLY [uid]'s local data, off the main thread: owner-scoped
-     * Room deletes (envelope-joined for tables without ownerId), this
-     * account's vault/profile files, cached exports/PDFs/opened
-     * evidence, its settings/draft/anchor/sharing entries. Another
-     * account's rows, files and preferences on this phone stay.
+     * Wipes ONLY [uid]'s local data via [LocalDataWiper] (shared with
+     * the signed-out retry). The pending-wipe marker is written
+     * first and cleared only on success: if this fails after the
+     * account itself is deleted, the marker lets the signed-out
+     * screen finish the job without a sign-in.
      */
-    private suspend fun clearLocalData(uid: String?, envelopeIds: List<String>) {
-        if (uid == null) {
+    private suspend fun clearLocalData(
+        uid: String?,
+        envelopeIds: List<String>,
+        hasSignedInAccount: Boolean = false
+    ) {
+        val context = appContext
+        if (uid == null || context == null) {
             _state.update {
                 it.copy(
                     isBusy = false, message = null,
+                    localWipeFailed = uid != null,
                     error = UiMessage.Res(R.string.settings_delete_local_failed)
                 )
             }
             return
         }
+        PendingLocalWipe.mark(context, uid, envelopeIds)
         runCatching {
-            withContext(Dispatchers.IO) {
-                val context = appContext
-                // Background work first: no queued SOS text, location
-                // sweep or missed-check-in run may fire mid-wipe.
-                if (context != null) {
-                    AccountCleanup.cancelBackgroundWorkers(context)
-                }
-                // Files first, while the rows naming them still
-                // exist — and verified gone before any row is
-                // deleted, so a failed file delete can be retried
-                // instead of stranding vault files with no row.
-                val evidenceItems = evidenceDao.getAllForOwnerList(uid)
-                val evidenceIds = evidenceItems.map { it.id }
-                val photoPath = userDao.getById(uid)?.photoPath.orEmpty()
-                if (context != null) {
-                    val evidenceDir = File(context.filesDir, "evidence")
-                    val evidenceRoot = evidenceDir.canonicalPath
-                    evidenceItems.forEach { item ->
-                        // fileReference is a bare file name: resolve
-                        // it inside filesDir/evidence, never as a
-                        // path of its own, and check containment.
-                        val name = File(item.fileReference).name
-                        if (name.isBlank()) return@forEach
-                        val file = File(evidenceDir, name)
-                        check(
-                            file.canonicalPath.startsWith(
-                                evidenceRoot + File.separator
-                            )
-                        ) { "evidence file outside vault" }
-                        if (file.exists()) {
-                            check(file.delete() && !file.exists()) {
-                                "evidence file delete failed"
-                            }
-                        }
-                    }
-                    // Orphan camera plaintext (capture whose row
-                    // never landed): sweep files no remaining row
-                    // names, age-guarded so another account's
-                    // in-flight capture is not taken.
-                    val otherRefs = evidenceDao.getAllFileReferences()
-                        .map { File(it).name }.toSet() -
-                        evidenceItems.map { File(it.fileReference).name }.toSet()
-                    com.barsentinel.data.evidence.EvidenceStore.sweepOrphans(
-                        evidenceDir, otherRefs, 5 * 60_000L
-                    )
-                    // Profile photo + superseded photos: this
-                    // account's current photo goes; unreferenced
-                    // photo files older than the in-flight guard go
-                    // too, another account's saved photo stays.
-                    val profileDir = File(context.filesDir, "profile")
-                    val profileRoot = profileDir.canonicalPath
-                    if (photoPath.isNotBlank()) {
-                        val photo = File(photoPath)
-                        if (photo.canonicalPath.startsWith(
-                                profileRoot + File.separator
-                            ) && photo.exists()
-                        ) {
-                            check(photo.delete() && !photo.exists()) {
-                                "profile photo delete failed"
-                            }
-                        }
-                    }
-                    val db0 = database.openHelper.readableDatabase
-                    val keptPhotos = mutableSetOf<String>()
-                    db0.query(
-                        "SELECT photoPath FROM users WHERE id != ?",
-                        arrayOf(uid)
-                    ).use { cursor ->
-                        while (cursor.moveToNext()) {
-                            cursor.getString(0)?.takeIf { it.isNotBlank() }
-                                ?.let { keptPhotos.add(File(it).name) }
-                        }
-                    }
-                    val cutoff = System.currentTimeMillis() - 5 * 60_000L
-                    profileDir.listFiles()?.forEach { file ->
-                        if (file.name !in keptPhotos &&
-                            file.lastModified() < cutoff
-                        ) {
-                            file.delete()
-                        }
-                    }
-                }
-                val db = database.openHelper.writableDatabase
-                db.beginTransaction()
-                try {
-                    val byEnvelope = "envelopeId IN " +
-                        "(SELECT id FROM envelopes WHERE ownerId = ?)"
-                    listOf(
-                        "timeline_events", "compiler_inputs", "precautions",
-                        "acceptances", "check_ins", "outbox_messages"
-                    ).forEach { table ->
-                        db.execSQL("DELETE FROM $table WHERE $byEnvelope", arrayOf(uid))
-                    }
-                    db.execSQL(
-                        "DELETE FROM evidence_items WHERE ownerId = ? OR $byEnvelope",
-                        arrayOf(uid, uid)
-                    )
-                    db.execSQL(
-                        "DELETE FROM incident_records WHERE ownerId = ? OR $byEnvelope",
-                        arrayOf(uid, uid)
-                    )
-                    db.execSQL("DELETE FROM venue_notes WHERE ownerId = ?", arrayOf(uid))
-                    db.execSQL("DELETE FROM contacts WHERE ownerId = ?", arrayOf(uid))
-                    db.execSQL("DELETE FROM envelopes WHERE ownerId = ?", arrayOf(uid))
-                    db.execSQL("DELETE FROM users WHERE id = ?", arrayOf(uid))
-                    db.setTransactionSuccessful()
-                } finally {
-                    db.endTransaction()
-                }
-                if (context != null) {
-                    AccountCleanup.clearLocalSharingFor(context, uid, envelopeIds)
-                    AccountCleanup.clearCaches(
-                        context, uid, envelopeIds, evidenceIds
-                    )
-                    AccountCleanup.clearDraftsIfOwnedBy(context, uid)
-                    // This account's settings entries only; language and
-                    // other accounts' entries stay.
-                    val settingsPrefs = context.getSharedPreferences(
-                        "barsentinel_settings", Context.MODE_PRIVATE
-                    )
-                    val editor = settingsPrefs.edit()
-                        .remove("own_phone:$uid")
-                        .remove("discoverable_show_phone:$uid")
-                    if (settingsPrefs.getString("discoverable_uid", null) == uid) {
-                        editor.remove("discoverable_uid")
-                    }
-                    settingsPrefs.all.keys
-                        .filter { key ->
-                            envelopeIds.any { key.startsWith("proposal:$it:") }
-                        }
-                        .forEach { editor.remove(it) }
-                    editor.apply()
-                    settingsStore.clearSafetySettingsFor(uid)
-                    // Chain anchors for this account's envelopes only.
-                    val anchorPrefs = context.getSharedPreferences(
-                        "barsentinel_chain_heads", Context.MODE_PRIVATE
-                    )
-                    val anchorEditor = anchorPrefs.edit()
-                    envelopeIds.forEach { id ->
-                        anchorEditor.remove("$id:sequence").remove("$id:hash")
-                    }
-                    anchorEditor.apply()
-                    AccountCleanup.clearMissedCheckInNotified(
-                        context, uid, envelopeIds
-                    )
-                    // Restart work other accounts still have queued.
-                    AccountCleanup.rescheduleRemainingWorkers(context)
-                }
-            }
+            LocalDataWiper(
+                context, database, evidenceDao, userDao, envelopeDao,
+                settingsStore
+            ).wipe(uid, envelopeIds, hasSignedInAccount)
         }.onSuccess {
+            PendingLocalWipe.clear(context, uid)
             _state.update {
                 it.copy(
                     isBusy = false, deleteDone = true,
                     deleteAccountFailed = false, deleteNeedsPassword = false,
+                    localWipeFailed = false,
                     exportFile = null, exportSizeBytes = 0L
                 )
             }
@@ -1164,6 +1096,7 @@ class YouViewModel(
                 it.copy(
                     isBusy = false,
                     message = null,
+                    localWipeFailed = true,
                     error = UiMessage.Res(R.string.settings_delete_local_failed)
                 )
             }
@@ -1209,6 +1142,7 @@ fun YouScreen(
     onOpenQrCard: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenNearby: () -> Unit,
+    onOpenDirectory: () -> Unit = {},
     onSignOut: () -> Unit,
     /** Open with the trusted-contacts row expanded (Buddy signpost). */
     expandContacts: Boolean = false
@@ -1298,8 +1232,8 @@ fun YouScreen(
             Text(
                 stringResource(R.string.nav_you),
                 color = BentoInk,
-                fontSize = 30.sp,
-                lineHeight = 34.sp,
+                fontSize = 28.sp,
+                lineHeight = 32.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(16.dp))
@@ -1484,7 +1418,8 @@ fun YouScreen(
                         value = contactPhone,
                         onValueChange = { contactPhone = it },
                         label = stringResource(R.string.settings_phone_label),
-                        placeholder = stringResource(R.string.settings_phone_placeholder)
+                        placeholder = stringResource(R.string.settings_phone_placeholder),
+                        keyboardType = KeyboardType.Phone
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     YouTextField(
@@ -1623,24 +1558,64 @@ fun YouScreen(
                     )
                 }
                 YouDivider()
+                // Real switch, real state: re-read on resume (the
+                // service can turn itself off) and the controller's
+                // return value decides what the switch shows, so it
+                // never claims shake is on when it is not.
                 var shakeOn by remember {
                     mutableStateOf(ShakeSosSettings.isEnabled(context))
                 }
-                YouRow(
+                var shakeStartFailed by remember { mutableStateOf(false) }
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            shakeOn = ShakeSosSettings.isEnabled(context)
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
+                YouSwitchRow(
                     icon = Icons.Filled.Vibration,
                     title = stringResource(R.string.you_shake_sos),
-                    value = stringResource(
-                        if (shakeOn) R.string.you_on else R.string.you_off
-                    ),
-                    expanded = false,
-                    onClick = {
-                        shakeOn = ShakeSosController.setEnabled(context, !shakeOn)
+                    checked = shakeOn,
+                    onCheckedChange = { want ->
+                        shakeOn = ShakeSosController.setEnabled(context, want)
+                        shakeStartFailed = want && !shakeOn
                     }
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 DisclosureRow(
                     icon = Icons.Filled.Vibration,
                     text = stringResource(R.string.you_shake_sos_hint)
+                )
+                if (shakeStartFailed) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    DisclosureRow(
+                        icon = Icons.Filled.Vibration,
+                        text = stringResource(R.string.shake_sos_start_failed)
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                // Widget: no in-app on/off state exists to switch, so
+                // this is an action row (pin request where the
+                // launcher supports it), never a fake toggle.
+                YouRow(
+                    icon = Icons.Filled.Widgets,
+                    title = stringResource(R.string.you_widget_title),
+                    value = stringResource(R.string.you_widget_add),
+                    expanded = false,
+                    onClick = {
+                        runCatching {
+                            val manager = AppWidgetManager.getInstance(context)
+                            if (manager.isRequestPinAppWidgetSupported) {
+                                manager.requestPinAppWidget(
+                                    ComponentName(context, SosWidgetProvider::class.java),
+                                    null, null
+                                )
+                            }
+                        }
+                    }
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 DisclosureRow(
@@ -1672,6 +1647,19 @@ fun YouScreen(
                     value = null,
                     expanded = false,
                     onClick = onOpenPrivacy
+                )
+                YouDivider()
+                YouRow(
+                    icon = Icons.Filled.Notifications,
+                    title = stringResource(R.string.you_directory),
+                    value = null,
+                    expanded = false,
+                    onClick = onOpenDirectory
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                DisclosureRow(
+                    icon = Icons.Filled.Notifications,
+                    text = stringResource(R.string.you_directory_hint)
                 )
                 YouDivider()
                 YouRow(
@@ -1743,6 +1731,14 @@ fun YouScreen(
                             },
                             enabled = !state.isBusy
                         )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        BentoButton(
+                            text = stringResource(R.string.you_export_delete_cached),
+                            containerColor = BentoSlate,
+                            contentColor = BentoOnTile,
+                            onClick = { viewModel.deleteCachedExport() },
+                            enabled = !state.isBusy
+                        )
                     }
                 }
             }
@@ -1800,6 +1796,22 @@ fun YouScreen(
                     enabled = !state.isBusy,
                     onClick = { showDeleteConfirm = true }
                 )
+                if (state.localWipeFailed) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    DisclosureRow(icon = Icons.Filled.Info, text = stringResource(R.string.pending_wipe_body))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BentoButton(
+                        text = if (state.isBusy) {
+                            stringResource(R.string.settings_deleting)
+                        } else {
+                            stringResource(R.string.pending_wipe_retry)
+                        },
+                        onClick = { viewModel.retryLocalWipe() },
+                        enabled = !state.isBusy,
+                        containerColor = BentoSlate,
+                        contentColor = BentoOnTile
+                    )
+                }
                 if (state.deleteAccountFailed) {
                     Spacer(modifier = Modifier.height(12.dp))
                     DisclosureRow(icon = Icons.Filled.Info, text = stringResource(R.string.settings_account_still_there))
@@ -2055,6 +2067,54 @@ private const val ROW_SOS_WINDOW = "sos_window"
 private const val ROW_EXPORT = "export"
 private const val ROW_LANGUAGE = "language"
 
+/** Settings toggle row: icon chip, title, and a real Switch. */
+@Composable
+private fun YouSwitchRow(
+    icon: ImageVector,
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BentoIconChip(
+            icon = icon,
+            containerColor = BentoTealSoft,
+            contentColor = BentoTeal
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            title,
+            color = BentoInk,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = title },
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = BentoOnTile,
+                checkedTrackColor = BentoTeal,
+                checkedBorderColor = BentoTeal,
+                uncheckedThumbColor = BentoOnTile,
+                uncheckedTrackColor = BentoBorder,
+                uncheckedBorderColor = BentoBorder
+            )
+        )
+    }
+}
+
 /** Grouped settings row: icon chip, title, current value, chevron. */
 @Composable
 private fun YouRow(
@@ -2218,7 +2278,8 @@ private fun YouTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
-    placeholder: String
+    placeholder: String,
+    keyboardType: KeyboardType = KeyboardType.Text
 ) {
     OutlinedTextField(
         value = value,
@@ -2226,6 +2287,7 @@ private fun YouTextField(
         label = { Text(label, color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp) },
         placeholder = { Text(placeholder, color = TextFaint, fontSize = 14.sp, lineHeight = 20.sp) },
         singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = TextPrimary,
             unfocusedTextColor = TextPrimary,

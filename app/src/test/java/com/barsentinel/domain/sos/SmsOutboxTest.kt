@@ -153,4 +153,32 @@ class SmsOutboxTest {
         assertEquals(listOf(new), SmsOutbox.latestBatch(listOf(old, new)))
         assertEquals(2000L, SmsOutbox.batchMillisFromId(new.id))
     }
+
+    @Test
+    fun cancelQueuedOnlyCancelsQueuedRows() {
+        val cancelled = SmsOutbox.cancelQueued(queued())
+        assertEquals(SmsOutbox.STATE_CANCELLED, cancelled.state)
+        assertEquals(null, cancelled.nextRetryAtEpochMillis)
+        assertFalse(SmsOutbox.isShownAsSent(cancelled.state))
+        assertTrue(SmsOutbox.isTerminal(cancelled.state))
+        assertTrue(SmsOutbox.dueForRetry(listOf(cancelled), t0 + 3_600_000L).isEmpty())
+        // SENDING may already be with the radio: not cancelled here.
+        val sending = queued().copy(state = SmsOutbox.STATE_SENDING)
+        assertEquals(SmsOutbox.STATE_SENDING, SmsOutbox.cancelQueued(sending).state)
+        val sent = queued().copy(state = SmsOutbox.STATE_SENT)
+        assertEquals(SmsOutbox.STATE_SENT, SmsOutbox.cancelQueued(sent).state)
+    }
+
+    @Test
+    fun deferForPermissionDoesNotBurnAttempts() {
+        val entry = queued(attempts = 4)
+        val deferred = SmsOutbox.deferForPermission(entry, t0)
+        assertEquals(4, deferred.attempts)
+        assertEquals(SmsOutbox.STATE_QUEUED, deferred.state)
+        assertEquals(t0 + SmsOutbox.PERMISSION_DEFER_MILLIS, deferred.nextRetryAtEpochMillis)
+        // Repeated defers still never reach MAX_ATTEMPTS/FAILED.
+        val again = SmsOutbox.deferForPermission(deferred, t0 + 60_000L)
+        assertEquals(4, again.attempts)
+        assertEquals(SmsOutbox.STATE_QUEUED, again.state)
+    }
 }

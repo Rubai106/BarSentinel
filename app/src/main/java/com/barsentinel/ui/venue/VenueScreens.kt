@@ -541,8 +541,8 @@ fun VenueDetailScreen(
                     Text(
                         venue.name,
                         color = BentoOnTile,
-                        fontSize = 26.sp,
-                        lineHeight = 32.sp,
+                        fontSize = 30.sp,
+                        lineHeight = 34.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     if (venue.area.isNotBlank()) {

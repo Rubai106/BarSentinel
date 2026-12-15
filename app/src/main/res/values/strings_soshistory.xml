@@ -3,7 +3,7 @@
     <!-- SOS history (completion build, job-list #17) -->
     <string name="soshistory_title">SOS history</string>
     <string name="soshistory_intro">Only as complete as your timeline record.</string>
-    <string name="soshistory_empty">No SOS yet. If you ever send an SOS, it will be listed here.</string>
+    <string name="soshistory_empty">No recorded SOS yet. A sent SOS is listed here only when it was written to your timeline record; a cancelled SOS is not recorded.</string>
     <string name="soshistory_outcome_fired">SOS sent</string>
     <string name="soshistory_outcome_cancelled">SOS cancelled</string>
     <string name="soshistory_outcome_closed">Closed after SOS</string>

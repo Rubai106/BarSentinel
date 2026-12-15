@@ -19,6 +19,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
@@ -69,6 +70,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -128,6 +130,7 @@ import com.barsentinel.domain.sos.SmsOutbox
 import com.barsentinel.domain.sos.SosMachine
 import com.barsentinel.domain.sos.SosPhase
 import com.barsentinel.domain.sos.SosRecipient
+import com.barsentinel.domain.sos.SosHomeRules
 import com.barsentinel.domain.sos.resolveSosRecipients
 import com.barsentinel.domain.sos.SosMessageTemplate
 import androidx.compose.ui.semantics.Role
@@ -256,7 +259,13 @@ data class SosUiState(
     val sosLocationShared: Boolean? = null,
     /** True after "I'm safe — end SOS" closed the SOS. */
     val sosEnded: Boolean = false,
-    val sosEndedAtEpochMillis: Long? = null
+    val sosEndedAtEpochMillis: Long? = null,
+    /**
+     * An ESCALATING envelope that already exists (left-over SOS),
+     * independent of [envelope]/phase: the end-SOS surface shows
+     * whenever this is non-null, even in IDLE (C1).
+     */
+    val escalatingEnvelope: EnvelopeEntity? = null
 )
 
 /** One SOS text in the outbox: queued is never shown as sent. */
@@ -324,9 +333,10 @@ class SosViewModel(
     val state: StateFlow<SosUiState> = _state.asStateFlow()
 
     /**
-     * Recording saves run here, not viewModelScope: leaving the screen
-     * stops+saves, and the ViewModel may be cleared before the save
-     * lands — the vault save and temp-file cleanup must still finish.
+     * App-scoped work that must finish even if the screen/ViewModel
+     * goes away: the cancel countdown, the send itself (timeline,
+     * mirror, outbox), recording timers and vault saves. Leaving
+     * mid-send must never lose the SOS record (C3).
      */
     private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -402,6 +412,14 @@ class SosViewModel(
             loadRecipientCount(uid, _state.value.envelope)
             envelopeDao.getLatestVersionsForOwner(uid).collect { versions ->
                 val chosen = pickForSos(versions)
+                val escalating = versions.firstOrNull {
+                    it.status == EnvelopeLifecycle.ESCALATING &&
+                        !SosHomeRules.isStaleEscalating(
+                            it.status, it.expectedEndEpochMillis,
+                            it.graceMinutes, System.currentTimeMillis()
+                        )
+                }
+                _state.update { it.copy(escalatingEnvelope = escalating) }
                 val currentEnvelope = _state.value.envelope
                 if (_state.value.phase == SosPhase.IDLE) {
                     _state.update {
@@ -480,25 +498,20 @@ class SosViewModel(
     private fun validSosRecipients(
         recipients: List<SosRecipient>,
         ownPhone: String?
-    ): List<SosRecipient> {
-        val ownNormalized = ownPhone
-            ?.let { PhoneNormalization.normalize(it) }
-            ?.takeIf { it.isNotBlank() }
-        val seen = mutableSetOf<String>()
-        return recipients.mapNotNull { recipient ->
-            val normalized = PhoneNormalization.normalize(recipient.phoneNormalized)
-            val digits = normalized.filter { it.isDigit() }
-            if (digits.length !in 10..15) return@mapNotNull null
-            if (normalized == ownNormalized) return@mapNotNull null
-            if (!seen.add(normalized)) return@mapNotNull null
-            SosRecipient(name = recipient.name, phoneNormalized = normalized)
-        }
-    }
+    ): List<SosRecipient> = SosHomeRules.validRecipients(recipients, ownPhone)
+
+    private var recipientLoadSequence = 0
 
     private fun loadRecipientCount(ownerId: String, envelope: EnvelopeEntity?) {
+        // Sequenced: contacts and envelope collectors both trigger
+        // loads; only the newest result may land, so a slow stale
+        // load can never overwrite a fresher count.
+        val sequence = ++recipientLoadSequence
         viewModelScope.launch {
             val resolved = resolveRecipientsFor(ownerId, envelope)
-            _state.update { it.copy(recipientCount = resolved.recipients.size) }
+            if (sequence == recipientLoadSequence) {
+                _state.update { it.copy(recipientCount = resolved.recipients.size) }
+            }
         }
     }
 
@@ -839,7 +852,7 @@ class SosViewModel(
                 )
             }
             countdownJob?.cancel()
-            countdownJob = viewModelScope.launch {
+            countdownJob = saveScope.launch {
                 while (machine.phase == SosPhase.ARMED) {
                     val remainingMillis = machine.cancelWindowRemainingMillis(System.currentTimeMillis())
                     val remainingSeconds = ((remainingMillis + 999L) / 1_000L).toInt()
@@ -851,6 +864,23 @@ class SosViewModel(
                     sendSos()
                 }
             }
+        }
+    }
+
+    /**
+     * Auth prompt cancelled by the advocate, or interrupted by a
+     * configuration change (rotation) that strands the prompt:
+     * reset to IDLE silently so SOS can be tapped again — never
+     * leave the machine stuck in AUTHENTICATING (C2).
+     */
+    fun cancelAuth() {
+        if (!machine.authFailed()) return
+        _state.update {
+            it.copy(
+                phase = SosPhase.IDLE,
+                holdProgress = 0f,
+                authRequested = false
+            )
         }
     }
 
@@ -891,7 +921,7 @@ class SosViewModel(
         if (machine.phase != SosPhase.ARMED) return
         if (sendJob?.isActive == true) return
         _state.update { it.copy(isBusy = true, error = null, confirmation = null) }
-        sendJob = viewModelScope.launch {
+        sendJob = saveScope.launch {
             // Abort before SMS/recording only if recipients vanished,
             // permission was revoked, or nobody is signed in. A plan
             // closing during the countdown never aborts SOS: the
@@ -949,7 +979,7 @@ class SosViewModel(
                         isBusy = false,
                         phase = SosPhase.CANCELLED,
                         cancelSecondsRemaining = 0,
-                        error = UiMessage.Res(R.string.sos_record_failed)
+                        error = UiMessage.Res(R.string.sos_redesign_record_failed_none)
                     )
                 }
                 return@launch
@@ -965,7 +995,7 @@ class SosViewModel(
             // parallel with SMS/mirror — not after them.
             machine.markSent()
             startAudioRecording(currentEnvelope)
-            videoStartJob = viewModelScope.launch {
+            videoStartJob = saveScope.launch {
                 startVideoRecording(currentEnvelope)
             }
             val now = System.currentTimeMillis()
@@ -1104,6 +1134,8 @@ class SosViewModel(
                             if (sosLocation != null) now else null,
                         locationAccuracyMeters = sosLocation?.accuracyMeters,
                         graceMinutes = currentEnvelope.graceMinutes,
+                        nextCheckInDueEpochMillis =
+                            currentEnvelope.expectedEndEpochMillis,
                         advocatePhone = signedInUser?.let { userDao.getById(it.uid)?.phone }
                             ?.takeIf { it.isNotBlank() },
                         trustedContactPhone = trustedContacts
@@ -1152,7 +1184,15 @@ class SosViewModel(
                     confirmation = confirmation,
                     // Coded messages only — never raw exception text.
                     error = if (recordResult.isFailure || planChangedDuringSend) {
-                        UiMessage.Res(R.string.sos_record_failed)
+                        // Copy matches what actually happened: texts
+                        // out vs nothing sent are different facts.
+                        UiMessage.Res(
+                            if (sentCount > 0) {
+                                R.string.sos_redesign_record_failed_sent
+                            } else {
+                                R.string.sos_redesign_record_failed_none
+                            }
+                        )
                     } else {
                         null
                     }
@@ -1202,7 +1242,7 @@ class SosViewModel(
         audioStartedAt = now
         val generation = ++audioGeneration
         _state.update { it.copy(isRecordingAudio = true, audioUnavailable = false) }
-        viewModelScope.launch {
+        saveScope.launch {
             delay(AudioRecording.MAX_DURATION_MILLIS)
             // Generation guard: an old timer must never stop a
             // newer recording.
@@ -1335,7 +1375,7 @@ class SosViewModel(
             stopVideoRecording(reason)
             return
         }
-        viewModelScope.launch {
+        saveScope.launch {
             delay(VideoRecording.MAX_DURATION_MILLIS)
             if (videoGeneration == generation && videoRecordingId == id &&
                 _state.value.isRecordingVideo
@@ -1416,103 +1456,124 @@ class SosViewModel(
     }
 
     override fun onCleared() {
-        // The screen is gone: never leave the microphone running. The
-        // vault save needs a live scope, so a recording cut off here is
-        // discarded, not saved — leaving the screen normally stops and
-        // saves it first (see the screen's DisposableEffect).
-        if (audioRecorder.isRecording) {
-            audioRecorder.release()
-            audioTempFile?.delete()
-            audioTempFile = null
-        }
-        // Same for the camera: never leave it recording after the screen
-        // is gone.
-        // Always release, even mid-start: release() cancels a start
-        // still in flight so the camera cannot begin recording after
-        // the screen is gone.
-        videoRecorder.release()
-        videoTempFile?.delete()
-        videoTempFile = null
+        // Screen gone for good (not a rotation — that keeps the
+        // ViewModel): stop any live recording and SAVE it via
+        // saveScope, which outlives this ViewModel. Discarding here
+        // would lose evidence the advocate may need; the stop paths
+        // are no-ops when nothing is recording, and a cancelled SOS
+        // has already discarded its recording explicitly.
+        stopAudioRecording(AudioStopReason.ENVELOPE_CLOSED)
+        stopVideoRecording(VideoStopReason.ENVELOPE_CLOSED)
         super.onCleared()
     }
 
     /**
      * "I'm safe — end SOS": stops recording (saved to the vault),
      * closes the envelope ESCALATING -> CLOSED_SOS with a timeline
-     * event, and clears the SOS location from the mirror, best
-     * effort. The screen then shows the ended state with the time.
+     * event, cancels still-queued SOS texts, and clears the mirror
+     * (SOS fields, location, next check-in), best effort.
+     *
+     * Reachable from SENT (this session's SOS) and from IDLE with a
+     * left-over ESCALATING envelope (C1) — ending an SOS must never
+     * require sending a new one first.
      */
     fun endSos() {
-        if (_state.value.phase != SosPhase.SENT || _state.value.sosEnded) return
-        if (_state.value.isBusy) return
+        val current = _state.value
+        val snapshot = when {
+            current.phase == SosPhase.SENT && !current.sosEnded ->
+                current.envelope ?: current.escalatingEnvelope
+            current.phase == SosPhase.IDLE && !current.sosEnded ->
+                current.escalatingEnvelope
+            else -> null
+        } ?: return
+        if (current.isBusy) return
         stopAudioRecording(AudioStopReason.USER_STOP)
         stopVideoRecording(VideoStopReason.USER_STOP)
-        val snapshot = _state.value.envelope
         _state.update { it.copy(isBusy = true) }
-        viewModelScope.launch {
+        saveScope.launch {
             val now = System.currentTimeMillis()
             var recordFailed = false
-            if (snapshot != null) {
-                val closeResult = runCatching {
-                    val event = database.withTransaction {
-                        val freshRow = envelopeDao.getLatestVersion(snapshot.id)
-                        if (freshRow == null ||
-                            freshRow.ownerId != snapshot.ownerId ||
-                            freshRow.status != EnvelopeLifecycle.ESCALATING
-                        ) {
-                            return@withTransaction null
-                        }
-                        envelopeDao.update(
-                            freshRow.copy(status = EnvelopeLifecycle.CLOSED_SOS)
-                        )
-                        timelineWriter.recordEvent(
-                            envelopeId = snapshot.id,
-                            eventType = TimelineChain.CLOSED,
-                            canonicalPayload = TimelineChain.statusPayload(
-                                EnvelopeLifecycle.CLOSED_SOS,
-                                "SOS ended — advocate marked safe"
-                            ),
-                            timestampEpochMillis = now
-                        )
+            val closeResult = runCatching {
+                val event = database.withTransaction {
+                    val freshRow = envelopeDao.getLatestVersion(snapshot.id)
+                    if (freshRow == null ||
+                        freshRow.ownerId != snapshot.ownerId ||
+                        freshRow.status != EnvelopeLifecycle.ESCALATING
+                    ) {
+                        return@withTransaction null
                     }
-                    if (event != null) {
-                        chainHeadAnchor?.put(
-                            event.envelopeId, event.sequence, event.eventHash
-                        )
-                    }
+                    envelopeDao.update(
+                        freshRow.copy(status = EnvelopeLifecycle.CLOSED_SOS)
+                    )
+                    timelineWriter.recordEvent(
+                        envelopeId = snapshot.id,
+                        eventType = TimelineChain.CLOSED,
+                        canonicalPayload = TimelineChain.statusPayload(
+                            EnvelopeLifecycle.CLOSED_SOS,
+                            "SOS ended — advocate marked safe"
+                        ),
+                        timestampEpochMillis = now
+                    )
                 }
-                recordFailed = closeResult.isFailure
-                // Mirror, best effort: closed status, SOS location
-                // cleared so no coordinates outlive the SOS.
-                runCatching {
-                    val existingMirror = withTimeoutOrNull(3_000L) {
+                if (event != null) {
+                    chainHeadAnchor?.put(
+                        event.envelopeId, event.sequence, event.eventHash
+                    )
+                }
+            }
+            recordFailed = closeResult.isFailure
+            // Queued texts that have not gone out are cancelled, so
+            // nobody gets an SOS after the advocate marked safe.
+            runCatching { outboxDao.cancelQueuedForEnvelope(snapshot.id) }
+            // Mirror, best effort: closed status with SOS fields,
+            // location and next check-in explicitly deleted, so no
+            // coordinates or stale sosAt outlive the SOS. A mirror
+            // read timeout still writes the minimal clear merge
+            // (field deletes only, buddy binding omitted/preserved).
+            runCatching {
+                val read = withTimeoutOrNull(3_000L) {
+                    MirrorReadSentinel(
                         buddyRepository.observeMirror(snapshot.id).first()
-                    }
-                    if (existingMirror != null) {
-                        buddyRepository.updateMirror(
-                            existingMirror.copy(
-                                status = EnvelopeLifecycle.CLOSED_SOS,
-                                lastKnownLat = null,
-                                lastKnownLng = null,
-                                locationUpdatedAtEpochMillis = null,
-                                locationAccuracyMeters = null,
-                                updatedAtEpochMillis = now
-                            ),
-                            includeLocation = true
-                        )
-                    }
+                    )
                 }
+                val existingMirror = read?.mirror
+                val cleared = (existingMirror ?: EnvelopeMirror(
+                    envelopeId = snapshot.id,
+                    advocateUid = snapshot.ownerId,
+                    status = EnvelopeLifecycle.CLOSED_SOS,
+                    updatedAtEpochMillis = now
+                )).copy(
+                    status = EnvelopeLifecycle.CLOSED_SOS,
+                    sosAtEpochMillis = null,
+                    sosCategory = null,
+                    nextCheckInDueEpochMillis = null,
+                    lastKnownLat = null,
+                    lastKnownLng = null,
+                    sharingOn = false,
+                    locationUpdatedAtEpochMillis = null,
+                    locationAccuracyMeters = null,
+                    updatedAtEpochMillis = now
+                )
+                buddyRepository.updateMirror(
+                    cleared,
+                    includeLocation = true,
+                    clearLocation = true,
+                    clearSos = true
+                )
             }
             _state.update {
                 it.copy(
                     isBusy = false,
                     sosEnded = true,
                     sosEndedAtEpochMillis = now,
+                    escalatingEnvelope = null,
                     envelope = it.envelope?.copy(
                         status = EnvelopeLifecycle.CLOSED_SOS
                     ),
                     error = if (recordFailed) {
-                        UiMessage.Res(R.string.sos_record_failed)
+                        UiMessage.Res(
+                            R.string.sos_redesign_end_record_failed
+                        )
                     } else {
                         it.error
                     }
@@ -1520,6 +1581,9 @@ class SosViewModel(
             }
         }
     }
+
+    /** Sentinel distinguishing mirror-read timeout from no document. */
+    private data class MirrorReadSentinel(val mirror: EnvelopeMirror?)
 
     /** After SENT or CANCELLED, allow a fresh SOS. */
     fun reset() {
@@ -1601,7 +1665,8 @@ class SosViewModelFactory(
 fun SosScreen(
     onBack: () -> Unit,
     onStartEnvelope: () -> Unit,
-    envelopeId: String? = null
+    envelopeId: String? = null,
+    onOpenCircle: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
@@ -1625,11 +1690,36 @@ fun SosScreen(
     val biometricGeneration = remember { intArrayOf(0) }
     val credentialGeneration = remember { intArrayOf(-1) }
     var intentFailed by remember { mutableStateOf(false) }
+    var backWarning by remember { mutableStateOf<Int?>(null) }
+    var setupExpanded by remember { mutableStateOf(false) }
+    val currentPhase by rememberUpdatedState(phase)
     DisposableEffect(Unit) {
         onDispose {
             biometricGeneration[0]++
             biometricSignal[0]?.cancel()
             biometricSignal[0] = null
+            // Rotation/leaving strands the device-auth prompt: its
+            // callback will never land (generation bumped), so reset
+            // AUTHENTICATING to IDLE instead of bricking SOS (C2).
+            if (currentPhase == SosPhase.AUTHENTICATING) {
+                viewModel.cancelAuth()
+            }
+        }
+    }
+
+    // Back while ARMED/mid-send/authenticating is blocked with a
+    // warning (C3): Cancel SOS is the way out of the countdown, and
+    // leaving mid-send could strand the record. The send itself is
+    // app-scoped, so this is belt-and-braces, not the only guard.
+    val backBlocked = phase == SosPhase.ARMED ||
+        phase == SosPhase.AUTHENTICATING ||
+        phase == SosPhase.HOLDING ||
+        (stateValue.isBusy && phase != SosPhase.SENT)
+    BackHandler(enabled = backBlocked) {
+        backWarning = if (phase == SosPhase.ARMED) {
+            R.string.sos_redesign_back_blocked
+        } else {
+            R.string.sos_redesign_back_sending
         }
     }
 
@@ -1684,12 +1774,17 @@ fun SosScreen(
         viewModel.setVideoLifecycleOwner(lifecycleOwner)
     }
 
-    // Leaving the screen closes the envelope for audio: stop the
-    // recording and save it to the vault.
+    // Leaving the screen stops recording and saves it to the vault
+    // — but a configuration change (rotation) is not leaving: the
+    // ViewModel and recorders survive it, so recording continues
+    // across rotation during SENT (C3).
     DisposableEffect(Unit) {
         onDispose {
-            viewModel.stopAudioRecording(AudioStopReason.ENVELOPE_CLOSED)
-            viewModel.stopVideoRecording(VideoStopReason.ENVELOPE_CLOSED)
+            val activity = context as? Activity
+            if (activity?.isChangingConfigurations != true) {
+                viewModel.stopAudioRecording(AudioStopReason.ENVELOPE_CLOSED)
+                viewModel.stopVideoRecording(VideoStopReason.ENVELOPE_CLOSED)
+            }
         }
     }
 
@@ -1919,182 +2014,54 @@ fun SosScreen(
                         contentColor = BentoBrick
                     )
                 } else {
-                    val liveEnvelope = envelope?.takeIf { it.type != "SOS" }
-                    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                        if (liveEnvelope != null) {
-                            FactRow(
-                                icon = Icons.Filled.Description,
-                                title = stringResource(R.string.sos_plan_label),
-                                value = engagementLabel(liveEnvelope.type) +
-                                    if (liveEnvelope.areaLabel.isBlank()) {
-                                        ""
-                                    } else {
-                                        " · " + liveEnvelope.areaLabel
-                                    },
-                                showDivider = stateValue.buddyName != null ||
-                                    stateValue.locationApproximate
-                            )
-                            val buddyName = stateValue.buddyName
-                            if (buddyName != null) {
-                                FactRow(
-                                    icon = Icons.Filled.Group,
-                                    title = stringResource(R.string.envelope_detail_buddy),
-                                    value = buddyName,
-                                    showDivider = stateValue.locationApproximate
-                                )
-                            }
-                        } else {
-                            // No plan: SOS is still armed, on the circle.
-                            FactRow(
-                                icon = Icons.Filled.Shield,
-                                title = stringResource(
-                                    R.string.sos_redesign_no_plan_title
-                                ),
-                                subtitle = stringResource(
-                                    R.string.sos_redesign_no_plan_body
-                                ),
-                                value = when (val count = stateValue.recipientCount) {
-                                    null -> null
-                                    0 -> stringResource(
-                                        R.string.sos_redesign_circle_empty
-                                    )
-                                    else -> stringResource(
-                                        R.string.sos_redesign_circle_count, count
-                                    )
-                                },
-                                showDivider = stateValue.locationApproximate
-                            )
-                        }
-                        if (stateValue.locationApproximate) {
-                            FactRow(
-                                icon = Icons.Filled.LocationOn,
-                                title = stringResource(R.string.sos_accuracy_label),
-                                subtitle = stringResource(R.string.location_sharing_approximate),
-                                value = stringResource(R.string.sos_accuracy_approximate)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    if (lockState == LockState.NONE_ENROLLED ||
-                        lockState == LockState.NO_HARDWARE
+                    // Left-over active SOS (C1): end it here,
+                    // without sending a new SOS first.
+                    if (phase == SosPhase.IDLE &&
+                        stateValue.escalatingEnvelope != null &&
+                        !stateValue.sosEnded
                     ) {
-                        MessageRow(
-                            icon = Icons.Filled.Lock,
-                            title = stringResource(R.string.sos_lock_title),
-                            body = stringResource(R.string.sos_lock_body),
-                            actionLabel = stringResource(R.string.sos_open_security),
-                            onAction = { openSecuritySettings() }
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    if (lockState == LockState.UNAVAILABLE) {
                         MessageRow(
                             icon = Icons.Filled.WarningAmber,
-                            title = stringResource(R.string.sos_auth_unavailable_title),
-                            body = stringResource(R.string.sos_auth_unavailable_body)
+                            title = stringResource(
+                                R.string.sos_redesign_active_title
+                            ),
+                            body = stringResource(
+                                R.string.sos_redesign_active_body
+                            ),
+                            actionLabel = stringResource(
+                                R.string.sos_redesign_im_safe
+                            ),
+                            onAction = { viewModel.endSos() },
+                            containerColor = BentoBrickSoft,
+                            contentColor = BentoBrick
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                     }
-
-                    if (smsGranted == false) {
+                    if (phase == SosPhase.IDLE && stateValue.sosEnded) {
                         MessageRow(
-                            icon = Icons.Filled.Sms,
-                            title = stringResource(R.string.sos_sms_title),
-                            body = if (stateValue.permissionRequested) {
-                                stringResource(R.string.sos_sms_body_off)
-                            } else {
-                                stringResource(R.string.sos_sms_body_first)
-                            },
-                            actionLabel = stringResource(R.string.sos_sms_allow),
-                            onAction = { requestSmsPermission() }
+                            icon = Icons.Filled.Shield,
+                            title = stringResource(
+                                R.string.sos_redesign_ended_title
+                            ),
+                            body = stringResource(
+                                R.string.sos_redesign_ended_body,
+                                formatTime(
+                                    context,
+                                    stateValue.sosEndedAtEpochMillis
+                                        ?: System.currentTimeMillis()
+                                )
+                            ),
+                            containerColor = BentoTealSoft,
+                            contentColor = BentoTeal
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                     }
-
-                    if (stateValue.recipientCount == 0 &&
-                        (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
-                    ) {
+                    backWarning?.let { warningRes ->
                         MessageRow(
-                            icon = Icons.Filled.Group,
-                            title = stringResource(R.string.sos_no_recipients_title),
-                            body = stringResource(R.string.sos_no_recipients_body)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    if (stateValue.locationPermissionGranted == false &&
-                        (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
-                    ) {
-                        MessageRow(
-                            icon = Icons.Filled.LocationOn,
-                            title = stringResource(R.string.sos_location_permission_title),
-                            body = stringResource(R.string.sos_location_permission_body),
-                            actionLabel = stringResource(R.string.sos_location_allow),
-                            onAction = { requestLocationPermission() },
-                            containerColor = BentoSurface,
-                            contentColor = TextPrimary
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-
-                    // Microphone for SOS audio: shown whenever it is
-                    // missing, never hidden behind the SMS permission.
-                    // Without it SOS still texts — audio just does not record.
-                    if (stateValue.audioPermissionGranted == false &&
-                        (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
-                    ) {
-                        MessageRow(
-                            icon = Icons.Filled.Mic,
-                            title = stringResource(R.string.sos_audio_permission_title),
-                            body = stringResource(R.string.sos_audio_permission_body),
-                            actionLabel = stringResource(R.string.sos_audio_allow),
-                            onAction = { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                            containerColor = BentoSurface,
-                            contentColor = TextPrimary
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    // Camera for SOS video: shown whenever it is
-                    // missing, never hidden behind the SMS permission.
-                    // Without it SOS still texts — video just does not record.
-                    if (stateValue.cameraPermissionGranted == false &&
-                        (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
-                    ) {
-                        MessageRow(
-                            icon = Icons.Filled.Videocam,
-                            title = stringResource(R.string.sos_video_permission_title),
-                            body = stringResource(R.string.sos_video_permission_body),
-                            actionLabel = stringResource(R.string.sos_video_allow),
-                            onAction = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
-                            containerColor = BentoSurface,
-                            contentColor = TextPrimary
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    // One settings door for every denied permission.
-                    if ((smsGranted == false && "sms" in stateValue.permissionRequestedTypes) ||
-                        (stateValue.locationPermissionGranted == false &&
-                            "location" in stateValue.permissionRequestedTypes) ||
-                        (stateValue.audioPermissionGranted == false &&
-                            "audio" in stateValue.permissionRequestedTypes) ||
-                        (stateValue.cameraPermissionGranted == false &&
-                            "camera" in stateValue.permissionRequestedTypes)
-                    ) {
-                        DisclosureRow(
-                            icon = Icons.Filled.Info,
-                            text = stringResource(R.string.sos_permission_denied_settings)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        BentoButton(
-                            text = stringResource(R.string.common_open_app_settings),
-                            onClick = { openAppSettings() },
-                            containerColor = BentoSurfaceMuted,
-                            contentColor = TextPrimary
+                            icon = Icons.Filled.WarningAmber,
+                            title = stringResource(warningRes),
+                            containerColor = BentoBrickSoft,
+                            contentColor = BentoBrick
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                     }
@@ -2136,6 +2103,20 @@ fun SosScreen(
 
                     if (phase == SosPhase.AUTHENTICATING) {
                         LoadingRow(stringResource(R.string.sos_confirming))
+                        Spacer(modifier = Modifier.height(12.dp))
+                        BentoButton(
+                            text = stringResource(
+                                R.string.sos_redesign_cancel_auth
+                            ),
+                            onClick = {
+                                biometricGeneration[0]++
+                                biometricSignal[0]?.cancel()
+                                biometricSignal[0] = null
+                                viewModel.cancelAuth()
+                            },
+                            containerColor = BentoSurface,
+                            contentColor = BentoBrick
+                        )
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
@@ -2197,22 +2178,34 @@ fun SosScreen(
                                 containerColor = BentoSurface,
                                 contentColor = confirmationColor
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            BentoButton(
-                                text = stringResource(R.string.common_back),
-                                onClick = onBack,
-                                containerColor = BentoSurface,
-                                contentColor = confirmationColor
-                            )
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     // Honest status rows with times: facts only —
-                    // what this phone did, and when. Nobody is
-                    // dispatched and no response is promised.
+                    // what this phone did, and when. SMS and
+                    // recording claims derive from actual queue /
+                    // recorder state, stated once (no duplicate
+                    // recording cards below). Nobody is dispatched
+                    // and no response is promised.
                     val sosSentAt = stateValue.sosSentAtEpochMillis
                     if (phase == SosPhase.SENT && sosSentAt != null) {
+                        val queue = stateValue.smsQueue
+                        val smsTitleRes = when {
+                            queue.isEmpty() ->
+                                R.string.sos_redesign_status_sms
+                            queue.all {
+                                it.state == SmsOutbox.STATE_SENT ||
+                                    it.state == SmsOutbox.STATE_DELIVERED
+                            } -> R.string.sos_redesign_status_sms
+                            queue.any {
+                                it.state == SmsOutbox.STATE_SENT ||
+                                    it.state == SmsOutbox.STATE_DELIVERED
+                            } -> R.string.sos_redesign_status_sms_partial
+                            queue.any { it.state == SmsOutbox.STATE_QUEUED } ->
+                                R.string.sos_redesign_status_sms_queued
+                            else -> R.string.sos_redesign_status_sms_failed
+                        }
                         BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 stringResource(R.string.sos_redesign_help_sent),
@@ -2223,9 +2216,7 @@ fun SosScreen(
                             )
                             FactRow(
                                 icon = Icons.Filled.Sms,
-                                title = stringResource(
-                                    R.string.sos_redesign_status_sms
-                                ),
+                                title = stringResource(smsTitleRes),
                                 value = formatTime(
                                     context, sosSentAt
                                 ),
@@ -2243,27 +2234,83 @@ fun SosScreen(
                                 value = formatTime(
                                     context, sosSentAt
                                 ),
-                                showDivider = stateValue.isRecordingAudio ||
-                                    stateValue.isRecordingVideo ||
-                                    stateValue.audioSaved || stateValue.videoSaved
+                                showDivider = true
                             )
-                            if (stateValue.isRecordingAudio ||
-                                stateValue.isRecordingVideo
-                            ) {
-                                FactRow(
+                            // Recording: exactly one statement of
+                            // what is (or is not) recording.
+                            when {
+                                stateValue.isRecordingAudio &&
+                                    stateValue.isRecordingVideo -> FactRow(
                                     icon = Icons.Filled.Mic,
                                     title = stringResource(
                                         R.string.sos_redesign_status_recording
+                                    ),
+                                    subtitle = stringResource(
+                                        R.string.sos_recording_leave_note
                                     )
                                 )
-                            } else if (stateValue.audioSaved ||
-                                stateValue.videoSaved
-                            ) {
-                                FactRow(
+                                stateValue.isRecordingAudio -> FactRow(
+                                    icon = Icons.Filled.Mic,
+                                    title = stringResource(
+                                        R.string.sos_redesign_status_recording_audio
+                                    ),
+                                    subtitle = stringResource(
+                                        R.string.sos_recording_leave_note
+                                    )
+                                )
+                                stateValue.isRecordingVideo -> FactRow(
+                                    icon = Icons.Filled.Videocam,
+                                    title = stringResource(
+                                        R.string.sos_redesign_status_recording_video
+                                    ),
+                                    subtitle = stringResource(
+                                        R.string.sos_recording_leave_note
+                                    )
+                                )
+                                stateValue.audioSaved ||
+                                    stateValue.videoSaved -> FactRow(
                                     icon = Icons.Filled.Description,
                                     title = stringResource(
                                         R.string.sos_redesign_status_recording_saved
                                     )
+                                )
+                                stateValue.audioUnavailable ||
+                                    stateValue.videoUnavailable ||
+                                    stateValue.videoPermissionDenied -> FactRow(
+                                    icon = Icons.Filled.WarningAmber,
+                                    title = stringResource(
+                                        R.string.sos_redesign_status_recording_unavailable
+                                    )
+                                )
+                            }
+                            if (stateValue.isRecordingAudio) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                BentoButton(
+                                    text = stringResource(
+                                        R.string.sos_audio_stop
+                                    ),
+                                    onClick = {
+                                        viewModel.stopAudioRecording(
+                                            AudioStopReason.USER_STOP
+                                        )
+                                    },
+                                    containerColor = BentoBrick,
+                                    contentColor = BentoOnTile
+                                )
+                            }
+                            if (stateValue.isRecordingVideo) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                BentoButton(
+                                    text = stringResource(
+                                        R.string.sos_video_stop
+                                    ),
+                                    onClick = {
+                                        viewModel.stopVideoRecording(
+                                            VideoStopReason.USER_STOP
+                                        )
+                                    },
+                                    containerColor = BentoBrick,
+                                    contentColor = BentoOnTile
                                 )
                             }
                         }
@@ -2297,6 +2344,8 @@ fun SosScreen(
                                         BentoTealSoft to BentoTeal
                                     SmsOutbox.STATE_FAILED ->
                                         BentoBrickSoft to BentoBrick
+                                    SmsOutbox.STATE_CANCELLED ->
+                                        BentoSurfaceMuted to TextMuted
                                     else ->
                                         BentoMustardSoft to BentoMustardInk
                                 }
@@ -2315,6 +2364,8 @@ fun SosScreen(
                                         when (item.state) {
                                             SmsOutbox.STATE_SENT, SmsOutbox.STATE_DELIVERED -> R.string.smsqueue_sent
                                             SmsOutbox.STATE_FAILED -> R.string.smsqueue_failed
+                                            SmsOutbox.STATE_CANCELLED ->
+                                                R.string.sos_redesign_queue_cancelled
                                             else -> R.string.smsqueue_queued_pill
                                         }
                                     ),
@@ -2328,100 +2379,20 @@ fun SosScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
-                    // SOS audio: a visible indicator while recording, with
-                    // a stop button. Recording started when SOS was
-                    // confirmed; stopping here saves it to the vault.
-                    if (stateValue.isRecordingAudio) {
-                        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                            FactRow(icon = Icons.Filled.Mic, title = stringResource(R.string.sos_audio_recording))
-                            Spacer(modifier = Modifier.height(12.dp))
-                            BentoButton(
-                                text = stringResource(R.string.sos_audio_stop),
-                                onClick = { viewModel.stopAudioRecording(AudioStopReason.USER_STOP) },
-                                containerColor = BentoBrick,
-                                contentColor = BentoOnTile
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    if (stateValue.isRecordingAudio || stateValue.isRecordingVideo) {
-                        DisclosureRow(icon = Icons.Filled.Info, text = stringResource(R.string.sos_recording_leave_note))
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    if (phase == SosPhase.SENT && stateValue.audioSaved) {
-                        DisclosureRow(
-                            icon = Icons.Filled.Info,
-                            text = stringResource(R.string.sos_audio_saved),
-                            containerColor = BentoTealSoft,
-                            contentColor = BentoTeal
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    if (phase == SosPhase.SENT && stateValue.audioUnavailable) {
-                        DisclosureRow(
-                            icon = Icons.Filled.Info,
-                            text = stringResource(R.string.sos_audio_unavailable),
-                            containerColor = BentoBrickSoft,
-                            contentColor = BentoBrick
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    // SOS video: a visible indicator while recording, with
-                    // a stop button. Recording started when SOS was
-                    // confirmed; stopping here saves it to the vault.
-                    // No camera preview: the indicator is the requirement,
-                    // and skipping PreviewView keeps the lifecycle simple.
-                    if (stateValue.isRecordingVideo) {
-                        BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                            FactRow(icon = Icons.Filled.Videocam, title = stringResource(R.string.sos_video_recording))
-                            Spacer(modifier = Modifier.height(12.dp))
-                            BentoButton(
-                                text = stringResource(R.string.sos_video_stop),
-                                onClick = { viewModel.stopVideoRecording(VideoStopReason.USER_STOP) },
-                                containerColor = BentoBrick,
-                                contentColor = BentoOnTile
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    if (phase == SosPhase.SENT && stateValue.videoSaved) {
-                        DisclosureRow(
-                            icon = Icons.Filled.Info,
-                            text = stringResource(R.string.sos_video_saved),
-                            containerColor = BentoTealSoft,
-                            contentColor = BentoTeal
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    if (phase == SosPhase.SENT && stateValue.videoUnavailable) {
-                        DisclosureRow(
-                            icon = Icons.Filled.Info,
-                            text = stringResource(R.string.sos_video_unavailable),
-                            containerColor = BentoBrickSoft,
-                            contentColor = BentoBrick
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    if (phase == SosPhase.SENT && stateValue.videoPermissionDenied) {
-                        DisclosureRow(
-                            icon = Icons.Filled.Info,
-                            text = stringResource(R.string.sos_video_permission_denied),
-                            containerColor = BentoBrickSoft,
-                            contentColor = BentoBrick
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
                     val error = stateValue.error
                     if (error != null) {
                         MessageRow(icon = Icons.Filled.WarningAmber, title = error.resolve(), containerColor = BentoBrickSoft, contentColor = BentoBrick)
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    if (stateValue.recipientCount == null &&
+                        phase == SosPhase.IDLE
+                    ) {
+                        LoadingRow(
+                            stringResource(
+                                R.string.sos_redesign_checking_circle
+                            )
+                        )
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
@@ -2626,7 +2597,9 @@ fun SosScreen(
                                     fontSize = 19.sp,
                                     lineHeight = 24.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    textAlign = TextAlign.Center
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -2643,6 +2616,222 @@ fun SosScreen(
                         contentColor = BentoBrick
                     )
                     Spacer(modifier = Modifier.height(12.dp))
+                    val liveEnvelope = envelope?.takeIf { it.type != "SOS" }
+                    BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                        if (liveEnvelope != null) {
+                            FactRow(
+                                icon = Icons.Filled.Description,
+                                title = stringResource(R.string.sos_plan_label),
+                                value = engagementLabel(liveEnvelope.type) +
+                                    if (liveEnvelope.areaLabel.isBlank()) {
+                                        ""
+                                    } else {
+                                        " · " + liveEnvelope.areaLabel
+                                    },
+                                showDivider = stateValue.buddyName != null ||
+                                    stateValue.locationApproximate
+                            )
+                            val buddyName = stateValue.buddyName
+                            if (buddyName != null) {
+                                FactRow(
+                                    icon = Icons.Filled.Group,
+                                    title = stringResource(R.string.envelope_detail_buddy),
+                                    value = buddyName,
+                                    showDivider = stateValue.locationApproximate
+                                )
+                            }
+                        } else {
+                            // No plan: SOS is still armed, on the circle.
+                            FactRow(
+                                icon = Icons.Filled.Shield,
+                                title = stringResource(
+                                    R.string.sos_redesign_no_plan_title
+                                ),
+                                subtitle = stringResource(
+                                    R.string.sos_redesign_no_plan_body
+                                ),
+                                value = when (val count = stateValue.recipientCount) {
+                                    null -> null
+                                    0 -> stringResource(
+                                        R.string.sos_redesign_circle_empty
+                                    )
+                                    else -> stringResource(
+                                        R.string.sos_redesign_circle_count, count
+                                    )
+                                },
+                                showDivider = stateValue.locationApproximate
+                            )
+                        }
+                        if (stateValue.locationApproximate) {
+                            FactRow(
+                                icon = Icons.Filled.LocationOn,
+                                title = stringResource(R.string.sos_accuracy_label),
+                                subtitle = stringResource(R.string.location_sharing_approximate),
+                                value = stringResource(R.string.sos_accuracy_approximate)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    if ((phase == SosPhase.IDLE || phase == SosPhase.HOLDING) &&
+                        (lockState == LockState.NONE_ENROLLED ||
+                        lockState == LockState.NO_HARDWARE)
+                    ) {
+                        MessageRow(
+                            icon = Icons.Filled.Lock,
+                            title = stringResource(R.string.sos_lock_title),
+                            body = stringResource(R.string.sos_lock_body),
+                            actionLabel = stringResource(R.string.sos_open_security),
+                            onAction = { openSecuritySettings() }
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    if (lockState == LockState.UNAVAILABLE &&
+                        (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
+                    ) {
+                        MessageRow(
+                            icon = Icons.Filled.WarningAmber,
+                            title = stringResource(R.string.sos_auth_unavailable_title),
+                            body = stringResource(R.string.sos_auth_unavailable_body)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    if (smsGranted == false && phase != SosPhase.SENT &&
+                        phase != SosPhase.CANCELLED
+                    ) {
+                        MessageRow(
+                            icon = Icons.Filled.Sms,
+                            title = stringResource(R.string.sos_sms_title),
+                            body = if (stateValue.permissionRequested) {
+                                stringResource(R.string.sos_sms_body_off)
+                            } else {
+                                stringResource(R.string.sos_sms_body_first)
+                            },
+                            actionLabel = stringResource(R.string.sos_sms_allow),
+                            onAction = { requestSmsPermission() }
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    if (stateValue.recipientCount == 0 &&
+                        (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
+                    ) {
+                        MessageRow(
+                            icon = Icons.Filled.Group,
+                            title = stringResource(R.string.sos_no_recipients_title),
+                            body = stringResource(R.string.sos_no_recipients_body),
+                            actionLabel = stringResource(
+                                R.string.sos_redesign_add_circle
+                            ),
+                            onAction = onOpenCircle
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    // Optional setup checks, collapsed by default:
+                    // SOS button + 999 come first, permissions below.
+                    DisclosureRow(
+                        icon = Icons.Filled.Info,
+                        text = stringResource(
+                            R.string.sos_redesign_setup_title
+                        ) + " — " + stringResource(
+                            R.string.sos_redesign_setup_body
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    BentoButton(
+                        text = stringResource(
+                            if (setupExpanded) {
+                                R.string.sos_redesign_setup_hide
+                            } else {
+                                R.string.sos_redesign_setup_show
+                            }
+                        ),
+                        onClick = { setupExpanded = !setupExpanded },
+                        containerColor = BentoSurfaceMuted,
+                        contentColor = TextPrimary
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    if (setupExpanded) {
+                    if (stateValue.locationPermissionGranted == false &&
+                        (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
+                    ) {
+                        MessageRow(
+                            icon = Icons.Filled.LocationOn,
+                            title = stringResource(R.string.sos_location_permission_title),
+                            body = stringResource(R.string.sos_location_permission_body),
+                            actionLabel = stringResource(R.string.sos_location_allow),
+                            onAction = { requestLocationPermission() },
+                            containerColor = BentoSurface,
+                            contentColor = TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+
+                    // Microphone for SOS audio: shown whenever it is
+                    // missing, never hidden behind the SMS permission.
+                    // Without it SOS still texts — audio just does not record.
+                    if (stateValue.audioPermissionGranted == false &&
+                        (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
+                    ) {
+                        MessageRow(
+                            icon = Icons.Filled.Mic,
+                            title = stringResource(R.string.sos_audio_permission_title),
+                            body = stringResource(R.string.sos_audio_permission_body),
+                            actionLabel = stringResource(R.string.sos_audio_allow),
+                            onAction = { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                            containerColor = BentoSurface,
+                            contentColor = TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    // Camera for SOS video: shown whenever it is
+                    // missing, never hidden behind the SMS permission.
+                    // Without it SOS still texts — video just does not record.
+                    if (stateValue.cameraPermissionGranted == false &&
+                        (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
+                    ) {
+                        MessageRow(
+                            icon = Icons.Filled.Videocam,
+                            title = stringResource(R.string.sos_video_permission_title),
+                            body = stringResource(R.string.sos_video_permission_body),
+                            actionLabel = stringResource(R.string.sos_video_allow),
+                            onAction = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                            containerColor = BentoSurface,
+                            contentColor = TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    // One settings door for every denied permission.
+                    if ((smsGranted == false && "sms" in stateValue.permissionRequestedTypes) ||
+                        (stateValue.locationPermissionGranted == false &&
+                            "location" in stateValue.permissionRequestedTypes) ||
+                        (stateValue.audioPermissionGranted == false &&
+                            "audio" in stateValue.permissionRequestedTypes) ||
+                        (stateValue.cameraPermissionGranted == false &&
+                            "camera" in stateValue.permissionRequestedTypes)
+                    ) {
+                        DisclosureRow(
+                            icon = Icons.Filled.Info,
+                            text = stringResource(R.string.sos_permission_denied_settings)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        BentoButton(
+                            text = stringResource(R.string.common_open_app_settings),
+                            onClick = { openAppSettings() },
+                            containerColor = BentoSurfaceMuted,
+                            contentColor = TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    }
+
                     BentoColumnCard(
                         modifier = Modifier.fillMaxWidth(),
                         containerColor = BentoSlate,

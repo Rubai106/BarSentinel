@@ -4,8 +4,8 @@
 
 Name: Samin Yeasar Rubai
 Student ID: 23201275
-Assignment: CSE489 Android Application Development — BarSentinel, Milestone 2
-Date: 5 December 2026
+Assignment: CSE489 Android Application Development — BarSentinel
+Date: 15 December 2026
 
 ------------------------------------------------------------
 1. AI TOOLS USED (check all that apply)
@@ -36,15 +36,28 @@ Briefly describe what you used AI for and how:
 ChatGPT produced the first draft of the 15-feature idea list for
 BarSentinel. Muse (Meta AI assistant) then helped through the whole
 build: it wrote the full project specification, the wireframe and
-schema diagrams, the design research and home-screen mockup, the
-app code for Phases 1–3 (scaffold, design system, engagement
-compiler, hash-chained timeline, compile wizard, scenario tester,
-Firebase phone registration and login), the project documentation,
-and the CI workflow. It also debugged build failures and the
-Firebase SMS setup with me, and reviewed the code in four audit
-rounds whose findings were then fixed. I reviewed the code, built
-it in Android Studio on my own machine, tested sign-in on my own
-phone, and I am responsible for the final submission.
+schema diagrams, the design research and screen mockups, and the app
+code across all phases — the scaffold and design system, the
+original engagement compiler and hash-chained timeline, Firebase
+email-and-password registration and login (with forgot-password
+email; there is no phone sign-in or OTP), the buddy system over
+Firestore, real SOS with SMS, device-auth gate and audio/video
+recording to the encrypted vault, the evidence vault, incident
+reporting with PDF export, the QR identity card, the emergency
+directory, venue notes with a map pin picker, nearby advocates,
+English/Bangla localisation, the privacy centre, data export and
+delete-my-data, the project documentation, and the CI workflow. It
+also helped with the 15 December 2026 SOS-first redesign: removing
+the compiler, precautions, plans tab and practice/demo mode, and
+rebuilding the app around four tabs (Home, Circle, Records, You)
+with a giant SOS button, a pinned SOS bar, the Watch-me check-in
+timer, broadcast, shake-to-SOS and a home-screen widget, followed by
+end-to-end fixes and a documentation sync. It debugged build
+failures with me and reviewed the code in several audit rounds
+whose findings were then fixed. I reviewed the code, built it in
+Android Studio on my own machine, tested sign-in and the app on my
+own phone, made the product and design decisions (including what to
+remove), and I am responsible for the final submission.
 
 ------------------------------------------------------------
 4. AI-ASSISTED SECTIONS
@@ -52,12 +65,14 @@ phone, and I am responsible for the final submission.
 List specific files/sections where AI helped significantly:
 
 File: barsentinel-specification.pdf (held outside the repo) Section: full specification, sections 1-20
-File: docs/barsentinel-wireframes.pdf Section: all 14 screen wireframes
-File: docs/barsentinel-schema-diagram.pdf Section: database schema diagram (13 entities)
-File: app/ (Phase 1) Section: scaffold, design system, compiler rules engine, hash chain
-File: app/ (Phase 2) Section: compile wizard, precautions review, scenario tester
-File: app/ (Phase 3) Section: timeline writer and verify screen, Firebase email + password auth
-File: docs/ Section: architecture, rules catalogue, threat model, measurements, demo script, auth
+File: docs/barsentinel-wireframes.pdf Section: screen wireframes
+File: docs/barsentinel-schema-diagram.pdf Section: database schema diagram
+File: app/src/main/java/com/barsentinel/ui/ Section: Compose screens (Home, Circle, Records, You, SOS, Watch me, vault, incidents, profile, nearby, directory), navigation and theme
+File: app/src/main/java/com/barsentinel/domain/ Section: SOS state machine, hash chain and timeline, evidence hashing/encryption, incident, nearby, directory, settings and export logic
+File: app/src/main/java/com/barsentinel/data/ Section: Room database (version 8) and DAOs, Firebase email/password auth, Firestore buddy/nearby repositories, SMS outbox and workers, evidence store
+File: app/src/test/ and app/src/androidTest/ Section: unit and instrumented tests
+File: docs/ Section: README, architecture, auth, threat model, measurements, demo script, Firestore rules, rules-catalogue retirement note, CSE489 document
+File: backend/README.md Section: backend notes
 File: .github/workflows/android.yml Section: CI workflow (unit tests)
 
 ------------------------------------------------------------

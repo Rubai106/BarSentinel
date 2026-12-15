@@ -5,5 +5,4 @@
     <string name="settings_sos_confirmation_hold">Hold 3 seconds</string>
     <string name="settings_sos_confirmation_tap">Tap once</string>
     <string name="settings_sos_confirmation_saved">SOS confirmation saved.</string>
-    <string name="sos_tap_to_arm">Tap once to arm SOS</string>
 </resources>

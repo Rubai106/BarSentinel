@@ -1,12 +1,16 @@
 package com.barsentinel.data.sos
 
+import android.Manifest
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -14,6 +18,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import android.os.IBinder
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.barsentinel.MainActivity
@@ -22,17 +27,20 @@ import com.barsentinel.data.location.wrapStoredLocale
 import com.barsentinel.widget.SosWidgetProvider
 import java.util.ArrayDeque
 import kotlin.math.sqrt
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Shake-to-SOS settings, in the same SharedPreferences file as
- * SettingsStore ("barsentinel_settings") so the coordinator's
- * Settings UI and this service read one place:
- *
- * - "shake_sos_enabled" (Boolean, default false): opt-in only. The
- *   service refuses to run while this is false.
- * - "shake_sensitivity" (Float, default [DEFAULT_SENSITIVITY]):
- *   shake threshold in m/s² above gravity. Lower = easier to
- *   trigger. Coerced to [MIN_SENSITIVITY]..[MAX_SENSITIVITY].
+ * SettingsStore ("barsentinel_settings"), PER ACCOUNT: keys are
+ * "shake_sos_enabled:<uid>" / "shake_sensitivity:<uid>", resolved
+ * through SettingsStore's bound uid ("bound_uid"), so a second
+ * account on this phone never inherits the first account's shake
+ * choice and sign-out/delete can clear exactly one account's keys.
+ * The legacy global keys migrate to the first bound uid that reads
+ * them, then are removed. With nobody bound, shake reads as off
+ * and writes are dropped.
  *
  * The Settings UI should call [ShakeSosController.setEnabled] rather
  * than writing the preference directly, so the service and the
@@ -42,30 +50,80 @@ object ShakeSosSettings {
     const val PREFS_NAME = "barsentinel_settings"
     const val KEY_ENABLED = "shake_sos_enabled"
     const val KEY_SENSITIVITY = "shake_sensitivity"
+    private const val KEY_BOUND_UID = "bound_uid"
 
     const val DEFAULT_SENSITIVITY = 12f
     const val MIN_SENSITIVITY = 6f
     const val MAX_SENSITIVITY = 25f
 
-    fun isEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_ENABLED, false)
+    /** The signed-in/bound account these settings belong to, if any. */
+    fun boundUid(context: Context): String? =
+        prefs(context).getString(KEY_BOUND_UID, null)?.takeIf { it.isNotBlank() }
 
-    fun sensitivity(context: Context): Float =
-        prefs(context)
-            .getFloat(KEY_SENSITIVITY, DEFAULT_SENSITIVITY)
+    fun isEnabled(context: Context): Boolean {
+        val uid = boundUid(context) ?: return false
+        migrateLegacy(context, uid)
+        return prefs(context).getBoolean("$KEY_ENABLED:$uid", false)
+    }
+
+    /** True when [uid] has ever configured shake (pill shows its state). */
+    fun isConfigured(context: Context, uid: String?): Boolean {
+        if (uid.isNullOrBlank()) return false
+        migrateLegacy(context, uid)
+        return prefs(context).contains("$KEY_ENABLED:$uid")
+    }
+
+    fun sensitivity(context: Context): Float {
+        val uid = boundUid(context) ?: return DEFAULT_SENSITIVITY
+        migrateLegacy(context, uid)
+        return prefs(context)
+            .getFloat("$KEY_SENSITIVITY:$uid", DEFAULT_SENSITIVITY)
             .coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)
+    }
 
     fun setSensitivity(context: Context, value: Float) {
+        val uid = boundUid(context) ?: return
         prefs(context).edit()
             .putFloat(
-                KEY_SENSITIVITY,
+                "$KEY_SENSITIVITY:$uid",
                 value.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)
             )
             .apply()
     }
 
     internal fun setEnabledFlag(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
+        val uid = boundUid(context) ?: return
+        prefs(context).edit().putBoolean("$KEY_ENABLED:$uid", enabled).apply()
+    }
+
+    /** Sign-out/delete: drop [uid]'s shake keys (other accounts stay). */
+    fun clearFor(context: Context, uid: String?) {
+        val editor = prefs(context).edit()
+        if (!uid.isNullOrBlank()) {
+            editor.remove("$KEY_ENABLED:$uid").remove("$KEY_SENSITIVITY:$uid")
+        }
+        // Legacy globals belong to whoever was bound; never let the
+        // next account adopt them after a sign-out/delete.
+        editor.remove(KEY_ENABLED).remove(KEY_SENSITIVITY)
+        editor.apply()
+    }
+
+    private fun migrateLegacy(context: Context, uid: String) {
+        val prefs = prefs(context)
+        if (!prefs.contains(KEY_ENABLED) && !prefs.contains(KEY_SENSITIVITY)) return
+        val editor = prefs.edit()
+        if (prefs.contains(KEY_ENABLED) && !prefs.contains("$KEY_ENABLED:$uid")) {
+            editor.putBoolean("$KEY_ENABLED:$uid", prefs.getBoolean(KEY_ENABLED, false))
+        }
+        if (prefs.contains(KEY_SENSITIVITY) &&
+            !prefs.contains("$KEY_SENSITIVITY:$uid")
+        ) {
+            editor.putFloat(
+                "$KEY_SENSITIVITY:$uid",
+                prefs.getFloat(KEY_SENSITIVITY, DEFAULT_SENSITIVITY)
+            )
+        }
+        editor.remove(KEY_ENABLED).remove(KEY_SENSITIVITY).apply()
     }
 
     private fun prefs(context: Context) =
@@ -76,11 +134,52 @@ object ShakeSosSettings {
 object ShakeSosController {
 
     /**
-     * Turns shake-to-SOS on or off. Returns true only when the
-     * requested state actually took effect: if the foreground
-     * service cannot start (background-start rules, permission
-     * revoked), the flag is put back to false and false is returned
-     * so the UI never claims shake is on when it is not.
+     * REAL service state, observed by Home's pill: true only while
+     * the service is actually listening. The stored flag alone must
+     * never be shown as "shake on" after a reboot/kill stopped the
+     * service.
+     */
+    private val _running = MutableStateFlow(false)
+    val running: StateFlow<Boolean> = _running.asStateFlow()
+
+    internal fun setRunning(value: Boolean) {
+        _running.value = value
+    }
+
+    /** True on API 33+ when the alert notification cannot be shown yet. */
+    fun needsNotificationPermission(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Asks for POST_NOTIFICATIONS from the toggle path. The You
+     * toggle passes its Activity context through [setEnabled], which
+     * calls this; a UI with its own permission launcher may call it
+     * directly instead. Without the grant the service still listens,
+     * but neither its persistent notification nor the shake alert
+     * can be shown — so the request belongs in the toggle, not later.
+     */
+    fun requestNotificationPermission(context: Context) {
+        if (!needsNotificationPermission(context)) return
+        val activity = context as? Activity ?: return
+        runCatching {
+            ActivityCompat.requestPermissions(
+                activity,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                REQUEST_POST_NOTIFICATIONS
+            )
+        }
+    }
+
+    /**
+     * Turns shake-to-SOS on or off for the bound account. Returns
+     * true only when the requested state actually took effect: if
+     * the foreground service cannot start (background-start rules,
+     * permission revoked), the flag is put back to false and false
+     * is returned so the UI never claims shake is on when it is not.
+     * Turning on also requests POST_NOTIFICATIONS (see above).
      */
     fun setEnabled(context: Context, enabled: Boolean): Boolean {
         val appContext = context.applicationContext
@@ -91,6 +190,8 @@ object ShakeSosController {
             )
             return true
         }
+        if (ShakeSosSettings.boundUid(appContext) == null) return false
+        requestNotificationPermission(context)
         ShakeSosSettings.setEnabledFlag(appContext, true)
         return try {
             ContextCompat.startForegroundService(
@@ -104,6 +205,69 @@ object ShakeSosController {
         } catch (error: SecurityException) {
             ShakeSosSettings.setEnabledFlag(appContext, false)
             false
+        }
+    }
+
+    /**
+     * Reconciles flag vs service after reboot, process death or a
+     * background kill: if the bound account has shake on but the
+     * service is not running, try to restart it. A background-start
+     * denial keeps the flag (the next foreground reconcile retries)
+     * instead of silently turning the advocate's choice off; Home's
+     * pill reads [running], so it never claims shake is on meanwhile.
+     * With nobody bound (signed out) the service is stopped.
+     */
+    fun reconcile(context: Context) {
+        val appContext = context.applicationContext
+        if (ShakeSosSettings.boundUid(appContext) == null ||
+            !ShakeSosSettings.isEnabled(appContext)
+        ) {
+            if (_running.value) {
+                appContext.stopService(
+                    Intent(appContext, ShakeSosService::class.java)
+                )
+            }
+            return
+        }
+        if (_running.value) return
+        runCatching {
+            ContextCompat.startForegroundService(
+                appContext,
+                Intent(appContext, ShakeSosService::class.java)
+            )
+        }
+    }
+
+    /**
+     * Sign-out/delete hook (AccountCleanup): stop the service and
+     * clear [uid]'s shake keys so the next account starts clean and
+     * no shake alert can open SOS for a signed-out account.
+     */
+    fun stopAndClear(context: Context, uid: String?) {
+        val appContext = context.applicationContext
+        runCatching {
+            appContext.stopService(
+                Intent(appContext, ShakeSosService::class.java)
+            )
+        }
+        setRunning(false)
+        ShakeSosSettings.clearFor(appContext, uid)
+    }
+
+    private const val REQUEST_POST_NOTIFICATIONS = 4107
+}
+
+/**
+ * Boot restart: if the bound account left shake on, try to restart
+ * listening after reboot. Android may deny a foreground-service
+ * start from boot for this type; the flag is kept either way and
+ * [ShakeSosController.reconcile] retries on the next app open, with
+ * Home's pill showing the real (not-running) state until then.
+ */
+class ShakeSosBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
+            ShakeSosController.reconcile(context)
         }
     }
 }
@@ -153,11 +317,13 @@ class ShakeSosService : Service(), SensorEventListener {
                 startForeground(NOTIFICATION_ID, buildNotification())
             }
         } catch (error: SecurityException) {
-            ShakeSosSettings.setEnabledFlag(this, false)
+            // Keep the advocate's flag: reconcile retries from the
+            // foreground. Running stays false, so no UI claims on.
+            ShakeSosController.setRunning(false)
             stopSelf()
             return
         } catch (error: IllegalStateException) {
-            ShakeSosSettings.setEnabledFlag(this, false)
+            ShakeSosController.setRunning(false)
             stopSelf()
             return
         }
@@ -170,12 +336,14 @@ class ShakeSosService : Service(), SensorEventListener {
             // No accelerometer: shake can never fire, so do not keep
             // a notification up claiming it can.
             ShakeSosSettings.setEnabledFlag(this, false)
+            ShakeSosController.setRunning(false)
             stopSelf()
             return
         }
         sensorManager?.registerListener(
             this, sensor, SensorManager.SENSOR_DELAY_GAME
         )
+        ShakeSosController.setRunning(true)
     }
 
     override fun onStartCommand(
@@ -185,6 +353,7 @@ class ShakeSosService : Service(), SensorEventListener {
     ): Int {
         if (intent?.action == ACTION_STOP) {
             ShakeSosSettings.setEnabledFlag(this, false)
+            ShakeSosController.setRunning(false)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -199,6 +368,7 @@ class ShakeSosService : Service(), SensorEventListener {
     }
 
     override fun onDestroy() {
+        ShakeSosController.setRunning(false)
         sensorManager?.unregisterListener(this)
         sensorManager = null
         accelerometer = null

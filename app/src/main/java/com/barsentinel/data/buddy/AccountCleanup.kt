@@ -1,12 +1,13 @@
 package com.barsentinel.data.buddy
 
+import android.app.NotificationManager
 import android.content.Context
 import com.barsentinel.data.local.LocationSharingStore
 import com.barsentinel.data.location.LocationSharingServiceController
 import com.barsentinel.data.nearby.FirestoreDiscoverableRepository
 import com.barsentinel.data.settings.SettingsStore
+import com.barsentinel.data.sos.ShakeSosController
 import com.barsentinel.data.sos.SmsRetryScheduler
-import com.barsentinel.data.sos.SmsRetryWorker
 import androidx.work.WorkManager
 import java.security.MessageDigest
 import java.io.File
@@ -74,7 +75,15 @@ object AccountCleanup {
         envelopeIds: List<String>
     ): BuddyResult {
         val appContext = context.applicationContext
+        // Shake-to-SOS is per-account: stop it and clear this
+        // account's keys so no shake opens SOS while signed out and
+        // the next account does not inherit the choice.
+        ShakeSosController.stopAndClear(appContext, uid)
         LocationSharingServiceController.stop(context)
+        // No signed-in account remains after sign-out, so the
+        // missed-check-in periodic work has nobody to watch for;
+        // the next sign-in reschedules it (BarSentinelApp).
+        MissedCheckInScheduler.cancel(appContext)
         // Unconfigured build: no cloud copy can exist, so no failure
         // to warn about.
         var result: BuddyResult = if (uid != null && buddyRepository.isConfigured) {
@@ -107,6 +116,7 @@ object AccountCleanup {
             keepPendingClear = result is BuddyResult.Failed
         )
         clearCaches(appContext, uid, envelopeIds)
+        cancelNotificationsFor(appContext, uid, envelopeIds)
         clearMissedCheckInNotified(appContext, uid, envelopeIds)
         return result
     }
@@ -129,7 +139,9 @@ object AccountCleanup {
         // once deletion settles (see rescheduleRemainingWorkers);
         // location publishing is deliberately not restarted here.
         cancelBackgroundWorkers(context)
+        ShakeSosController.stopAndClear(context.applicationContext, uid)
         LocationSharingServiceController.stop(context)
+        cancelNotificationsFor(context, uid, envelopeIds)
         if (!buddyRepository.isConfigured) return@withLock BuddyResult.Ok
         var result: BuddyResult = if (buddyRepository is FirestoreBuddyRepository) {
             buddyRepository.purgeAccountData(uid, envelopeIds)
@@ -201,6 +213,42 @@ object AccountCleanup {
         }
     }
 
+    /**
+     * Cancels this account's posted notifications on sign-out/delete:
+     * missed-check-in alerts for its own envelopes and for envelopes
+     * it was watching (indexed per uid, as in
+     * [clearMissedCheckInNotified]), plus the shake-to-SOS alert,
+     * which names the previous account's SOS. Foreground-service
+     * notifications are removed by stopping those services, not here.
+     * Another account's missed-check-in alerts stay.
+     */
+    fun cancelNotificationsFor(
+        context: Context,
+        uid: String?,
+        envelopeIds: List<String> = emptyList()
+    ) {
+        val manager = runCatching {
+            context.applicationContext
+                .getSystemService(Context.NOTIFICATION_SERVICE)
+                as? NotificationManager
+        }.getOrNull() ?: return
+        val ids = envelopeIds.toMutableSet()
+        if (uid != null) {
+            val prefs = context.getSharedPreferences(
+                MissedCheckInWorker.PREFS_NAME, Context.MODE_PRIVATE
+            )
+            val prefix = "watched:$uid:"
+            prefs.all.keys.filter { it.startsWith(prefix) }
+                .forEach { ids.add(it.removePrefix(prefix)) }
+        }
+        ids.forEach { id -> runCatching { manager.cancel(id.hashCode()) } }
+        // ShakeSosService's alert notification id (its foreground
+        // notification is the service's own to remove).
+        runCatching { manager.cancel(SHAKE_ALERT_NOTIFICATION_ID) }
+    }
+
+    private const val SHAKE_ALERT_NOTIFICATION_ID = 4103
+
     /** Short stable tag naming this account's cache files, never the raw uid. */
     fun cacheTagFor(uid: String): String =
         MessageDigest.getInstance("SHA-256")
@@ -208,13 +256,16 @@ object AccountCleanup {
             .joinToString("") { "%02x".format(it) }
             .take(12)
 
-    /** Cancels SMS-retry, location-sweep and missed-check-in work. */
+    /** Cancels SMS-retry, location-sweep, missed-check-in and Watch-deadline work. */
     fun cancelBackgroundWorkers(context: Context) {
+        // Both SMS chains (immediate + delayed) and every Watch-me
+        // deadline firing: no text may fire after deletion.
+        SmsRetryScheduler.cancelAll(context)
+        WatchDeadlineScheduler.cancelAll(context)
         val manager = runCatching {
             WorkManager.getInstance(context.applicationContext)
         }.getOrNull() ?: return
         listOf(
-            SmsRetryWorker.UNIQUE_WORK_NAME,
             LocationSharingWorker.UNIQUE_WORK_NAME,
             MissedCheckInWorker.UNIQUE_WORK_NAME
         ).forEach { name -> runCatching { manager.cancelUniqueWork(name) } }
@@ -222,14 +273,27 @@ object AccountCleanup {
 
     /**
      * After deletion settles, restart background work for whatever
-     * OTHER accounts still have queued/watched on this phone. The
-     * location sweep only schedules when a sharing/pending-clear
-     * switch remains, and the SMS drain no-ops on an empty queue, so
-     * this never resurrects the deleted account's work.
+     * OTHER accounts still have queued on this phone. The location
+     * sweep only schedules when a sharing/pending-clear switch
+     * remains, and the SMS drain no-ops on an empty queue, so this
+     * never resurrects the deleted account's work. Missed-check-in
+     * work restarts only when [hasSignedInAccount] — it watches the
+     * signed-in account's proposals and is cancelled otherwise.
      */
-    fun rescheduleRemainingWorkers(context: Context) {
+    fun rescheduleRemainingWorkers(
+        context: Context,
+        hasSignedInAccount: Boolean
+    ) {
         runCatching { LocationSharingScheduler.schedule(context) }
-        runCatching { MissedCheckInScheduler.schedule(context) }
+        // Missed-check-in watching needs a signed-in account; after
+        // a deletion none remains, so cancel rather than reschedule
+        // periodic work for nobody. A failed delete (account still
+        // signed in) reschedules it.
+        if (hasSignedInAccount) {
+            runCatching { MissedCheckInScheduler.schedule(context) }
+        } else {
+            MissedCheckInScheduler.cancel(context)
+        }
         runCatching { SmsRetryScheduler.enqueueNow(context) }
     }
 

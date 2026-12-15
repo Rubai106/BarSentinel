@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.FollowTheSigns
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Report
@@ -64,6 +65,7 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import com.barsentinel.data.pdf.IncidentPdfRenderer
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
+import com.barsentinel.domain.incident.UnfiledIncident
 import com.barsentinel.domain.incident.IncidentPdfContentBuilder
 import com.barsentinel.domain.incident.IncidentPdfLabels
 import com.barsentinel.domain.incident.IncidentPdfRecord
@@ -298,6 +300,24 @@ fun IncidentsScreen(
             if (showPicker) {
                 EyebrowLabel(stringResource(R.string.incidents_choose))
                 Spacer(modifier = Modifier.height(8.dp))
+                // No plan needed: an unfiled report is always an
+                // option, including when no envelope exists at all.
+                BentoButton(
+                    text = stringResource(R.string.incidents_new_unfiled),
+                    onClick = {
+                        onNewReportFor(
+                            UnfiledIncident.newId(java.util.UUID.randomUUID().toString())
+                        )
+                    },
+                    containerColor = BentoTeal,
+                    contentColor = BentoOnTile
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                DisclosureRow(
+                    icon = Icons.Filled.Info,
+                    text = stringResource(R.string.incidents_unfiled_hint)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
                 val realEnvelopes = state.envelopes
                 if (realEnvelopes.isEmpty()) {
                     EmptyState(icon = Icons.Filled.Report, title = stringResource(R.string.incidents_no_envelopes))
@@ -423,10 +443,12 @@ fun IncidentsScreen(
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        if (recordEnvelope != null) {
-                                            "${engagementLabel(recordEnvelope.type)} · ${recordEnvelope.areaLabel}"
-                                        } else {
-                                            record.envelopeId
+                                        when {
+                                            recordEnvelope != null ->
+                                                "${engagementLabel(recordEnvelope.type)} · ${recordEnvelope.areaLabel}"
+                                            UnfiledIncident.isUnfiled(record.envelopeId) ->
+                                                stringResource(R.string.incidents_unfiled)
+                                            else -> record.envelopeId
                                         },
                                         color = secondaryColor,
                                         fontSize = 13.sp,
@@ -548,10 +570,19 @@ fun IncidentDetailScreen(
                 Text(
                     incidentCategoryLabel(record.category),
                     color = BentoOnTile,
-                    fontSize = 26.sp,
-                    lineHeight = 32.sp,
+                    fontSize = 30.sp,
+                    lineHeight = 34.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
+                if (UnfiledIncident.isUnfiled(envelopeId)) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.incidents_unfiled),
+                        color = BentoOnTileMuted,
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp
+                    )
+                }
                 if (state.envelopeType.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(

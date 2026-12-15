@@ -6,6 +6,7 @@ import com.barsentinel.data.auth.awaitTask
 import com.barsentinel.data.location.wrapStoredLocale
 import com.barsentinel.data.settings.SettingsStore
 import com.barsentinel.domain.buddy.BuddyListEvent
+import com.barsentinel.domain.buddy.ProposalPayloadCaps
 import com.barsentinel.domain.buddy.BuddyListState
 import com.barsentinel.domain.buddy.BuddyListStateMachine
 import com.barsentinel.domain.buddy.EnvelopeMirror
@@ -663,24 +664,29 @@ class FirestoreBuddyRepository(context: Context) : BuddyRepository {
 }
 
 /** Explicit field maps: no reflection, no hidden fields, nothing stored that the model does not name. */
-private fun Proposal.toMap(): Map<String, Any?> = mapOf(
-    "envelopeId" to envelopeId,
-    "version" to version,
-    "advocateUid" to advocateUid,
-    "advocateName" to advocateName,
-    "buddyPhone" to buddyPhone,
-    "buddyUid" to buddyUid,
-    "envelopeType" to envelopeType,
-    "areaLabel" to areaLabel,
-    "start" to startEpochMillis,
-    "expectedEnd" to expectedEndEpochMillis,
-    "intervalMinutes" to intervalMinutes,
-    "graceMinutes" to graceMinutes,
-    "tier" to tier,
-    "status" to status,
-    "createdAt" to createdAtEpochMillis,
-    "decidedAt" to decidedAtEpochMillis
-)
+private fun Proposal.toMap(): Map<String, Any?> =
+    // Rules caps clamped here, at the payload boundary, so no caller
+    // can send a proposal Firestore refuses for its shape.
+    ProposalPayloadCaps.clamped(this).let { proposal ->
+        mapOf(
+            "envelopeId" to proposal.envelopeId,
+            "version" to proposal.version,
+            "advocateUid" to proposal.advocateUid,
+            "advocateName" to proposal.advocateName,
+            "buddyPhone" to proposal.buddyPhone,
+            "buddyUid" to proposal.buddyUid,
+            "envelopeType" to proposal.envelopeType,
+            "areaLabel" to proposal.areaLabel,
+            "start" to proposal.startEpochMillis,
+            "expectedEnd" to proposal.expectedEndEpochMillis,
+            "intervalMinutes" to proposal.intervalMinutes,
+            "graceMinutes" to proposal.graceMinutes,
+            "tier" to proposal.tier,
+            "status" to proposal.status,
+            "createdAt" to proposal.createdAtEpochMillis,
+            "decidedAt" to proposal.decidedAtEpochMillis
+        )
+    }
 
 /**
  * Status payload: location omitted unless SOS/clear. Null/blank
@@ -706,7 +712,14 @@ private fun EnvelopeMirror.toStatusMap(
     )
     buddyUid?.takeIf { it.isNotBlank() }?.let { payload["buddyUid"] = it }
     lastCheckInAtEpochMillis?.let { payload["lastCheckInAt"] = it }
-    nextCheckInDueEpochMillis?.let { payload["nextCheckInDue"] = it }
+    // A closed/expired envelope has no next check-in: delete the
+    // field explicitly so a stale due time cannot keep alerting the
+    // buddy (omitting it would leave the old value in the merge).
+    if (status == "CLOSED_SAFE" || status == "CLOSED_SOS" || status == "EXPIRED") {
+        payload["nextCheckInDue"] = FieldValue.delete()
+    } else {
+        nextCheckInDueEpochMillis?.let { payload["nextCheckInDue"] = it }
+    }
     graceMinutes?.let { payload["graceMinutes"] = it }
     // Current expected end (extensions included), so the buddy sees
     // the plan move; omitted when the caller does not know it, never
@@ -753,7 +766,26 @@ private fun EnvelopeMirror.toStatusMap(
                 locationAccuracyMeters ?: FieldValue.delete()
             sharingOn?.let { payload[LocationSharing.FIELD_SHARING_ON] = it }
         }
-        else -> Unit // status write: location fields omitted entirely
+        else -> {
+            // Status write. Location survives only while ESCALATING
+            // (the SOS fix) or LIVE with sharing on/unknown (null =
+            // caller does not know; a check-in must not wipe live
+            // sharing). Every other status — closed, expired,
+            // proposed, or LIVE with sharing explicitly off — sends
+            // explicit deletes so stale coordinates never outlive
+            // the state that justified them.
+            val keepLocation = status == "ESCALATING" ||
+                (status == "LIVE" && sharingOn != false)
+            if (!keepLocation) {
+                payload[LocationSharing.FIELD_LAT] = FieldValue.delete()
+                payload[LocationSharing.FIELD_LNG] = FieldValue.delete()
+                payload[LocationSharing.FIELD_LOCATION_UPDATED_AT] =
+                    FieldValue.delete()
+                payload[LocationSharing.FIELD_LOCATION_ACCURACY] =
+                    FieldValue.delete()
+                payload[LocationSharing.FIELD_SHARING_ON] = false
+            }
+        }
     }
     return payload
 }

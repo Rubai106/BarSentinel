@@ -13,7 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -25,6 +31,9 @@ import androidx.compose.ui.unit.sp
 import com.barsentinel.R
 import com.barsentinel.domain.buddy.BuddyContactResolver
 import com.barsentinel.ui.components.BentoButton
+import com.barsentinel.ui.components.MessageRow
+import com.barsentinel.ui.theme.BentoBrick
+import com.barsentinel.ui.theme.BentoBrickSoft
 import com.barsentinel.ui.theme.BentoSlate
 import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.TextMuted
@@ -53,12 +62,17 @@ fun BuddyContactActions(
 ) {
     val context = LocalContext.current
     val availability = BuddyContactResolver.resolve(advocatePhone, trustedContactPhone)
+    // Inline failure, like Nearby: true = message, false = call.
+    var contactFailure by remember { mutableStateOf<Boolean?>(null) }
 
     Column(modifier = modifier) {
         if (availability.canCall) {
             BentoButton(
                 text = stringResource(R.string.buddy_contact_call),
-                onClick = { dial(context, availability.callPhone!!) }
+                onClick = {
+                    contactFailure =
+                        if (dial(context, availability.callPhone!!)) null else false
+                }
             )
         } else {
             DisabledActionButton(
@@ -70,7 +84,14 @@ fun BuddyContactActions(
         if (availability.canMessage) {
             BentoButton(
                 text = stringResource(R.string.buddy_contact_message),
-                onClick = { textMessage(context, availability.messagePhone!!) },
+                onClick = {
+                    contactFailure =
+                        if (textMessage(context, availability.messagePhone!!)) {
+                            null
+                        } else {
+                            true
+                        }
+                },
                 containerColor = BentoSlate
             )
         } else {
@@ -79,6 +100,19 @@ fun BuddyContactActions(
             DisabledActionButton(
                 text = stringResource(R.string.buddy_contact_message),
                 reason = stringResource(R.string.buddy_contact_no_trusted_number)
+            )
+        }
+        val failure = contactFailure
+        if (failure != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            MessageRow(
+                icon = Icons.Filled.WarningAmber,
+                title = stringResource(
+                    if (failure) R.string.nearby_no_sms_app
+                    else R.string.nearby_no_dialler
+                ),
+                containerColor = BentoBrickSoft,
+                contentColor = BentoBrick
             )
         }
     }
@@ -125,13 +159,13 @@ private fun DisabledActionButton(text: String, reason: String) {
 }
 
 /** Opens the dialler with the number filled in. Never calls by itself. */
-private fun dial(context: Context, phone: String) {
+private fun dial(context: Context, phone: String): Boolean {
     val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
-    runCatching { context.startActivity(intent) }
+    return runCatching { context.startActivity(intent) }.isSuccess
 }
 
 /** Opens the messaging app addressed to the number. Never sends by itself. */
-private fun textMessage(context: Context, phone: String) {
+private fun textMessage(context: Context, phone: String): Boolean {
     val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phone"))
-    runCatching { context.startActivity(intent) }
+    return runCatching { context.startActivity(intent) }.isSuccess
 }

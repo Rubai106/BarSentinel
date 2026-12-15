@@ -237,6 +237,7 @@ fun SettingsValidationError.toUiMessage(): UiMessage = UiMessage.Res(
     when (this) {
         SettingsValidationError.PHONE_MISSING -> R.string.validation_phone_missing
         SettingsValidationError.PHONE_HAS_LETTERS -> R.string.flows_phone_letters
+        SettingsValidationError.PHONE_INVALID -> R.string.validation_phone_invalid
         SettingsValidationError.PHONE_TOO_SHORT -> R.string.validation_phone_too_short
         SettingsValidationError.PHONE_TOO_LONG -> R.string.validation_phone_too_long
         SettingsValidationError.CONTACT_NAME_MISSING -> R.string.validation_contact_name_missing

@@ -91,10 +91,17 @@ fun BarSentinelNavGraph(
     onOpenSosHandled: () -> Unit = {}
 ) {
     val navController = rememberNavController()
-    // Widget / shake trigger: land straight on SOS.
+    // Widget / shake trigger: land straight on SOS, once. Skip if
+    // already on SOS and never stack a second SOS destination (C4).
     LaunchedEffect(openSos) {
         if (openSos) {
-            navController.navigate(Routes.sos())
+            val current = navController.currentDestination?.route
+                ?.substringBefore('?')
+            if (current != Routes.SOS.substringBefore('?')) {
+                navController.navigate(Routes.sos()) {
+                    launchSingleTop = true
+                }
+            }
             onOpenSosHandled()
         }
     }
@@ -138,7 +145,11 @@ fun BarSentinelNavGraph(
                 Column {
                     if (showPinnedSos) {
                         PinnedSosBar(
-                            onClick = { navController.navigate(Routes.sos()) }
+                            onClick = {
+                                navController.navigate(Routes.sos()) {
+                                    launchSingleTop = true
+                                }
+                            }
                         )
                     }
                     BarSentinelBottomBar(
@@ -207,9 +218,6 @@ fun BarSentinelNavGraph(
                         onOpenVenues = { navController.navigate(Routes.VENUES) },
                         onOpenEnvelope = { id ->
                             navController.navigate(Routes.envelopeDetail(id))
-                        },
-                        onOpenTimeline = { id ->
-                            navController.navigate(Routes.timeline(id))
                         }
                     )
                 }
@@ -228,6 +236,7 @@ fun BarSentinelNavGraph(
                         onOpenQrCard = { navController.navigate(Routes.QR_CARD) },
                         onOpenPrivacy = { navController.navigate(Routes.PRIVACY_CENTRE) },
                         onOpenNearby = { navController.navigate(Routes.NEARBY) },
+                        onOpenDirectory = { navController.navigate(Routes.DIRECTORY) },
                         onSignOut = onSignOut,
                         expandContacts =
                             entry.arguments?.getString("expand") == "contacts"
@@ -251,6 +260,7 @@ fun BarSentinelNavGraph(
                 ) { entry ->
                     SosScreen(
                         onBack = { navController.popBackStack() },
+                        onOpenCircle = { switchTab(Routes.CIRCLE) },
                         // "Start a plan" from SOS now starts a Watch-me
                         // check-in timer instead.
                         onStartEnvelope = { navController.navigate(Routes.WATCH) },
@@ -262,7 +272,7 @@ fun BarSentinelNavGraph(
                         onOpenEvidence = { id ->
                             navController.navigate(Routes.evidenceDetail(id))
                         },
-                        onOpenIncidents = { navController.navigate(Routes.INCIDENTS) }
+                        onBack = { navController.popBackStack() }
                     )
                 }
                 composable(Routes.EVIDENCE_DETAIL) { entry ->
@@ -424,19 +434,25 @@ private fun PinnedSosBar(onClick: () -> Unit) {
         ) {
             Text(
                 text = stringResource(R.string.sos_bar_label),
+                maxLines = 1,
                 fontSize = 20.sp,
                 lineHeight = 24.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 2.sp
             )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = stringResource(R.string.sos_bar_hint),
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = BentoOnTile.copy(alpha = 0.9f)
-            )
+            if (LocalDensity.current.fontScale <= 1.3f) {
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.sos_bar_hint),
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = BentoOnTile.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+            }
         }
     }
 }

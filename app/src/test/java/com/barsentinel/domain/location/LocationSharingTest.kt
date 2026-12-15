@@ -168,4 +168,23 @@ class LocationSharingTest {
     fun refreshIntervalIsFifteenMinutes() {
         assertEquals(15, LocationSharing.REFRESH_INTERVAL_MINUTES)
     }
+
+    @Test
+    fun sweepStaleSosAtAloneDoesNotWedgeSharing() {
+        // sosAt residue on a closed mirror: clear, do not preserve forever.
+        assertEquals(
+            LocationSharing.SweepAction.CLEAR_AND_REMOVE,
+            LocationSharing.sweepAction(true, "CLOSED_SAFE", "CLOSED_SAFE", 123L)
+        )
+        // sosAt residue while still LIVE: publish as normal.
+        assertEquals(
+            LocationSharing.SweepAction.PUBLISH,
+            LocationSharing.sweepAction(true, "LIVE", "LIVE", 123L)
+        )
+        // A genuinely escalating envelope still preserves.
+        assertEquals(
+            LocationSharing.SweepAction.PRESERVE_SOS,
+            LocationSharing.sweepAction(true, "ESCALATING", "LIVE", null)
+        )
+    }
 }

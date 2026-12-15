@@ -706,6 +706,7 @@ class NearbyViewModel(
             NearbyError.NOT_CONFIGURED -> R.string.nearby_error_not_configured
             NearbyError.RULES_NOT_PUBLISHED -> R.string.nearby_error_rules
             NearbyError.INVALID_LISTING -> R.string.nearby_publish_invalid
+            NearbyError.CLOCK_AHEAD -> R.string.nearby_error_clock_ahead
             NearbyError.TIMED_OUT -> R.string.nearby_error_timeout
             NearbyError.FAILED -> R.string.nearby_error_failed
         }
@@ -941,6 +942,12 @@ fun NearbyScreen(
                     ),
                     onClick = { withLocationPermission(PendingAction.SEARCH) },
                     enabled = !searching && !state.isLoading
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                DisclosureRow(
+                    icon = Icons.Filled.Shield,
+                    text = stringResource(R.string.nearby_query_disclosure)
                 )
 
                 if (permissionDenied) {
@@ -1194,15 +1201,14 @@ private fun NearbyTile(
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            BentoPill(
-                text = bandText,
-                containerColor = BentoTealSoft,
-                contentColor = BentoTeal,
-                modifier = Modifier.widthIn(max = 140.dp),
-                showDot = false
-            )
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        BentoPill(
+            text = bandText,
+            containerColor = BentoTealSoft,
+            contentColor = BentoTeal,
+            showDot = false
+        )
         if (expanded) {
             Spacer(modifier = Modifier.height(12.dp))
             if (listing.practiceAreas.isNotEmpty()) {

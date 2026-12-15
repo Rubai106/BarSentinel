@@ -2,5 +2,30 @@
 <resources>
     <string name="you_shake_sos">ঝাঁকিয়ে SOS</string>
     <string name="you_shake_sos_hint">SOS খুলতে ফোনটি জোরে তিনবার ঝাঁকান। আপনি নিশ্চিত না করা পর্যন্ত কিছু পাঠানো হয় না। চালু থাকলে ব্যাটারি খরচ হয়; কিছু ফোন ব্যাকগ্রাউন্ডে এটি বন্ধ করে দিতে পারে।</string>
-    <string name="you_widget_hint">অ্যাপ না খুলে এক ট্যাপে SOS পেতে হোম স্ক্রিনে BarSentinel SOS উইজেট যোগ করুন।</string>
+    <string name="you_widget_hint">হোম স্ক্রিনে BarSentinel SOS উইজেট যোগ করুন। এতে ট্যাপ করলে অ্যাপ SOS-এ খোলে — প্রয়োজনে সাইন ইন, এটি আপনিই তা নিশ্চিত করা, এবং কিছু পাঠানোর আগে বাতিলের কাউন্টডাউন তখনো প্রযোজ্য।</string>
+    <string name="you_directory">জরুরি নম্বর</string>
+    <string name="you_directory_hint">৯৯৯, ১০৯, ১০৯৮ ও আরও — ডায়ালার খুলতে নম্বরে ট্যাপ করুন।</string>
+    <string name="circle_sub_scoped">আপনার বিশ্বস্ত যোগাযোগ ও গৃহীত বাডি আপনার SOS পান; অবস্থান শুধু আপনার সেটিংস ও চলমান সেশন অনুযায়ী শেয়ার হয়।</string>
+    <string name="records_filter_places">জায়গা</string>
+    <string name="records_sos_history_sub_qualified">আপনার টাইমলাইন থেকে রেকর্ড করা SOS ঘটনা</string>
+    <string name="vault_empty_title">এখনো কিছু সংরক্ষিত নেই</string>
+    <string name="vault_empty_body">ছবি তুলুন, গ্যালারি থেকে বেছে নিন, অথবা উপরে নোট লিখুন। সংরক্ষিত আইটেম এই ফোনে এনক্রিপ্ট করা থাকে এবং ধারণের সময় SHA-256 হ্যাশ রেকর্ড হয়।</string>
+    <string name="qr_done">সম্পন্ন</string>
+    <string name="qr_scan_another">আরেকটি স্ক্যান করুন</string>
+    <string name="privacy_map_t">ভেন্যু ম্যাপ টাইল ও পিন খোঁজ</string>
+    <string name="privacy_map_b">ভেন্যু ম্যাপ খুললে OpenStreetMap সার্ভার থেকে ম্যাপ টাইল চাওয়া হয়; যেকোনো ওয়েব অনুরোধের মতো এতে আপনার IP ঠিকানা ও দেখা ম্যাপ এলাকা প্রকাশ পায়। টাইল অ্যাপের ক্যাশে থাকে এবং সাইন আউট বা মুছে ফেললে পরিষ্কার হয়। পিন বসালে বা সরালে এলাকার নামের পরামর্শের জন্য এর স্থানাঙ্ক এই ফোনের Android Geocoder সেবায় পাঠানো হয়; সেই সেবা তার প্রদানকারীর সঙ্গে যোগাযোগ করতে পারে।</string>
+    <string name="nearby_query_disclosure">খোঁজার সময় সেখানকার তালিকা আনতে Firestore-এ শুধু আপনার আশেপাশের একটি মোটা অক্ষাংশ-ব্যান্ড (প্রায় ১ কিমি গ্রিড সারির একটি পরিসর) পাঠানো হয় — কখনোই সঠিক অবস্থান বা দ্রাঘিমাংশ নয়। দূরত্ব অনুযায়ী সাজানো এই ফোনেই হয়।</string>
+    <string name="incidents_unfiled">পরিকল্পনার অধীনে নয়</string>
+    <string name="incidents_new_unfiled">পরিকল্পনা ছাড়া রিপোর্ট লিখুন</string>
+    <string name="incidents_unfiled_hint">আগে চেক-ইন টাইমার বা পরিকল্পনা লাগবে না। এখানকার প্রতিটি রিপোর্টের মতো এটিও শুধু এই ফোনেই সংরক্ষিত থাকে।</string>
+    <string name="you_export_delete_cached">ক্যাশে থাকা এক্সপোর্ট কপি মুছুন</string>
+    <string name="you_export_cache_deleted">ক্যাশে থাকা এক্সপোর্ট কপি এই ফোন থেকে মুছে ফেলা হয়েছে।</string>
+    <string name="you_export_cache_delete_failed">ক্যাশে থাকা এক্সপোর্ট কপি মোছা যায়নি। সাইন আউট, ডেটা মোছা, বা Android পরিষ্কার না করা পর্যন্ত তা অ্যাপের ক্যাশে থাকে।</string>
+    <string name="pending_wipe_title">স্থানীয় মোছা শেষ হয়নি</string>
+    <string name="pending_wipe_body">আগের একটি অ্যাকাউন্ট মোছায় সেই অ্যাকাউন্টের ডেটা এই ফোন থেকে পুরোপুরি সরেনি। সাইন ইন না করেই এখন তা শেষ করতে পারেন; এই ফোনের অন্য অ্যাকাউন্টের ডেটা ছোঁয়া হবে না।</string>
+    <string name="pending_wipe_retry">স্থানীয় ডেটা মোছা শেষ করুন</string>
+    <string name="pending_wipe_done">সেই অ্যাকাউন্টের স্থানীয় ডেটা এই ফোন থেকে মুছে ফেলা হয়েছে।</string>
+    <string name="pending_wipe_failed">স্থানীয় মোছা এখনো শেষ করা যায়নি। ফোনটি যেমন আছে তেমন রেখে আবার চেষ্টা করুন; কিছুতে সাইন ইন বা পাঠানো হয়নি।</string>
+    <string name="you_widget_title">SOS হোম-স্ক্রিন উইজেট</string>
+    <string name="you_widget_add">উইজেট যোগ করুন</string>
 </resources>

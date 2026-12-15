@@ -131,6 +131,12 @@ class MissedCheckInWorker(
 }
 
 object MissedCheckInScheduler {
+    /**
+     * Only ever scheduled while an account is signed in: the worker
+     * watches that account's buddy proposals and can do nothing
+     * signed out, so sign-out/delete cancel it instead of leaving
+     * periodic work running for nobody.
+     */
     fun schedule(context: Context) {
         val request = PeriodicWorkRequestBuilder<MissedCheckInWorker>(15, TimeUnit.MINUTES)
             .setConstraints(
@@ -144,6 +150,13 @@ object MissedCheckInScheduler {
             ExistingPeriodicWorkPolicy.KEEP,
             request
         )
+    }
+
+    fun cancel(context: Context) {
+        runCatching {
+            WorkManager.getInstance(context.applicationContext)
+                .cancelUniqueWork(MissedCheckInWorker.UNIQUE_WORK_NAME)
+        }
     }
 }
 
@@ -160,6 +173,8 @@ class BuddyWorkerFactory(
             MissedCheckInWorker(appContext, workerParameters, container)
         } else if (workerClassName == LocationSharingWorker::class.java.name) {
             LocationSharingWorker(appContext, workerParameters, container)
+        } else if (workerClassName == WatchDeadlineWorker::class.java.name) {
+            WatchDeadlineWorker(appContext, workerParameters, container)
         } else {
             null
         }

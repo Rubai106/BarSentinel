@@ -30,6 +30,7 @@ import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.buddy.PhoneNormalization
 import com.barsentinel.domain.buddy.Proposal
+import com.barsentinel.domain.buddy.ProposalPayloadCaps
 import com.barsentinel.domain.buddy.ProposalStatus
 import com.barsentinel.data.location.LocationSharingServiceController
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
@@ -797,7 +798,15 @@ class EnvelopeDetailViewModel(
                 envelopeId = envelope.id,
                 version = envelope.version,
                 advocateUid = user.uid,
-                advocateName = user.displayName ?: user.email,
+                advocateName = user.displayName?.trim()
+                    ?.takeIf {
+                        it.isNotEmpty() &&
+                            it.length <=
+                            ProposalPayloadCaps.ADVOCATE_NAME_MAX_LENGTH
+                    }
+                    ?: user.email.take(
+                        ProposalPayloadCaps.ADVOCATE_NAME_MAX_LENGTH
+                    ),
                 buddyPhone = buddyPhone,
                 buddyUid = null,
                 envelopeType = envelope.type,

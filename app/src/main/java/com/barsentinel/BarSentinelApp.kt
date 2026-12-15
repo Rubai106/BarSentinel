@@ -18,6 +18,7 @@ import com.barsentinel.data.local.LocationSharingStore
 import com.barsentinel.data.location.LocationSharingService
 import com.barsentinel.data.location.LocationSharingServiceController
 import com.barsentinel.data.location.wrapStoredLocale
+import com.barsentinel.data.sos.ShakeSosController
 import com.barsentinel.data.sos.SmsRetryScheduler
 import com.barsentinel.data.sos.SmsRetryWorkerFactory
 import com.barsentinel.data.auth.AuthState
@@ -41,12 +42,16 @@ class BarSentinelApp : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         createChannels()
-        MissedCheckInScheduler.schedule(this)
+        // Missed-check-in periodic work is scheduled by
+        // observeSignOut only while an account is signed in.
         // Backstop only when something is sharing (scheduler checks).
         LocationSharingScheduler.schedule(this)
         // Drain any queued SOS texts left from a previous run.
         runCatching { SmsRetryScheduler.enqueueNow(this) }
         restartSharingIfNeeded()
+        // Shake flag vs service: restart listening if the bound
+        // account left it on (reboot/process death), stop if not.
+        runCatching { ShakeSosController.reconcile(this) }
         observeSignOut()
     }
 
@@ -108,11 +113,24 @@ class BarSentinelApp : Application(), Configuration.Provider {
             scope.launch {
                 auth.authState.collect { state ->
                     when (state) {
-                        is AuthState.SignedIn -> wasSignedIn = true
+                        is AuthState.SignedIn -> {
+                            wasSignedIn = true
+                            MissedCheckInScheduler.schedule(this@BarSentinelApp)
+                        }
                         AuthState.SignedOut -> {
+                            // No account remains: cancel the periodic
+                            // work (also clears any schedule an older
+                            // build left running signed out).
+                            MissedCheckInScheduler.cancel(this@BarSentinelApp)
                             if (wasSignedIn) {
                                 wasSignedIn = false
                                 AccountCleanup.clearLocalSharing(this@BarSentinelApp)
+                                // Backstop: shake must not open SOS
+                                // for a signed-out account. The flag
+                                // itself is cleared by AccountCleanup
+                                // before sign-out; reconcile here only
+                                // stops the service (nobody bound).
+                                ShakeSosController.reconcile(this@BarSentinelApp)
                             }
                         }
                         AuthState.Loading -> Unit

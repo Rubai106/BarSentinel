@@ -7,7 +7,7 @@
     <string name="venues_add">Add a venue</string>
     <string name="venues_empty">No venue notes yet. Add a place you visit — where to wait, who to ask for, what to watch for — and it will be here next time.</string>
     <string name="venues_last_visited">Last visited %1$s</string>
-    <string name="venues_pill_envelope">Envelope</string>
+    <string name="venues_pill_envelope">Plan</string>
     <string name="venues_pill_incident">Incident report</string>
     <string name="venues_not_found">This venue note could not be found.</string>
     <string name="venues_notes_label">Notes</string>
@@ -30,9 +30,9 @@
     <string name="venues_date_confirm">OK</string>
     <string name="venues_link_label">Link to a record</string>
     <string name="venues_link_none">None</string>
-    <string name="venues_link_envelope">Envelope</string>
+    <string name="venues_link_envelope">Plan</string>
     <string name="venues_link_incident">Incident report</string>
-    <string name="venues_link_no_envelopes">No envelopes yet.</string>
+    <string name="venues_link_no_envelopes">No plans yet.</string>
     <string name="venues_link_no_incidents">No incident reports yet.</string>
     <string name="venues_save">Save venue note</string>
     <string name="venues_error_name_required">Add the venue name.</string>

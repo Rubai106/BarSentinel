@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -55,9 +54,10 @@ import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
 
 /**
- * Circle tab: your people in one place. A compact header carries the
- * four circle actions (Broadcast, advocates near you, scan QR, add to
- * circle); below it the existing buddy content — who is watching you,
+ * Circle tab: your people in one place. A compact header carries
+ * three circle actions (Broadcast, advocates near you, scan QR);
+ * adding/editing trusted contacts has one door, the trusted-contacts
+ * card below. Below it the existing buddy content — who is watching you,
  * requests for you, who you watch, and the trusted-contacts signpost —
  * renders unchanged.
  */
@@ -96,7 +96,7 @@ fun CircleScreen(
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
-                text = stringResource(R.string.circle_sub),
+                text = stringResource(R.string.circle_sub_scoped),
                 color = BentoMuted,
                 fontSize = 13.sp,
                 lineHeight = 17.sp
@@ -129,14 +129,6 @@ fun CircleScreen(
                     iconContent = BentoTeal,
                     modifier = Modifier.weight(1f),
                     onClick = onOpenQrScan
-                )
-                CircleAction(
-                    icon = Icons.Filled.Group,
-                    label = stringResource(R.string.circle_action_add),
-                    iconContainer = BentoMustardSoft,
-                    iconContent = BentoMustardInk,
-                    modifier = Modifier.weight(1f),
-                    onClick = onOpenYouContacts
                 )
             }
         }

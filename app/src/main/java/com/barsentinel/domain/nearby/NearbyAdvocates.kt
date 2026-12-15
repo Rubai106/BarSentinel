@@ -185,7 +185,28 @@ object NearbyAdvocates {
      * PERMISSION_DENIED, the rules are the problem; when it does not,
      * the payload is.
      */
-    fun payloadRespectsCaps(payload: Map<String, Any>): Boolean {
+    /**
+     * True when a payload's updatedAt is future-dated beyond the
+     * rules' 5-minute skew allowance against [nowEpochMillis]. The
+     * rules compare against server time, so a phone clock ahead of
+     * the server is refused PERMISSION_DENIED — that refusal is a
+     * clock problem, never "rules not published", and is named so.
+     */
+    fun isFutureDated(
+        payload: Map<String, Any>,
+        nowEpochMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val updatedAt = integralValue(payload[FIELD_UPDATED_AT]) ?: return false
+        return updatedAt > nowEpochMillis + RULES_FUTURE_SKEW_MILLIS
+    }
+
+    /** The rules' future-dating allowance for a listing's updatedAt. */
+    const val RULES_FUTURE_SKEW_MILLIS = 5L * 60L * 1000L
+
+    fun payloadRespectsCaps(
+        payload: Map<String, Any>,
+        nowEpochMillis: Long = System.currentTimeMillis()
+    ): Boolean {
         if (!LISTING_FIELDS.containsAll(payload.keys)) return false
         val name = payload[FIELD_NAME] as? String ?: return false
         if (name.isEmpty() || name.length > NAME_MAX_LENGTH) return false
@@ -203,7 +224,8 @@ object NearbyAdvocates {
         val cellLng = integralValue(payload[FIELD_CELL_LNG]) ?: return false
         if (cellLat !in -9_000L..9_000L || cellLng !in -18_000L..18_000L) return false
         val updatedAt = integralValue(payload[FIELD_UPDATED_AT]) ?: return false
-        return updatedAt > 0L
+        return updatedAt > 0L &&
+            updatedAt <= nowEpochMillis + RULES_FUTURE_SKEW_MILLIS
     }
 
     /**

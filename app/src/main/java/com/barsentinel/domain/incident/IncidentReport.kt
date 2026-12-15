@@ -12,7 +12,10 @@ package com.barsentinel.domain.incident
  * - evidenceIdsCsv = attached evidence ids joined with commas
  *                     ([evidenceIdsToCsv]); empty when nothing is attached.
  * One record per envelope: the envelope id is the record's primary key,
- * so saving again replaces the earlier report for that envelope.
+ * so saving again replaces the earlier report for that envelope. A
+ * report written without any plan uses an [UnfiledIncident] id in the
+ * same primary-key slot, so no schema change is needed: owner-scoped
+ * reads, export and delete already key off ownerId.
  *
  * The narrative used to be labelled plain-text lines ("Time: …"). That
  * lost every line after the first of a multi-line field on re-read, so
@@ -200,3 +203,19 @@ fun evidenceIdsToCsv(ids: List<String>): String = ids.joinToString(",")
 /** The stored string back to ids; empty or blank means nothing attached. */
 fun evidenceIdsFromCsv(csv: String): List<String> =
     if (csv.isBlank()) emptyList() else csv.split(",").filter { it.isNotEmpty() }
+
+
+/**
+ * A report not filed under any plan/timer. The id is a fresh
+ * `unfiled-<uuid>` in the record's envelopeId primary-key slot: it can
+ * never collide with a real envelope id (those are bare UUIDs), needs
+ * no migration, and is route- and filename-safe (no colon or slash).
+ */
+object UnfiledIncident {
+    const val PREFIX = "unfiled-"
+
+    fun newId(uuid: String): String = PREFIX + uuid
+
+    fun isUnfiled(id: String): Boolean =
+        id.startsWith(PREFIX) && id.length > PREFIX.length
+}

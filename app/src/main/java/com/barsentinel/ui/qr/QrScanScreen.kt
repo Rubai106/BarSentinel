@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
@@ -459,6 +458,17 @@ fun QrScanScreen(onBack: () -> Unit) {
                         MessageTile(text = message.resolve(), isError = false)
                         Spacer(modifier = Modifier.height(16.dp))
                     }
+                    BentoButton(
+                        text = stringResource(R.string.qr_done),
+                        onClick = onBack
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BentoButton(
+                        text = stringResource(R.string.qr_scan_another),
+                        onClick = viewModel::scanAgain,
+                        containerColor = BentoSurface,
+                        contentColor = BentoTeal
+                    )
                 }
             }
         }
@@ -481,7 +491,7 @@ private fun ReviewCard(
             ProfileAvatar(name = card.name, size = 48.dp)
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                stringResource(R.string.qr_scan_title),
+                card.name,
                 color = BentoInk,
                 fontSize = 17.sp,
                 lineHeight = 22.sp,

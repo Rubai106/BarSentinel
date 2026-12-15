@@ -26,6 +26,7 @@
     <string name="nearby_no_fix">Your position could not be found. Try again outdoors or near a window.</string>
     <string name="nearby_error_not_configured">Firebase is not set up on this build, so nearby advocates cannot be loaded.</string>
     <string name="nearby_error_rules">Nearby advocates is not switched on yet. The Firestore rules for it still need to be published.</string>
+    <string name="nearby_error_clock_ahead">Your listing was not published because this phone\'s clock is ahead of the server time. Check the date and time in your phone settings, then try again.</string>
     <string name="nearby_error_timeout">That took too long. Check your connection and try again.</string>
     <string name="nearby_error_failed">That did not work. Try again.</string>
     <string name="nearby_publish_failed">Your listing could not be published, so discoverability stays off.</string>

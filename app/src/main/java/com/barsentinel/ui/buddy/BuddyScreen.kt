@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.People
@@ -67,6 +68,7 @@ import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.components.ProfileAvatar
 import com.barsentinel.ui.home.HomeUiState
 import com.barsentinel.ui.home.HomeViewModel
@@ -85,7 +87,6 @@ import com.barsentinel.ui.theme.BentoSos
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
-import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -316,7 +317,7 @@ private fun WatchingYouHero(state: HomeUiState) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ProfileAvatar(
                     name = buddyName,
-                    size = 52.dp,
+                    size = 56.dp,
                     containerColor = BentoSurface,
                     contentColor = if (declined) BentoBrick else BentoMustardInk
                 )
@@ -325,8 +326,8 @@ private fun WatchingYouHero(state: HomeUiState) {
                     Text(
                         text = buddyName,
                         color = TextPrimary,
-                        fontSize = 19.sp,
-                        lineHeight = 24.sp,
+                        fontSize = 20.sp,
+                        lineHeight = 25.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -417,6 +418,10 @@ private fun BuddyActionRow(
 ) {
     if (buddyPhone.isNullOrBlank()) return
     val context = LocalContext.current
+    // A failed call/message is reported inline under the pills, the
+    // same way Nearby reports it inside the tapped tile — never
+    // silently swallowed.
+    var contactFailure by remember { mutableStateOf<Boolean?>(null) }
     Spacer(modifier = Modifier.height(14.dp))
     Row(modifier = Modifier.fillMaxWidth()) {
         BuddyActionPill(
@@ -427,11 +432,12 @@ private fun BuddyActionRow(
             contentColor = callContent,
             modifier = Modifier.weight(1f),
             onClick = {
-                runCatching {
+                val failed = runCatching {
                     context.startActivity(
                         Intent(Intent.ACTION_DIAL, Uri.parse("tel:$buddyPhone"))
                     )
-                }
+                }.isFailure
+                contactFailure = if (failed) false else null
             }
         )
         Spacer(modifier = Modifier.width(10.dp))
@@ -443,12 +449,26 @@ private fun BuddyActionRow(
             contentColor = messageContent,
             modifier = Modifier.weight(1f),
             onClick = {
-                runCatching {
+                val failed = runCatching {
                     context.startActivity(
                         Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$buddyPhone"))
                     )
-                }
+                }.isFailure
+                contactFailure = if (failed) true else null
             }
+        )
+    }
+    val failure = contactFailure
+    if (failure != null) {
+        Spacer(modifier = Modifier.height(12.dp))
+        MessageRow(
+            icon = Icons.Filled.WarningAmber,
+            title = stringResource(
+                if (failure) R.string.nearby_no_sms_app
+                else R.string.nearby_no_dialler
+            ),
+            containerColor = BentoBrickSoft,
+            contentColor = BentoBrick
         )
     }
 }
@@ -591,13 +611,6 @@ private fun TrustedContactsCard(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                 }
-                Spacer(modifier = Modifier.weight(1f))
-                BentoPill(
-                    text = stringResource(R.string.buddy14_contacts_saved, contacts.size),
-                    containerColor = BentoMustard,
-                    contentColor = BentoMustardInk,
-                    showDot = false
-                )
             }
         }
     }

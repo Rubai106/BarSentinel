@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="buddy14_subtitle">Who watches you — and who you watch.</string>
     <string name="buddy14_nobody_hint">Name a buddy when you make a plan. They watch only after they accept, and they will appear here.</string>
     <string name="buddy14_waiting_accept">Waiting to accept</string>
     <string name="buddy14_declined_pill">Declined</string>
@@ -10,6 +9,5 @@
     <string name="buddy14_requests_hint">Advocates who name you as their buddy appear here to accept or decline.</string>
     <string name="buddy14_watching_hint">Plans you accepted, with their live status.</string>
     <string name="buddy14_contacts_hint">Add people who should also get your SOS message.</string>
-    <string name="buddy14_contacts_saved">%1$d saved</string>
     <string name="buddy14_contacts_more">+%1$d</string>
 </resources>

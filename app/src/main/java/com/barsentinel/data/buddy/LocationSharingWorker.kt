@@ -100,9 +100,12 @@ class LocationSharingWorker(
                     }
                 }
                 LocationSharing.SweepAction.PRESERVE_SOS -> {
-                    // Escalating/SOS: stop live sharing without clearing
-                    // the mirror location SOS put there.
-                    if (escalating) sharingStore.remove(envelopeId)
+                    // Genuinely escalating (envelope or mirror): stop
+                    // live sharing without clearing the mirror
+                    // location SOS put there. A stale sosAt alone no
+                    // longer reaches this branch (see sweepAction), so
+                    // removing the switch cannot wedge sharing.
+                    sharingStore.remove(envelopeId)
                 }
                 LocationSharing.SweepAction.SKIP_NOT_SHARING -> Unit
             }

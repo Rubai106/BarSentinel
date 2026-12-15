@@ -116,6 +116,12 @@ data class EvidenceDetailUiState(
     val isOpening: Boolean = false,
     /** null until opened; true = hash matches capture, false = mismatch. */
     val hashVerified: Boolean? = null,
+    /**
+     * The item could not be opened at all (missing/damaged/unreadable).
+     * Distinct from a hash mismatch: no hash was compared, so nothing
+     * here claims the file changed.
+     */
+    val openFailed: Boolean = false,
     val noteText: String? = null,
     /** Decrypted temp file for photo render (sampled decode, EXIF-aware). */
     val photoFile: File? = null,
@@ -177,7 +183,7 @@ class EvidenceDetailViewModel(
                 isOpening = true, message = null,
                 mismatchAcknowledged = false, accessLogFailed = false,
                 noteText = null, photoFile = null, openWithFile = null,
-                hashVerified = null
+                hashVerified = null, openFailed = false
             )
         }
         viewModelScope.launch {
@@ -242,6 +248,7 @@ class EvidenceDetailViewModel(
                             item
                         },
                         hashVerified = opened.verified,
+                        openFailed = false,
                         noteText = opened.noteText,
                         photoFile = opened.photoFile,
                         openWithFile = opened.openWithFile,
@@ -252,10 +259,13 @@ class EvidenceDetailViewModel(
                     )
                 }
             }.onFailure {
+                // Open failure is NOT a hash mismatch: the file could
+                // not be read/decrypted, so no comparison happened.
                 _state.update {
                     it.copy(
                         isOpening = false,
-                        hashVerified = false,
+                        hashVerified = null,
+                        openFailed = true,
                         message = UiMessage.Res(R.string.flows_evidence_open_failed)
                     )
                 }
@@ -526,10 +536,11 @@ fun EvidenceDetailScreen(
                         state.message?.let { message ->
                             Spacer(modifier = Modifier.height(12.dp))
                             FactRow(
-                                icon = when (state.hashVerified) {
-                                    true -> Icons.Filled.Check
-                                    false -> Icons.Filled.WarningAmber
-                                    null -> Icons.Filled.Info
+                                icon = when {
+                                    state.hashVerified == true -> Icons.Filled.Check
+                                    state.hashVerified == false ||
+                                        state.openFailed -> Icons.Filled.WarningAmber
+                                    else -> Icons.Filled.Info
                                 },
                                 title = message.resolve()
                             )

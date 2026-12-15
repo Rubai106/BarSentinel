@@ -19,7 +19,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.CloudOff
@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.sp
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.FactRow
-import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoBrick
 import com.barsentinel.ui.theme.BentoBrickSoft
@@ -63,9 +62,7 @@ import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoSurfaceMuted
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
-import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
-import com.barsentinel.ui.theme.TextSecondary
 
 /**
  * Privacy centre (spec §9, §15). Shown before the first envelope and always
@@ -130,7 +127,8 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
                 FactRow(Icons.Filled.Sync, stringResource(R.string.privacy_loc_live_t), subtitle = stringResource(R.string.privacy_loc_live_b), showDivider = true)
                 FactRow(Icons.Filled.Emergency, stringResource(R.string.privacy_loc_sos_t), subtitle = stringResource(R.string.privacy_loc_sos_b), showDivider = true)
                 FactRow(Icons.Filled.Group, stringResource(R.string.privacy_loc_nearby_t), subtitle = stringResource(R.string.privacy_loc_nearby_b), showDivider = true)
-                FactRow(Icons.Filled.Schedule, stringResource(R.string.privacy_loc_howlong_t), subtitle = stringResource(R.string.privacy_loc_howlong_b))
+                FactRow(Icons.Filled.Schedule, stringResource(R.string.privacy_loc_howlong_t), subtitle = stringResource(R.string.privacy_loc_howlong_b), showDivider = true)
+                FactRow(Icons.Filled.Place, stringResource(R.string.privacy_map_t), subtitle = stringResource(R.string.privacy_map_b))
             }
             Spacer(modifier = Modifier.height(20.dp))
             Section(

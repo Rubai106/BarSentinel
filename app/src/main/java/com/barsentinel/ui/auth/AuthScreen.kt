@@ -7,9 +7,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,7 +61,6 @@ import com.barsentinel.ui.components.BentoShield
 import com.barsentinel.ui.components.DisclosureRow
 import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.theme.BentoOnTile
-import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BarSentinelShapes
 import com.barsentinel.ui.theme.Danger
 import com.barsentinel.ui.theme.BentoBorder
@@ -76,12 +76,11 @@ import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
-import com.barsentinel.ui.theme.TextSecondary
 
 /**
  * Registration and login (spec §14). Email + password: registration
  * collects a display name first; login does not. The password is
- * stored by Firebase only — the app never sees or stores it.
+ * stored by Firebase only — the app never stores it.
  */
 @Composable
 fun AuthScreen(viewModel: AuthViewModel) {
@@ -137,6 +136,27 @@ fun AuthScreen(viewModel: AuthViewModel) {
         }
         Spacer(modifier = Modifier.height(16.dp))
 
+        if (state.pendingLocalWipe) {
+            MessageRow(
+                icon = Icons.Filled.WarningAmber,
+                title = stringResource(R.string.pending_wipe_title),
+                body = stringResource(R.string.pending_wipe_body),
+                containerColor = BentoBrickSoft,
+                contentColor = Danger
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            BentoButton(
+                text = if (state.pendingWipeBusy) {
+                    stringResource(R.string.common_loading)
+                } else {
+                    stringResource(R.string.pending_wipe_retry)
+                },
+                onClick = { viewModel.retryPendingWipe() },
+                enabled = !state.pendingWipeBusy && !state.isBusy
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+
         if (!state.isConfigured) {
             MessageRow(
                 icon = Icons.Filled.WarningAmber,
@@ -145,6 +165,24 @@ fun AuthScreen(viewModel: AuthViewModel) {
                 containerColor = BentoBrickSoft,
                 contentColor = Danger
             )
+            state.notice?.let { notice ->
+                Spacer(modifier = Modifier.height(12.dp))
+                MessageRow(
+                    icon = Icons.Filled.CheckCircle,
+                    title = notice.resolve(),
+                    containerColor = BentoTealSoft,
+                    contentColor = BentoTealDeep
+                )
+            }
+            state.error?.let { error ->
+                Spacer(modifier = Modifier.height(12.dp))
+                MessageRow(
+                    icon = Icons.Filled.WarningAmber,
+                    title = error.resolve(),
+                    containerColor = BentoBrickSoft,
+                    contentColor = Danger
+                )
+            }
             return@Column
         }
 
@@ -258,11 +296,17 @@ fun AuthScreen(viewModel: AuthViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ModeSwitch(mode: AuthMode, enabled: Boolean, onModeChange: (AuthMode) -> Unit) {
-    Row(
+    // FlowRow, not a fixed Row: at 200% font the two pills wrap
+    // instead of squeezing their labels into ellipses.
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.selectableGroup()
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup()
     ) {
         AuthMode.values().forEach { option ->
             val selected = option == mode
@@ -274,6 +318,7 @@ private fun ModeSwitch(mode: AuthMode, enabled: Boolean, onModeChange: (AuthMode
                 enabled = enabled,
                 modifier = Modifier
                     .weight(1f)
+                    .widthIn(min = 140.dp)
                     .semantics {
                         role = Role.RadioButton
                         this.selected = selected
@@ -292,8 +337,7 @@ private fun ModeSwitch(mode: AuthMode, enabled: Boolean, onModeChange: (AuthMode
                         lineHeight = 20.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
                 }
             }

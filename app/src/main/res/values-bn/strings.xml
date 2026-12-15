@@ -10,14 +10,11 @@
     <string name="common_dismiss">বন্ধ করুন</string>
     <string name="common_minutes">%1$d মিনিট</string>
     <string name="common_seconds">%1$d সেকেন্ড</string>
-    <string name="common_hours">%1$d ঘণ্টা</string>
-    <string name="common_hours_minutes">%1$d ঘণ্টা %2$d মিনিট</string>
     <string name="common_version">v%1$d</string>
     <string name="common_event_number">#%1$d</string>
 
     <!-- Bottom navigation -->
     <string name="nav_home">হোম</string>
-    <string name="nav_vault">ভল্ট</string>
 
     <!-- Countdown ring -->
 
@@ -38,7 +35,7 @@
     <string name="auth_create_account">অ্যাকাউন্ট তৈরি করুন</string>
     <string name="auth_sign_in">সাইন ইন</string>
     <string name="auth_forgot_password">পাসওয়ার্ড ভুলে গেছেন?</string>
-    <string name="auth_firebase_note">সাইন-ইন Firebase (Google) দিয়ে হয়: আপনার ইমেইল ও পাসওয়ার্ড যাচাইয়ের জন্য Google-এ পাঠানো হয়, সঙ্গে সাইন-ইনের জন্য Firebase যে সংযোগ ও ডিভাইসের তথ্য সংগ্রহ করে (IP ঠিকানা, ইউজার-এজেন্ট, অ্যাপ আইডি, এবং ব্যবহার হলে Play Integrity বা reCAPTCHA যাচাই)। Firebase আপনার পাসওয়ার্ড হ্যাশ হিসেবে সংরক্ষণ করে — অ্যাপটি তা কখনো দেখে না বা সংরক্ষণ করে না। BarSentinel তা আর কারো সঙ্গে শেয়ার করে না।</string>
+    <string name="auth_firebase_note">সাইন-ইন Firebase (Google) দিয়ে হয়: আপনার ইমেইল ও পাসওয়ার্ড যাচাইয়ের জন্য Google-এ পাঠানো হয়, সঙ্গে সাইন-ইনের জন্য Firebase যে সংযোগ ও ডিভাইসের তথ্য সংগ্রহ করে (IP ঠিকানা, ইউজার-এজেন্ট, অ্যাপ আইডি, এবং ব্যবহার হলে Play Integrity বা reCAPTCHA যাচাই)। Firebase আপনার পাসওয়ার্ড হ্যাশ হিসেবে সংরক্ষণ করে। অ্যাপটি কখনো আপনার পাসওয়ার্ড সংরক্ষণ করে না, এবং BarSentinel তা আর কারো সঙ্গে শেয়ার করে না।</string>
     <string name="auth_register">রেজিস্টার</string>
     <string name="auth_login">লগ ইন</string>
     <string name="auth_error_name">আপনার নাম লিখুন (কমপক্ষে ২টি অক্ষর)।</string>
@@ -51,12 +48,6 @@
     <!-- Home -->
     <string name="home_vault_title">প্রমাণ ভল্ট</string>
     <string name="home_privacy">গোপনীয়তা কেন্দ্র</string>
-    <string name="home_no_live">কোনো লাইভ খাম নেই</string>
-    <string name="home_no_live_hint">পরের কাজের আগে একটি শুরু করুন।</string>
-    <string name="home_start_envelope">খাম শুরু করুন →</string>
-    <string name="home_draft_one">১টি খসড়া পরিকল্পনা সংরক্ষিত</string>
-    <string name="home_drafts_many">%1$dটি খসড়া পরিকল্পনা সংরক্ষিত</string>
-    <string name="home_open_envelope">খাম খুলুন →</string>
 
     <!-- Engagement types -->
     <string name="engagement_court_hearing">আদালতের শুনানি</string>
@@ -85,7 +76,6 @@
     <string name="tier_standard">স্ট্যান্ডার্ড</string>
     <string name="tier_elevated">এলিভেটেড</string>
     <string name="tier_high">হাই</string>
-    <string name="tier_high_desc">উত্তরগুলো সবচেয়ে শক্ত পরিকল্পনা চায়: বাডির গ্রহণযোগ্যতা জোরালোভাবে সুপারিশ করা হয় এবং এস্ক্রো চালু। তা ছাড়াও সতর্কবার্তাসহ লাইভ যাওয়া যায়।</string>
 
     <!-- Stored precaution levels -->
     <string name="precautions_required">আবশ্যক</string>
@@ -93,7 +83,7 @@
     <string name="precautions_consider">বিবেচনা করুন</string>
 
     <!-- Envelope detail -->
-    <string name="envelope_detail_not_found">এই খামটি পাওয়া যায়নি।</string>
+    <string name="envelope_detail_not_found">এই পরিকল্পনাটি পাওয়া যায়নি।</string>
     <string name="envelope_detail_deleted">এটি হয়তো মুছে ফেলা হয়েছে।</string>
     <string name="envelope_detail_go_live_title">গ্রহণযোগ্যতা ছাড়াই লাইভ করবেন?</string>
     <string name="envelope_detail_go_live_body">এই সংস্করণের জন্য বাডির কোনো গ্রহণযোগ্যতা রেকর্ড নেই — এভাবেই লাইভ করা হচ্ছে।</string>
@@ -123,26 +113,26 @@
     <string name="envelope_detail_your_buddy">আপনার বাডি</string>
     <string name="envelope_detail_error_sign_in">বাডি অনুরোধ পাঠাতে আবার সাইন ইন করুন।</string>
     <string name="envelope_detail_request_sent">%1$s-এর কাছে অনুরোধ পাঠানো হয়েছে</string>
-    <string name="envelope_detail_live">খাম লাইভ হয়েছে</string>
+    <string name="envelope_detail_live">পরিকল্পনা লাইভ হয়েছে</string>
     <string name="envelope_detail_checked_in">চেক-ইন হয়েছে</string>
     <string name="envelope_detail_extended">৩০ মিনিট বাড়ানো হয়েছে</string>
-    <string name="envelope_detail_closed">খাম বন্ধ হয়েছে</string>
+    <string name="envelope_detail_closed">পরিকল্পনা বন্ধ হয়েছে</string>
     <string name="envelope_detail_save_failed">সংরক্ষণ হয়নি। কিছুই বদলায়নি — আবার চেষ্টা করুন।</string>
 
     <!-- Buddy incoming -->
     <string name="buddy_incoming_sign_in">এই অনুরোধের উত্তর দিতে আবার সাইন ইন করুন।</string>
-    <string name="buddy_incoming_watching">আপনি এখন এই খামটি দেখছেন</string>
+    <string name="buddy_incoming_watching">আপনি এখন এই পরিকল্পনাটি দেখছেন</string>
     <string name="buddy_incoming_declined">প্রত্যাখ্যান করা হয়েছে</string>
     <string name="buddy_incoming_save_phone">আগে সেটিংসে আপনার ফোন নম্বর সংরক্ষণ করুন</string>
     <string name="buddy_incoming_save_phone_hint">বাডি অনুরোধ আপনার প্রোফাইলের ফোন নম্বর দিয়ে আপনাকে খুঁজে পায়।</string>
     <string name="buddy_incoming_none">এখন কোনোটি নেই।</string>
-    <string name="buddy_incoming_privacy">সব ঠিক থাকলে আপনি শুধু স্ট্যাটাস দেখবেন — কোনো ম্যাপ নয়। চেক-ইন মিস হলে আপনি অ্যালার্ট ও SMS পাবেন।</string>
+    <string name="buddy_incoming_privacy">সব ঠিক থাকলে আপনি শুধু স্ট্যাটাস দেখবেন — কোনো ম্যাপ নয়। চেক-ইন মিস হলে এই অ্যাপ এই ফোনে আপনাকে সতর্ক করতে পারে; মিস হওয়া চেক-ইনের জন্য আপনাকে কোনো SMS পাঠানো হয় না।</string>
     <string name="buddy_incoming_working">কাজ চলছে…</string>
     <string name="buddy_incoming_accept">গ্রহণ করুন</string>
     <string name="buddy_incoming_decline">প্রত্যাখ্যান করুন</string>
 
     <!-- Buddy watching -->
-    <string name="buddy_watching_sign_in">যে খামগুলো দেখেন সেগুলো দেখতে আবার সাইন ইন করুন।</string>
+    <string name="buddy_watching_sign_in">যে পরিকল্পনাগুলো দেখেন সেগুলো দেখতে আবার সাইন ইন করুন।</string>
     <string name="buddy_watching_none">এখনো কোনোটি নয়।</string>
     <string name="buddy_watching_last_checkin">শেষ চেক-ইন</string>
     <string name="buddy_watching_next_due">পরের চেক-ইন</string>
@@ -152,8 +142,6 @@
     <string name="buddy_watching_no_map">সব ঠিক থাকলে ম্যাপ নেই</string>
     <string name="buddy_watching_open_maps">ম্যাপে খুলুন</string>
     <string name="buddy_watching_location_unavailable">শেষ জানা অবস্থান পাওয়া যায়নি</string>
-    <string name="buddy_watching_status_sos">SOS</string>
-    <string name="buddy_watching_status_missed">চেক-ইন মিস হয়েছে</string>
     <string name="buddy_watching_status_waiting">অপেক্ষমাণ</string>
     <string name="buddy_watching_maps_error">কোনো ম্যাপ অ্যাপ সেই অবস্থান খুলতে পারেনি।</string>
 
@@ -165,17 +153,13 @@
     <string name="sos_cancelled">SOS বাতিল হয়েছে। কিছুই পাঠানো হয়নি।</string>
     <string name="sos_no_permission">অনুমতি ছাড়া SOS টেক্সট পাঠাতে পারবে না। এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
     <string name="sos_no_contacts">টেক্সট করার মতো কোনো যোগাযোগ নেই — এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
-    <string name="sos_start_envelope">একটি খাম শুরু করুন</string>
     <string name="sos_alert_sent_one">১ জন যোগাযোগের কাছে অ্যালার্ট পাঠানো হয়েছে।</string>
     <string name="sos_alert_sent_many">%1$d জন যোগাযোগের কাছে অ্যালার্ট পাঠানো হয়েছে।</string>
     <string name="sos_alert_failed">টেক্সট পাঠানো যায়নি — ৯৯৯-এ কল করুন।</string>
     <string name="sos_alert_partial">%2$d জনের মধ্যে %1$d জনের কাছে অ্যালার্ট পাঠানো হয়েছে — %3$dটি যায়নি। এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
-    <string name="sos_record_failed">টেক্সট পাঠানো হয়েছে, কিন্তু রেকর্ড সংরক্ষণ করা যায়নি। আপনার বাডিকে সরাসরি জানান।</string>
     <string name="sos_confirm_title">নিশ্চিত করুন এটি আপনি</string>
     <string name="sos_confirm_subtitle">SOS আপনার বাডি ও বিশ্বস্ত যোগাযোগদের টেক্সট পাঠায়।</string>
     <string name="sos_title">SOS</string>
-    <string name="sos_no_live">কোনো লাইভ খাম নেই। আগে একটি শুরু করুন।</string>
-    <string name="sos_no_live_hint">SOS শুধু খাম লাইভ থাকলেই কাজ করে, যাতে আপনার বাডি জানে কী দেখতে হবে।</string>
     <string name="sos_lock_title">আগে স্ক্রিন লক সেট করুন</string>
     <string name="sos_lock_body">SOS-এর জন্য স্ক্রিন লক (PIN, প্যাটার্ন বা ফিঙ্গারপ্রিন্ট) দরকার, যাতে শুধু আপনিই এটি চালু করতে পারেন। না থাকলে SOS প্রস্তুত হবে না।</string>
     <string name="sos_open_security">নিরাপত্তা সেটিংস খুলুন</string>
@@ -183,7 +167,7 @@
     <string name="sos_auth_unavailable_body">পাঠানোর আগে আপনিই কিনা নিশ্চিত করতে SOS-এর ডিভাইস যাচাই দরকার, আর এই ফোনে তা নেই।</string>
     <string name="sos_sms_title">অনুমতি ছাড়া SOS টেক্সট পাঠাতে পারবে না</string>
     <string name="sos_sms_body_off">বার্তা পাঠানোর অনুমতি বন্ধ, তাই SOS আপনার বাডিকে বার্তা পাঠাতে পারবে না।</string>
-    <string name="sos_sms_body_first">SOS এই ফোন থেকে আপনার বাডি ও বিশ্বস্ত যোগাযোগদের একটি করে টেক্সট পাঠায়। অবস্থান পড়া হয় SOS চালু হলে, অথবা লাইভ এনভেলপের জন্য লাইভ শেয়ারিং চালু থাকলে।</string>
+    <string name="sos_sms_body_first">SOS এই ফোন থেকে আপনার বাডি ও বিশ্বস্ত যোগাযোগদের একটি করে টেক্সট পাঠায়। অবস্থান পড়া হয় SOS চালু হলে, অথবা লাইভ পরিকল্পনার জন্য লাইভ শেয়ারিং চালু থাকলে।</string>
     <string name="sos_sending_in">%1$d সেকেন্ডে পাঠানো হবে</string>
     <string name="sos_sending_hint">আপনার বাডি ও বিশ্বস্ত যোগাযোগদের টেক্সট পাঠানো হবে। এখনই বাতিল করলে কিছুই পাঠানো হবে না।</string>
     <string name="sos_cancel_button">SOS বাতিল করুন — পাঠাবেন না</string>
@@ -191,7 +175,6 @@
     <string name="sos_sms_not_guaranteed">SMS পৌঁছানোর নিশ্চয়তা নেই। এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
     <string name="sos_what_help">কী ধরনের সাহায্য দরকার?</string>
     <string name="sos_keep_holding">চেপে ধরে থাকুন… %1$d%%</string>
-    <string name="sos_hold_to_arm">SOS প্রস্তুত করতে ৩ সেকেন্ড চেপে ধরুন</string>
     <string name="sos_call_999">৯৯৯-এ কল করুন</string>
     <string name="sos_dialler_note">৯৯৯ ডায়ালার খোলে — এটি নিজে থেকে কল করে না।</string>
     <string name="sos_no_response_promised">জরুরি সেবার কোনো প্রতিক্রিয়ার প্রতিশ্রুতি দেওয়া হয় না। SOS আপনার বাডি ও বিশ্বস্ত যোগাযোগদের সতর্ক করে; প্রতিক্রিয়া তাদের, অ্যাপের নয়।</string>
@@ -201,7 +184,7 @@
     <string name="settings_language_en">English</string>
     <string name="settings_language_bn">বাংলা</string>
     <string name="settings_interval">চেক-ইন ডিফল্ট</string>
-    <string name="settings_interval_hint">নতুন পরিকল্পনা এই চেক-ইন ব্যবধান দিয়ে শুরু হয়। নিরাপত্তা নিয়ম শুধু কমাতে পারে, বাড়াতে পারে না।</string>
+    <string name="settings_interval_hint">নতুন চেক-ইন টাইমার এই ব্যবধান দিয়ে শুরু হয়। টাইমার শুরু করার সময় আপনি অন্য ব্যবধানও বেছে নিতে পারেন।</string>
     <string name="settings_sos_window">SOS বাতিলের সময়</string>
     <string name="settings_phone_label">ফোন নম্বর</string>
     <string name="settings_phone_placeholder">01XXXXXXXXX</string>
@@ -261,8 +244,8 @@
     <string name="vault_note">নোট</string>
     <string name="vault_item_title">%1$s · %2$s</string>
     <string name="vault_hash_short">SHA-256 %1$s</string>
-    <string name="vault_unfiled">এখনো কোনো খামের সঙ্গে যুক্ত নয়</string>
-    <string name="vault_envelope_short">খাম %1$s…</string>
+    <string name="vault_unfiled">এখনো কোনো পরিকল্পনার সঙ্গে যুক্ত নয়</string>
+    <string name="vault_envelope_short">পরিকল্পনা %1$s…</string>
     <string name="vault_photo_not_saved">ছবি সংরক্ষিত হয়নি। আবার তুলুন।</string>
     <string name="vault_gallery_read_failed">ছবিটি পড়া যায়নি। অন্য একটি চেষ্টা করুন।</string>
     <string name="vault_write_note">আগে নোটটি লিখুন।</string>
@@ -275,17 +258,17 @@
     <string name="vault_evidence_title">প্রমাণ</string>
     <string name="vault_item_not_found">আইটেম পাওয়া যায়নি। ফিরে গিয়ে আবার চেষ্টা করুন।</string>
     <string name="vault_captured">ধারণের সময়</string>
-    <string name="vault_envelope">খাম</string>
+    <string name="vault_envelope">পরিকল্পনা</string>
     <string name="vault_access_log">অ্যাক্সেস লগ</string>
     <string name="vault_no_access">কোনো অ্যাক্সেস রেকর্ড করা হয়নি।</string>
 
     <!-- Incidents -->
     <string name="incidents_title">ঘটনা</string>
-    <string name="incidents_choose">একটি খাম বেছে নিন</string>
-    <string name="incidents_no_envelopes">এখনো কোনো খাম নেই। আগে একটি খাম শুরু করুন।</string>
+    <string name="incidents_choose">একটি পরিকল্পনা বেছে নিন</string>
+    <string name="incidents_no_envelopes">এখনো কোনো পরিকল্পনা নেই। আগে একটি পরিকল্পনা শুরু করুন।</string>
     <string name="incidents_new_report">নতুন রিপোর্ট</string>
     <string name="incidents_none">এখনো কোনো রিপোর্ট নেই। কিছু ঘটে থাকলে আপনার প্রথম রিপোর্ট লিখুন।</string>
-    <string name="incidents_no_report">এই খামের জন্য এখনো কোনো রিপোর্ট নেই।</string>
+    <string name="incidents_no_report">এই পরিকল্পনার জন্য এখনো কোনো রিপোর্ট নেই।</string>
     <string name="incidents_follow_up">ফলো-আপ</string>
     <string name="incidents_attached">সংযুক্ত প্রমাণ</string>
     <string name="incidents_recorded_local">এই ফোনে রেকর্ড করা হয়েছে — কোথাও জমা দেওয়া হয়নি।</string>
@@ -302,7 +285,7 @@
 
     <!-- Incident form -->
     <string name="incident_form_title">ঘটনা জানান</string>
-    <string name="incident_form_replace">প্রতি খামে একটি রিপোর্ট — আবার সংরক্ষণ করলে এই খামের আগের রিপোর্ট বদলে যাবে।</string>
+    <string name="incident_form_replace">প্রতি পরিকল্পনায় একটি রিপোর্ট — আবার সংরক্ষণ করলে এই পরিকল্পনার আগের রিপোর্ট বদলে যাবে।</string>
     <string name="incident_form_type">ধরন</string>
     <string name="incident_form_type_other_placeholder">আপনার নিজের ভাষায় বর্ণনা করুন</string>
     <string name="incident_form_when">কখন</string>
@@ -317,13 +300,12 @@
     <string name="incident_form_what_happened">কী ঘটেছিল?</string>
     <string name="incident_form_what_happened_placeholder">নিজের ভাষায় কী ঘটেছিল লিখুন</string>
     <string name="incident_form_supporting">সহায়ক উপকরণ</string>
-    <string name="incident_form_no_vault">এই খামের জন্য এখনো কোনো ভল্ট আইটেম নেই।</string>
+    <string name="incident_form_no_vault">এই পরিকল্পনার জন্য এখনো কোনো ভল্ট আইটেম নেই।</string>
     <string name="incident_form_follow_up_placeholder">যেমন: বাডির সঙ্গে কথা বলে নেওয়া, পরে রাখার জন্য একটি কপি রাখা</string>
     <string name="incident_form_save">রিপোর্ট সংরক্ষণ করুন</string>
     <string name="incident_form_saved">রিপোর্ট এই ফোনে সংরক্ষিত হয়েছে</string>
 
     <!-- More -->
-    <string name="vault_incidents">ঘটনার রিপোর্ট</string>
 
     <!-- Privacy centre -->
     <string name="privacy_who">কে কী দেখে</string>
@@ -354,13 +336,11 @@
     <string name="timeline_verdict_broken">ইভেন্ট #%1$d-এ ভাঙা</string>
     <string name="timeline_verdict_incomplete">রেকর্ড অসম্পূর্ণ</string>
     <string name="timeline_valid_detail">প্রতিটি ইভেন্ট আগেরটির সঙ্গে যুক্ত, এবং লেখার পর কোনো ইভেন্ট বদলায়নি।</string>
-    <string name="timeline_empty_detail">এই খামের জন্য এখনো কোনো ইভেন্ট রেকর্ড হয়নি। পরিকল্পনা সংরক্ষণ করলে প্রথম ইভেন্ট রেকর্ড হবে।</string>
+    <string name="timeline_empty_detail">এই পরিকল্পনার জন্য এখনো কোনো ইভেন্ট রেকর্ড হয়নি। পরিকল্পনা সংরক্ষণ করলে প্রথম ইভেন্ট রেকর্ড হবে।</string>
     <string name="envelope_buddy_none">এখনো কোনো বাডি নেই</string>
     <string name="envelope_send_to_name">%1$s-এর কাছে পাঠান</string>
     <string name="envelope_choose_someone_else">অন্য কাউকে বেছে নিন</string>
     <string name="envelope_go_live_without_buddy">বাডি ছাড়াই লাইভ করুন</string>
     <string name="envelope_add_trusted_contact">বিশ্বস্ত যোগাযোগ যোগ করুন</string>
-    <string name="home_open_draft_plan">খসড়া পরিকল্পনা খুলুন</string>
-    <string name="home_send_plan_to_buddy">এই পরিকল্পনাটি বাডির কাছে পাঠান</string>
     <string name="envelope_no_buddy_accepted">কোনো বাডি গ্রহণ করেনি।</string>
 </resources>

@@ -8,13 +8,13 @@
     <string name="rule_r01_trigger">This engagement is at another person’s home or office, alone.</string>
     <string name="rule_r02_action">Shorten the check-in interval; confirm return transport before start</string>
     <string name="rule_r02_trigger">The engagement finishes after dark.</string>
-    <string name="rule_r03_action">Share the venue area with your buddy in the envelope; save the venue contact number offline</string>
+    <string name="rule_r03_action">Share the venue area with your buddy in the plan; save the venue contact number offline</string>
     <string name="rule_r03_trigger">This is a first visit to this venue.</string>
     <string name="rule_r04_action">Meet with a colleague present or choose a public or known venue</string>
     <string name="rule_r04_trigger">The counterparty is a first contact.</string>
     <string name="rule_r05_action">Require buddy acceptance plus a second contact; set the shortest interval</string>
     <string name="rule_r05_trigger">The counterparty has previously been difficult.</string>
-    <string name="rule_r06_action">Arrange independent return transport; record it in the envelope</string>
+    <string name="rule_r06_action">Arrange independent return transport; record it in the plan</string>
     <string name="rule_r06_trigger">Travel is arranged by the counterparty.</string>
     <string name="rule_r07_action">Enable session location escrow; buddy acceptance mandatory</string>
     <string name="rule_r07_trigger">A home visit, alone, finishing after dark.</string>

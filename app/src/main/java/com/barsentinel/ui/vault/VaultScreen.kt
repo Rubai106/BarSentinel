@@ -19,13 +19,14 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import com.barsentinel.ui.theme.BarSentinelShapes
 import com.barsentinel.ui.components.EyebrowLabel
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,18 +40,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -80,8 +81,6 @@ import com.barsentinel.domain.evidence.EvidenceHash
 import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.components.BentoButton
-import com.barsentinel.ui.components.BentoIconChip
-import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoBorder
@@ -98,8 +97,8 @@ import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.TextMuted
-import com.barsentinel.ui.theme.TextFaint
 import com.barsentinel.ui.components.LoadingRow
+import com.barsentinel.ui.components.EmptyState
 import com.barsentinel.ui.components.MessageRow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -376,10 +375,11 @@ class VaultViewModelFactory(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VaultScreen(
     onOpenEvidence: (String) -> Unit,
-    onOpenIncidents: () -> Unit
+    onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as BarSentinelApp
@@ -497,8 +497,16 @@ fun VaultScreen(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Vault is a bottom-bar tab like Home/Plans/Buddy/You, so
-            // it has no back arrow; the 14dp top padding matches theirs.
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.align(Alignment.Start).padding(start = 10.dp)
+            ) {
+                Icon(
+                    Icons.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.common_back),
+                    tint = BentoInk
+                )
+            }
             // weight(1f), not fillMaxSize(), so the bottom of the list
             // can always be scrolled into view, and imePadding comes
             // before the scroll so the keyboard shrinks the viewport.
@@ -510,7 +518,7 @@ fun VaultScreen(
                     .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp)
-                    .padding(top = 14.dp, bottom = 24.dp)
+                    .padding(bottom = 24.dp)
             ) {
                 Text(
                     stringResource(R.string.home_vault_title),
@@ -520,39 +528,14 @@ fun VaultScreen(
                     fontWeight = FontWeight.ExtraBold
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     BentoPill(text = stringResource(R.string.vault_pill_on_phone), containerColor = BentoTealSoft, contentColor = BentoTeal, showDot = false)
                     BentoPill(text = stringResource(R.string.vault_pill_hash), containerColor = BentoMustardSoft, contentColor = BentoMustardInk, showDot = false)
                 }
                 Spacer(modifier = Modifier.height(16.dp))
-
-                // Incident reports live with the records they attach to.
-                BentoCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onOpenIncidents
-                ) {
-                    BentoIconChip(
-                        icon = Icons.Filled.Description,
-                        containerColor = BentoMustardSoft,
-                        contentColor = BentoMustardInk
-                    )
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.vault_incidents),
-                            color = BentoInk,
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Icon(
-                        Icons.Filled.ChevronRight,
-                        contentDescription = null,
-                        tint = TextFaint
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
 
                 // The one obvious action, as on the board.
                 BentoButton(
@@ -593,25 +576,16 @@ fun VaultScreen(
                         )
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    TextButton(
+                    BentoButton(
+                        text = stringResource(R.string.vault_save_note),
                         onClick = {
                             // Cleared only when the save succeeds.
                             viewModel.addNote(noteText) { noteText = "" }
                         },
                         enabled = !state.isSaving,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            stringResource(R.string.vault_save_note),
-                            color = BentoTeal,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                        containerColor = BentoTeal,
+                        contentColor = BentoOnTile
+                    )
                 }
 
                 if (state.isSaving) {
@@ -634,7 +608,13 @@ fun VaultScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 if (state.isLoading) {
                     LoadingRow(stringResource(R.string.common_loading))
-                } else if (state.items.isNotEmpty()) {
+                } else if (state.items.isEmpty()) {
+                    EmptyState(
+                        icon = Icons.Filled.PhotoCamera,
+                        title = stringResource(R.string.vault_empty_title),
+                        body = stringResource(R.string.vault_empty_body)
+                    )
+                } else {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         state.items.forEach { item ->
                             EvidenceTile(

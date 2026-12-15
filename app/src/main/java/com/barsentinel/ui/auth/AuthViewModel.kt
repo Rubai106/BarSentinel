@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import android.content.Context
 import com.barsentinel.data.auth.AuthErrorCode
 import com.barsentinel.data.buddy.AccountCleanup
+import com.barsentinel.data.buddy.LocalDataWiper
+import com.barsentinel.data.buddy.PendingLocalWipe
 import com.barsentinel.data.buddy.BuddyRepository
 import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.auth.AuthRepository
@@ -30,7 +32,7 @@ enum class AuthMode { REGISTER, LOGIN }
 /**
  * Registration and login (spec §14). Email + password: registration
  * collects a display name first; login does not. The password is
- * stored by Firebase only — the app never sees or stores it. The
+ * stored by Firebase only — the app never stores it. The
  * signed-in user is held in state; Firebase itself persists the
  * session, so the advocate stays signed in across restarts until they
  * sign out. The session is observed through the repository's
@@ -52,7 +54,10 @@ data class AuthUiState(
     val notice: UiMessage? = null,
     val signedInUser: SignedInUser? = null,
     val isAuthLoading: Boolean = true,
-    val isConfigured: Boolean = true
+    val isConfigured: Boolean = true,
+    /** A previous deletion still owes a local wipe; finishable signed out. */
+    val pendingLocalWipe: Boolean = false,
+    val pendingWipeBusy: Boolean = false
 )
 
 class AuthViewModel(
@@ -60,7 +65,9 @@ class AuthViewModel(
     private val userDao: UserDao,
     private val buddyRepository: BuddyRepository? = null,
     private val envelopeDao: EnvelopeDao? = null,
-    private val settingsStore: SettingsStore? = null
+    private val settingsStore: SettingsStore? = null,
+    private val container: AppContainer? = null,
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     /** Uid whose profile row was ensured this session; avoids repeat writes. */
@@ -72,6 +79,7 @@ class AuthViewModel(
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
 
     init {
+        refreshPendingWipe()
         viewModelScope.launch {
             authRepository.authState.collect { authState ->
                 when (authState) {
@@ -89,7 +97,8 @@ class AuthViewModel(
                                 // mode or messages.
                                 AuthUiState(
                                     isAuthLoading = false,
-                                    isConfigured = current.isConfigured
+                                    isConfigured = current.isConfigured,
+                                    pendingLocalWipe = current.pendingLocalWipe
                                 )
                             } else {
                                 current.copy(
@@ -177,7 +186,58 @@ class AuthViewModel(
     fun setMode(mode: AuthMode) {
         if (_state.value.isBusy) return
         _state.update {
-            it.copy(mode = mode, error = null, notice = null)
+            // Confirm never carries across modes: a password typed to
+            // register must not linger into login (or back).
+            it.copy(mode = mode, confirmPassword = "", error = null, notice = null)
+        }
+    }
+
+    /** Re-reads the pending local-wipe marker (signed-out cleanup). */
+    fun refreshPendingWipe() {
+        val context = appContext ?: return
+        val pending = PendingLocalWipe.pending(context) != null
+        _state.update { it.copy(pendingLocalWipe = pending) }
+    }
+
+    /**
+     * Finishes a local wipe a previous deletion left behind, without
+     * signing in. Only that account's data on this phone is removed.
+     */
+    fun retryPendingWipe() {
+        val context = appContext ?: return
+        val appContainer = container ?: return
+        if (_state.value.pendingWipeBusy) return
+        val marker = PendingLocalWipe.pending(context) ?: run {
+            refreshPendingWipe()
+            return
+        }
+        _state.update { it.copy(pendingWipeBusy = true, error = null, notice = null) }
+        viewModelScope.launch {
+            runCatching {
+                LocalDataWiper(context, appContainer)
+                    .wipe(
+                        marker.uid, marker.envelopeIds,
+                        hasSignedInAccount =
+                            authRepository.currentUser() != null
+                    )
+            }.onSuccess {
+                PendingLocalWipe.clear(context, marker.uid)
+                _state.update {
+                    it.copy(
+                        pendingWipeBusy = false,
+                        pendingLocalWipe = false,
+                        notice = UiMessage.Res(R.string.pending_wipe_done)
+                    )
+                }
+            }.onFailure {
+                _state.update {
+                    it.copy(
+                        pendingWipeBusy = false,
+                        pendingLocalWipe = true,
+                        error = UiMessage.Res(R.string.pending_wipe_failed)
+                    )
+                }
+            }
         }
     }
 
@@ -239,12 +299,12 @@ class AuthViewModel(
                     when (result) {
                         is AuthResult.SignedIn -> ensureProfileAndSignIn(result.user, isRegister = true)
                         is AuthResult.Failed -> _state.update {
-                            it.copy(isBusy = false, error = authErrorMessage(result.code))
+                            it.copy(isBusy = false, password = "", confirmPassword = "", error = authErrorMessage(result.code))
                         }
                     }
                 }.onFailure {
                     _state.update {
-                        it.copy(isBusy = false, error = authErrorMessage(AuthErrorCode.UNKNOWN))
+                        it.copy(isBusy = false, password = "", confirmPassword = "", error = authErrorMessage(AuthErrorCode.UNKNOWN))
                     }
                 }
             }
@@ -277,12 +337,12 @@ class AuthViewModel(
                             } else {
                                 result.code
                             }
-                            it.copy(isBusy = false, error = authErrorMessage(code))
+                            it.copy(isBusy = false, password = "", confirmPassword = "", error = authErrorMessage(code))
                         }
                     }
                 }.onFailure {
                     _state.update {
-                        it.copy(isBusy = false, error = authErrorMessage(AuthErrorCode.UNKNOWN))
+                        it.copy(isBusy = false, password = "", confirmPassword = "", error = authErrorMessage(AuthErrorCode.UNKNOWN))
                     }
                 }
             }
@@ -306,18 +366,20 @@ class AuthViewModel(
                     is PasswordResetResult.Sent -> _state.update {
                         it.copy(
                             isBusy = false,
+                            password = "",
+                            confirmPassword = "",
                             // Same wording whether or not an account
                             // exists for the address (no enumeration).
                             notice = UiMessage.Res(R.string.auth_notice_reset_maybe_sent, listOf(current.email.trim()))
                         )
                     }
                     is PasswordResetResult.Failed -> _state.update {
-                        it.copy(isBusy = false, error = authErrorMessage(result.code))
+                        it.copy(isBusy = false, password = "", confirmPassword = "", error = authErrorMessage(result.code))
                     }
                 }
             }.onFailure {
                 _state.update {
-                    it.copy(isBusy = false, error = authErrorMessage(AuthErrorCode.UNKNOWN))
+                    it.copy(isBusy = false, password = "", confirmPassword = "", error = authErrorMessage(AuthErrorCode.UNKNOWN))
                 }
             }
         }
@@ -418,8 +480,10 @@ class AuthViewModel(
             // previous account survives into the next sign-in.
             _state.value = AuthUiState(
                 isAuthLoading = false,
-                isConfigured = _state.value.isConfigured
+                isConfigured = _state.value.isConfigured,
+                pendingLocalWipe = _state.value.pendingLocalWipe
             )
+            refreshPendingWipe()
         }
     }
 
@@ -472,7 +536,9 @@ class AuthViewModelFactory(
             container.userDao,
             container.buddyRepository,
             container.envelopeDao,
-            container.settingsStore
+            container.settingsStore,
+            container,
+            container.appContext
         ) as T
     }
 }

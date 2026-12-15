@@ -191,6 +191,20 @@ interface OutboxDao {
         nextRetryAtEpochMillis: Long?
     )
 
+    /**
+     * End-SOS: cancel this envelope's still-queued SOS texts so they
+     * are never dispatched after the advocate marked safe. SENDING
+     * rows are left (the radio may have them); the retry worker
+     * re-checks envelope status before any redispatch. Returns rows
+     * cancelled.
+     */
+    @Query(
+        "UPDATE outbox_messages SET state = 'CANCELLED', " +
+            "nextRetryAtEpochMillis = NULL " +
+            "WHERE envelopeId = :envelopeId AND kind = 'SOS_SMS' AND state = 'QUEUED'"
+    )
+    suspend fun cancelQueuedForEnvelope(envelopeId: String): Int
+
     /** Every outbox row for one envelope, oldest retry-due first: the SOS screen's queue state. */
     @Query("SELECT * FROM outbox_messages WHERE envelopeId = :envelopeId ORDER BY nextRetryAtEpochMillis ASC")
     fun observeByEnvelope(envelopeId: String): Flow<List<OutboxMessageEntity>>

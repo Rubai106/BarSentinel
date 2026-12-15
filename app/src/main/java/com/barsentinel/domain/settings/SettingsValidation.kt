@@ -11,6 +11,7 @@ import com.barsentinel.domain.buddy.PhoneNormalization
 enum class SettingsValidationError {
     PHONE_MISSING,
     PHONE_HAS_LETTERS,
+    PHONE_INVALID,
     PHONE_TOO_SHORT,
     PHONE_TOO_LONG,
     CONTACT_NAME_MISSING,
@@ -25,7 +26,14 @@ enum class SettingsValidationError {
  */
 object SettingsValidation {
 
-    /** The phone-number checks, shared by the own-phone field and contacts. */
+    /**
+     * The phone-number checks, shared by the own-phone field and
+     * contacts. Same rules as the profile phone
+     * ([com.barsentinel.domain.profile.ProfileValidation.validatePhone]):
+     * digits with an optional leading +, spaces, dashes and
+     * parentheses as separators, 8–15 digits. A contact number the
+     * profile would refuse must not be accepted here either.
+     */
     fun validatePhone(raw: String): SettingsValidationError? {
         val trimmed = raw.trim()
         if (trimmed.isBlank()) return SettingsValidationError.PHONE_MISSING
@@ -33,8 +41,16 @@ object SettingsValidation {
         // number typed with letters is a typo, and stripping them
         // could leave a different person's number.
         if (trimmed.any { it.isLetter() }) return SettingsValidationError.PHONE_HAS_LETTERS
+        if (!trimmed.all { it.isDigit() || it in "+-() " }) {
+            return SettingsValidationError.PHONE_INVALID
+        }
+        if (trimmed.count { it == '+' } > 1 ||
+            ('+' in trimmed && !trimmed.startsWith("+"))
+        ) {
+            return SettingsValidationError.PHONE_INVALID
+        }
         val digits = trimmed.filter { it.isDigit() }
-        if (digits.length < 7) return SettingsValidationError.PHONE_TOO_SHORT
+        if (digits.length < 8) return SettingsValidationError.PHONE_TOO_SHORT
         if (digits.length > 15) return SettingsValidationError.PHONE_TOO_LONG
         return null
     }

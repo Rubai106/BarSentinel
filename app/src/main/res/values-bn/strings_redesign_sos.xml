@@ -13,7 +13,7 @@
     <string name="sos_redesign_button_hold">SOS\n৩ সেকেন্ড ধরে রাখুন</string>
     <string name="sos_redesign_im_safe">আমি নিরাপদ — SOS শেষ করুন</string>
     <string name="sos_redesign_ended_title">SOS শেষ হয়েছে</string>
-    <string name="sos_redesign_ended_body">আপনি %1$s-এ নিজেকে নিরাপদ হিসেবে চিহ্নিত করেছেন। চলমান কোনো রেকর্ডিং থাকলে তা আপনার ভল্টে সংরক্ষিত হয়েছে।</string>
+    <string name="sos_redesign_ended_body">আপনি %1$s-এ নিজেকে নিরাপদ হিসেবে চিহ্নিত করেছেন। কোনো রেকর্ডিং চলমান থাকলে এবং সংরক্ষণ শেষ হয়ে থাকলে তা আপনার ভল্টে আছে — দরকার হলে রেকর্ডে দেখুন।</string>
     <string name="sos_redesign_help_sent">সাহায্যের অ্যালার্ট পাঠানো হয়েছে</string>
     <string name="sos_redesign_status_sms">আপনার সার্কেলকে SMS পাঠানো হয়েছে</string>
     <string name="sos_redesign_status_location_shared">টেক্সটে অবস্থান শেয়ার করা হয়েছে</string>
@@ -23,7 +23,7 @@
 
     <string name="sos_widget_label">SOS</string>
     <string name="sos_widget_description">এক ট্যাপে BarSentinel SOS খোলে। অ্যাপে নিশ্চিত না করা পর্যন্ত কিছুই পাঠানো হয় না।</string>
-    <string name="sos_widget_tap_hint">SOS খুলতে ট্যাপ করুন</string>
+    <string name="sos_widget_tap_hint">চাপ দিন — অ্যাপে নিশ্চিত করুন</string>
 
     <string name="shake_sos_channel_name">ঝাঁকিয়ে SOS</string>
     <string name="shake_sos_channel_description">ঝাঁকিয়ে SOS চালু থাকলে এটি দেখা যায়, যাতে আপনি বুঝতে পারেন এটি চলছে এবং থামাতে পারেন।</string>
@@ -36,4 +36,25 @@
     <string name="shake_sos_open">SOS খুলুন</string>
     <string name="shake_sos_start_failed">ঝাঁকিয়ে SOS শুরু করা যায়নি। BarSentinel খুলে আবার চেষ্টা করুন।</string>
     <string name="sos_intent_failed">এই ফোনে সেটি খোলা যায়নি। এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
+    <string name="sos_redesign_active_title">SOS চালু আছে</string>
+    <string name="sos_redesign_active_body">এই SOS এখনো খোলা আছে। নিরাপদ হলে শেষ করুন — যেসব বার্তা এখনো যায়নি, সেগুলো বাতিল হবে। নিচে আবার SOS-ও পাঠাতে পারেন।</string>
+    <string name="sos_redesign_add_circle">বৃত্তে যোগ করুন</string>
+    <string name="sos_redesign_setup_title">সেটআপ যাচাই</string>
+    <string name="sos_redesign_setup_body">অবস্থান ও রেকর্ডিংয়ের অনুমতি। SOS বার্তা এগুলোর জন্য অপেক্ষা করে না।</string>
+    <string name="sos_redesign_back_blocked">SOS প্রস্তুত। থামাতে SOS বাতিল করুন চাপুন, অথবা পাঠানো পর্যন্ত অপেক্ষা করুন।</string>
+    <string name="sos_redesign_back_sending">SOS পাঠানো হচ্ছে। শেষ হওয়া পর্যন্ত অপেক্ষা করুন।</string>
+    <string name="sos_redesign_cancel_auth">বাতিল</string>
+    <string name="sos_redesign_record_failed_sent">আপনার বার্তা গেছে, কিন্তু রেকর্ড সংরক্ষণ করা যায়নি। সরাসরি আপনার বৃত্তকে জানান।</string>
+    <string name="sos_redesign_record_failed_none">কিছুই পাঠানো হয়নি এবং রেকর্ড সংরক্ষণ করা যায়নি। এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
+    <string name="sos_redesign_end_record_failed">এই ফোনে SOS শেষ হয়েছে, কিন্তু রেকর্ড সংরক্ষণ করা যায়নি।</string>
+    <string name="sos_redesign_status_sms_queued">SMS সারিতে আছে — এখনো পাঠানো হয়নি</string>
+    <string name="sos_redesign_status_sms_failed">SMS পাঠানো যায়নি</string>
+    <string name="sos_redesign_status_sms_partial">আপনার বৃত্তের কয়েকজনকে SMS পাঠানো হয়েছে</string>
+    <string name="sos_redesign_status_recording_audio">আপনার ভল্টে অডিও রেকর্ড হচ্ছে</string>
+    <string name="sos_redesign_status_recording_video">আপনার ভল্টে ভিডিও রেকর্ড হচ্ছে</string>
+    <string name="sos_redesign_status_recording_unavailable">রেকর্ডিং শুরু করা যায়নি</string>
+    <string name="sos_redesign_queue_cancelled">বাতিল — পাঠানো হয়নি</string>
+    <string name="sos_redesign_checking_circle">আপনার বৃত্ত যাচাই হচ্ছে…</string>
+    <string name="sos_redesign_setup_show">সেটআপ যাচাই দেখান</string>
+    <string name="sos_redesign_setup_hide">সেটআপ যাচাই লুকান</string>
 </resources>

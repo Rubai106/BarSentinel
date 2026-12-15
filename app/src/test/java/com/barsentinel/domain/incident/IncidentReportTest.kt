@@ -1,6 +1,7 @@
 package com.barsentinel.domain.incident
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -100,5 +101,18 @@ class IncidentReportTest {
         assertEquals("Yesterday 9pm", fields[IncidentNarrativeKeys.TIME])
         assertEquals("Line one.\nLine two.", fields[IncidentNarrativeKeys.DESCRIPTION])
         assertEquals("None", fields[IncidentNarrativeKeys.FOLLOW_UP])
+    }
+    @Test
+    fun unfiledIdsAreDistinctFromEnvelopeIds() {
+        val id = UnfiledIncident.newId("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals("unfiled-123e4567-e89b-12d3-a456-426614174000", id)
+        assertTrue(UnfiledIncident.isUnfiled(id))
+        // A bare envelope UUID, the empty string and the bare prefix
+        // are not unfiled reports.
+        assertFalse(UnfiledIncident.isUnfiled("123e4567-e89b-12d3-a456-426614174000"))
+        assertFalse(UnfiledIncident.isUnfiled(""))
+        assertFalse(UnfiledIncident.isUnfiled(UnfiledIncident.PREFIX))
+        // Route- and filename-safe: no colon, slash or comma.
+        assertFalse(id.any { it == ':' || it == '/' || it == ',' })
     }
 }

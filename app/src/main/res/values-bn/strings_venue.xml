@@ -7,7 +7,7 @@
     <string name="venues_add">জায়গা যোগ করুন</string>
     <string name="venues_empty">এখনো কোনো জায়গার নোট নেই। যেখানে যান এমন একটি জায়গা যোগ করুন — কোথায় অপেক্ষা করবেন, কাকে খুঁজবেন, কী খেয়াল রাখবেন — পরেরবার এখানেই পাবেন।</string>
     <string name="venues_last_visited">শেষ গিয়েছিলেন %1$s</string>
-    <string name="venues_pill_envelope">খাম</string>
+    <string name="venues_pill_envelope">পরিকল্পনা</string>
     <string name="venues_pill_incident">ঘটনার রিপোর্ট</string>
     <string name="venues_not_found">এই জায়গার নোটটি পাওয়া যায়নি।</string>
     <string name="venues_notes_label">নোট</string>
@@ -30,9 +30,9 @@
     <string name="venues_date_confirm">ঠিক আছে</string>
     <string name="venues_link_label">কোনো রেকর্ডের সঙ্গে যুক্ত করুন</string>
     <string name="venues_link_none">কোনোটিই নয়</string>
-    <string name="venues_link_envelope">খাম</string>
+    <string name="venues_link_envelope">পরিকল্পনা</string>
     <string name="venues_link_incident">ঘটনার রিপোর্ট</string>
-    <string name="venues_link_no_envelopes">এখনো কোনো খাম নেই।</string>
+    <string name="venues_link_no_envelopes">এখনো কোনো পরিকল্পনা নেই।</string>
     <string name="venues_link_no_incidents">এখনো কোনো ঘটনার রিপোর্ট নেই।</string>
     <string name="venues_save">জায়গার নোট সংরক্ষণ করুন</string>
     <string name="venues_error_name_required">জায়গার নাম দিন।</string>

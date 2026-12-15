@@ -184,6 +184,36 @@ class BuddyModelsTest {
     }
 
     @Test
+    fun proposalPayloadClampsToRulesCaps() {
+        val proposal = Proposal(
+            id = "p1", envelopeId = "e1", version = 1,
+            advocateUid = "u1", advocateName = "N".repeat(250),
+            buddyPhone = "+8801712345678",
+            envelopeType = "T".repeat(80), areaLabel = "A".repeat(600),
+            startEpochMillis = 1L, expectedEndEpochMillis = 2L,
+            intervalMinutes = 99_999, graceMinutes = -5,
+            tier = "H".repeat(80), createdAtEpochMillis = 1L
+        )
+        val clamped = ProposalPayloadCaps.clamped(proposal)
+        assertEquals(200, clamped.advocateName.length)
+        assertEquals(50, clamped.envelopeType.length)
+        assertEquals(500, clamped.areaLabel.length)
+        assertEquals(10_080, clamped.intervalMinutes)
+        assertEquals(0, clamped.graceMinutes)
+        assertEquals(50, clamped.tier.length)
+        // Under-cap values and a null grace pass through untouched.
+        val ok = proposal.copy(
+            advocateName = "Advocate", envelopeType = "COURT_HEARING",
+            areaLabel = "CMM Court", intervalMinutes = 0,
+            graceMinutes = null, tier = "HIGH"
+        )
+        val clampedOk = ProposalPayloadCaps.clamped(ok)
+        assertEquals("Advocate", clampedOk.advocateName)
+        assertEquals(1, clampedOk.intervalMinutes)
+        assertEquals(null, clampedOk.graceMinutes)
+    }
+
+    @Test
     fun missedEpisodeKeyUsesNextDue() {
         assertEquals(
             "env-1:10000",

@@ -2,37 +2,14 @@
 <resources>
     <!-- Direction A information architecture: five tabs, Home dashboard,
          Buddy tab, You screen. -->
-    <string name="nav_buddy">বাডি</string>
     <string name="nav_you">আপনি</string>
 
-    <string name="home_greeting_morning">শুভ সকাল</string>
-    <string name="home_greeting_afternoon">শুভ অপরাহ্ন</string>
-    <string name="home_greeting_evening">শুভ সন্ধ্যা</string>
-    <string name="home_greeting_fallback">অ্যাডভোকেট</string>
-    <string name="home_live_plan">লাইভ পরিকল্পনা</string>
-    <string name="home_next_checkin">পরের চেক-ইন %1$d মিনিটে · শেষ %2$s</string>
-    <string name="home_check_in_now">এখনই চেক-ইন করুন</string>
-    <string name="home_checked_in">চেক-ইন হয়েছে ✓</string>
-    <string name="home_escalating_hint">এই পরিকল্পনায় SOS সক্রিয়। আপনার বাডি ও বিশ্বস্ত যোগাযোগদের কাছে সতর্কবার্তা পাঠানো হয়েছে, তবে পৌঁছানো নিশ্চিত নয় — বিপদে থাকলে ৯৯৯-এ কল করুন।</string>
-    <string name="home_buddy_watching">%1$s নজর রাখছেন</string>
+    <string name="home_escalating_hint">এই পরিকল্পনায় SOS সক্রিয়। আপনার বাডি ও বিশ্বস্ত যোগাযোগদের সতর্ক করার চেষ্টা করা হয়েছে, তবে পৌঁছানো নিশ্চিত নয় — বিপদে থাকলে ৯৯৯-এ কল করুন।</string>
     <string name="home_buddy_alerted">চেক-ইন মিস করলে সতর্ক হবেন</string>
     <string name="home_buddy_declined">এই পরিকল্পনা প্রত্যাখ্যান করেছেন — অন্য বাডি বেছে নিন</string>
     <string name="home_buddy_call">%1$s-কে কল করুন</string>
     <string name="home_buddy_message">%1$s-কে বার্তা পাঠান</string>
-    <string name="home_buddy_setup_title">আপনার বাডি</string>
-    <string name="home_buddy_setup_hint">অনুরোধ ও আপনার নজরে থাকা পরিকল্পনা এখানে</string>
-    <string name="home_quick_emergency">জরুরি</string>
-    <string name="home_quick_nearby">কাছের</string>
-    <string name="home_quick_report">রিপোর্ট</string>
-    <string name="home_quick_venues">ভেন্যু</string>
-    <string name="home_quick_sos_history">SOS ইতিহাস</string>
-    <string name="home_quick_timeline">টাইমলাইন</string>
-    <string name="home_recent_activity">সাম্প্রতিক কার্যকলাপ</string>
     <string name="home_buddy_not_accepted">আপনার বাডি এখনো এই পরিকল্পনা গ্রহণ করেননি</string>
-    <string name="home_open_sos">SOS খুলুন</string>
-    <string name="home_checkin_overdue">চেক-ইনের সময় পেরিয়ে গেছে · শেষ %1$s</string>
-    <string name="home_checkin_failed">চেক-ইন সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।</string>
-    <string name="home_timeline_no_plan">এখনো কোনো পরিকল্পনা নেই। আগে একটি পরিকল্পনা শুরু করুন — এর টাইমলাইন এখানে দেখা যাবে।</string>
 
     <string name="buddy_watching_you">আপনার উপর নজর রাখছেন</string>
     <string name="buddy_nobody_watching">এখন কেউ আপনার উপর নজর রাখছেন না</string>

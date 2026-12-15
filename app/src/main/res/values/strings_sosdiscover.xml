@@ -4,13 +4,4 @@
          wording only — no delivery or response is ever promised. -->
     <string name="home_sos_ready_title">SOS is ready</string>
     <string name="home_sos_ready_hint">Your plan is live, so SOS is armed. Nothing sends until you confirm it\'s you and the cancel window ends.</string>
-    <string name="home_sos_not_armed_title">SOS arms with a live plan</string>
-    <string name="home_sos_not_armed_hint">SOS only arms while a plan is live, so your buddy knows what to watch for.</string>
-    <string name="home_sos_proposed_hint">This plan isn\'t live yet, so SOS isn\'t armed. Send it to your buddy and go live to arm SOS.</string>
-    <string name="home_sos_what_title">What SOS does when armed</string>
-    <string name="home_sos_chip_confirm">You confirm first</string>
-    <string name="home_sos_chip_sms">Texts buddy + contacts</string>
-    <string name="home_sos_chip_location">Shares location</string>
-    <string name="home_sos_chip_recording">Records to vault</string>
-    <string name="home_sos_chip_999">999 dialler</string>
 </resources>

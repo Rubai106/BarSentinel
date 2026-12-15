@@ -2,6 +2,11 @@ package com.barsentinel.ui.records
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,7 +27,6 @@ import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,7 +50,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barsentinel.BarSentinelApp
 import com.barsentinel.R
-import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.home.HomeViewModel
 import com.barsentinel.ui.home.HomeViewModelFactory
@@ -61,24 +65,24 @@ import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
 
-private enum class RecordsFilter { ALL, SOS, EVIDENCE, INCIDENTS }
+private enum class RecordsFilter { ALL, SOS, EVIDENCE, INCIDENTS, PLACES }
 
 /**
  * Records tab: one hub for everything kept on this phone — evidence
- * vault, SOS history, incident notes, saved places, the latest
- * check-in timer and timeline verification. Filter chips narrow the
- * rows; every row opens the existing screen for that record type.
- * No counts are shown, so nothing here can claim a number it does
- * not have.
+ * vault, SOS history, incident notes, saved places and the latest
+ * check-in timer (its timeline verification opens from there). Filter
+ * chips narrow the rows to that kind; every row opens the existing
+ * screen for that record type. No counts are shown, so nothing here
+ * can claim a number it does not have.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RecordsScreen(
     onOpenVault: () -> Unit,
     onOpenSosHistory: () -> Unit,
     onOpenIncidents: () -> Unit,
     onOpenVenues: () -> Unit,
-    onOpenEnvelope: (String) -> Unit,
-    onOpenTimeline: (String) -> Unit
+    onOpenEnvelope: (String) -> Unit
 ) {
     val app = LocalContext.current.applicationContext as BarSentinelApp
     val homeViewModel: HomeViewModel = viewModel(
@@ -116,7 +120,13 @@ fun RecordsScreen(
             )
             Spacer(modifier = Modifier.height(16.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // FlowRow: chips wrap instead of squeezing at 200% font,
+            // each at least 48dp tall, announced as a radio group.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.selectableGroup()
+            ) {
                 FilterChip(
                     label = stringResource(R.string.records_filter_all),
                     selected = filter == RecordsFilter.ALL,
@@ -137,6 +147,11 @@ fun RecordsScreen(
                     selected = filter == RecordsFilter.INCIDENTS,
                     onClick = { filter = RecordsFilter.INCIDENTS }
                 )
+                FilterChip(
+                    label = stringResource(R.string.records_filter_places),
+                    selected = filter == RecordsFilter.PLACES,
+                    onClick = { filter = RecordsFilter.PLACES }
+                )
             }
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -144,10 +159,7 @@ fun RecordsScreen(
                 RecordRow(
                     icon = Icons.Filled.Emergency,
                     title = stringResource(R.string.records_sos_history_title),
-                    subtitle = stringResource(R.string.records_sos_history_sub),
-                    chipLabel = stringResource(R.string.records_chip_sos),
-                    chipContainer = BentoBrickSoft,
-                    chipContent = BentoBrick,
+                    subtitle = stringResource(R.string.records_sos_history_sub_qualified),
                     iconContainer = BentoBrickSoft,
                     iconContent = BentoBrick,
                     onClick = onOpenSosHistory
@@ -159,9 +171,6 @@ fun RecordsScreen(
                     icon = Icons.Filled.Lock,
                     title = stringResource(R.string.records_vault_title),
                     subtitle = stringResource(R.string.records_vault_sub),
-                    chipLabel = stringResource(R.string.records_chip_vault),
-                    chipContainer = BentoTealSoft,
-                    chipContent = BentoTeal,
                     iconContainer = BentoTealSoft,
                     iconContent = BentoTeal,
                     onClick = onOpenVault
@@ -173,67 +182,41 @@ fun RecordsScreen(
                     icon = Icons.Filled.Description,
                     title = stringResource(R.string.records_incidents_title),
                     subtitle = stringResource(R.string.records_incidents_sub),
-                    chipLabel = stringResource(R.string.records_chip_report),
-                    chipContainer = BentoMustardSoft,
-                    chipContent = BentoMustardInk,
                     iconContainer = BentoMustardSoft,
                     iconContent = BentoMustardInk,
                     onClick = onOpenIncidents
                 )
                 Spacer(modifier = Modifier.height(12.dp))
             }
-            if (filter == RecordsFilter.ALL) {
+            if (filter == RecordsFilter.ALL || filter == RecordsFilter.PLACES) {
                 RecordRow(
                     icon = Icons.Filled.Place,
                     title = stringResource(R.string.records_places_title),
                     subtitle = stringResource(R.string.records_places_sub),
-                    chipLabel = stringResource(R.string.records_chip_places),
-                    chipContainer = BentoTealSoft,
-                    chipContent = BentoTeal,
                     iconContainer = BentoTealSoft,
                     iconContent = BentoTeal,
                     onClick = onOpenVenues
                 )
                 Spacer(modifier = Modifier.height(12.dp))
             }
-            // Timer + timeline rows exist only when a real envelope
-            // exists to open — never a dead row.
+            // Latest timer row exists only when a real envelope
+            // exists to open — never a dead row. It sits under All:
+            // it is a timer record, not an SOS. Timeline verification
+            // opens from the timer record, so it is not repeated here.
             latestEnvelopeId?.let { envelopeId ->
-                if (filter == RecordsFilter.ALL || filter == RecordsFilter.SOS) {
+                if (filter == RecordsFilter.ALL) {
                     RecordRow(
                         icon = Icons.Filled.Schedule,
                         title = stringResource(R.string.records_timer_title),
                         subtitle = stringResource(R.string.records_timer_sub),
-                        chipLabel = stringResource(R.string.records_chip_timer),
-                        chipContainer = BentoMustardSoft,
-                        chipContent = BentoMustardInk,
                         iconContainer = BentoMustardSoft,
                         iconContent = BentoMustardInk,
                         onClick = { onOpenEnvelope(envelopeId) }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    RecordRow(
-                        icon = Icons.Filled.VerifiedUser,
-                        title = stringResource(R.string.records_timeline_title),
-                        subtitle = stringResource(R.string.records_timeline_sub),
-                        chipLabel = stringResource(R.string.records_chip_verify),
-                        chipContainer = BentoTealSoft,
-                        chipContent = BentoTeal,
-                        iconContainer = BentoTealSoft,
-                        iconContent = BentoTeal,
-                        onClick = { onOpenTimeline(envelopeId) }
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
-            BentoButton(
-                text = "+  " + stringResource(R.string.records_capture),
-                onClick = onOpenVault,
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = BentoInk
-            )
         }
     }
 }
@@ -244,11 +227,17 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
         shape = RoundedCornerShape(50),
         color = if (selected) BentoInk else BentoSurface,
         contentColor = if (selected) BentoOnTile else BentoInk,
-        onClick = onClick
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
     ) {
         Text(
             text = label,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             fontSize = 13.sp,
             lineHeight = 17.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -263,9 +252,6 @@ private fun RecordRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    chipLabel: String,
-    chipContainer: Color,
-    chipContent: Color,
     iconContainer: Color,
     iconContent: Color,
     onClick: () -> Unit
@@ -306,20 +292,6 @@ private fun RecordRow(
                 )
             }
             Spacer(modifier = Modifier.width(10.dp))
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = chipContainer,
-                contentColor = chipContent
-            ) {
-                Text(
-                    text = chipLabel,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1
-                )
-            }
             Icon(
                 imageVector = Icons.Filled.ChevronRight,
                 contentDescription = null,

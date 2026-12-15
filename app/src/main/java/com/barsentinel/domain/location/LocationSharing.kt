@@ -69,8 +69,11 @@ object LocationSharing {
 
     /**
      * Sweep rule: only ids still switched on are swept, and an
-     * escalating/SOS mirror is never cleared by the sweep — that
-     * location is the SOS location.
+     * escalating mirror is never cleared by the sweep — that
+     * location is the SOS location. A stale sosAt on a
+     * non-escalating mirror does NOT preserve: end-SOS clears sosAt,
+     * and any residue must not wedge sharing forever (never publish,
+     * never clear).
      */
     fun sweepAction(
         sharingOn: Boolean,
@@ -79,7 +82,7 @@ object LocationSharing {
         mirrorSosAtEpochMillis: Long?
     ): SweepAction {
         if (!sharingOn) return SweepAction.SKIP_NOT_SHARING
-        if (mirrorStatus == EnvelopeLifecycle.ESCALATING || mirrorSosAtEpochMillis != null) {
+        if (mirrorStatus == EnvelopeLifecycle.ESCALATING) {
             return SweepAction.PRESERVE_SOS
         }
         if (envelopeStatus == EnvelopeLifecycle.LIVE) return SweepAction.PUBLISH

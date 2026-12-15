@@ -2,6 +2,9 @@ package com.barsentinel.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import java.io.File
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.auth.FirebaseAuthRepository
 import com.barsentinel.data.buddy.BuddyRepository
@@ -20,6 +23,9 @@ import com.barsentinel.data.local.ChainHeadAnchor
  */
 class AppContainer(context: Context) {
 
+    /** Application context, for signed-out local cleanup. */
+    val appContext: Context = context.applicationContext
+
     val database: BarSentinelDatabase = Room.databaseBuilder(
         context.applicationContext,
         BarSentinelDatabase::class.java,
@@ -32,7 +38,32 @@ class AppContainer(context: Context) {
         BarSentinelDatabase.MIGRATION_5_6,
         BarSentinelDatabase.MIGRATION_6_7,
         BarSentinelDatabase.MIGRATION_7_8
-    ).build()
+    ).addCallback(object : RoomDatabase.Callback() {
+        /**
+         * Orphan evidence sweep on database open. The v7 -> v8
+         * migration deletes practice evidence ROWS; their files
+         * become orphans and are swept on the first open after the
+         * upgrade (Room's Callback has no onMigrate, so onOpen is
+         * the upgrade hook). Age-guarded exactly like the vault
+         * orphan sweep, so an in-flight capture is never taken; a
+         * younger orphan is removed by that sweep later.
+         */
+        override fun onOpen(db: SupportSQLiteDatabase) {
+            runCatching {
+                val known = mutableSetOf<String>()
+                db.query("SELECT fileReference FROM evidence_items").use { cursor ->
+                    while (cursor.moveToNext()) {
+                        cursor.getString(0)?.let { known.add(File(it).name) }
+                    }
+                }
+                EvidenceStore.sweepOrphans(
+                    File(appContext.filesDir, "evidence"),
+                    known,
+                    ORPHAN_MIN_AGE_MILLIS
+                )
+            }
+        }
+    }).build()
 
     init {
         // Vault encryption (completion build, item 8): the vault key
@@ -65,7 +96,7 @@ class AppContainer(context: Context) {
      * nothing Firebase-related: if google-services.json is missing from
      * the build, the repository reports not-configured and every call
      * fails with a plain message instead of crashing. The password is
-     * stored by Firebase only — the app never sees or stores it.
+     * stored by Firebase only — the app never stores it.
      */
     val authRepository: AuthRepository = FirebaseAuthRepository(context)
 
@@ -85,4 +116,9 @@ class AppContainer(context: Context) {
 
     /** App settings (language, defaults, SOS window, own phone). */
     val settingsStore = SettingsStore(context)
+
+    private companion object {
+        /** Same in-flight guard as the vault orphan sweep. */
+        const val ORPHAN_MIN_AGE_MILLIS = 5 * 60_000L
+    }
 }

@@ -217,6 +217,25 @@ class NearbyAdvocatesTest {
     }
 
     @Test
+    fun futureDatedPayloadBreaksCapsAndIsNamed() {
+        val payload = NearbyAdvocates.listingPayload(
+            name = "A. Rahman", practiceAreas = "", chamberArea = "",
+            cell = CoarseCell(2379, 9040), phone = null,
+            updatedAtEpochMillis = now + 60L * 60L * 1000L
+        )
+        assertTrue(NearbyAdvocates.isFutureDated(payload, now))
+        assertFalse(NearbyAdvocates.payloadRespectsCaps(payload, now))
+        // Inside the rules' 5-minute skew it is publishable.
+        val skewed = NearbyAdvocates.listingPayload(
+            name = "A. Rahman", practiceAreas = "", chamberArea = "",
+            cell = CoarseCell(2379, 9040), phone = null,
+            updatedAtEpochMillis = now + 4L * 60L * 1000L
+        )
+        assertFalse(NearbyAdvocates.isFutureDated(skewed, now))
+        assertTrue(NearbyAdvocates.payloadRespectsCaps(skewed, now))
+    }
+
+    @Test
     fun emptyInputStaysEmpty() {
         // No fake lawyers: nothing published, nothing shown.
         val results = NearbyAdvocates.nearbyResults(
