@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -842,6 +843,7 @@ private fun WatchActiveCard(
 }
 
 /** Circle summary with blocked numbers marked, never counted as reachable. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CircleSummaryCard(
     contacts: List<ContactEntity>,
@@ -1015,6 +1017,7 @@ private fun SetupRow(
  * the messages app instead and is labelled so; a compose failure is
  * reported, never silently dismissed.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BroadcastDialog(
     contacts: List<ContactEntity>,
