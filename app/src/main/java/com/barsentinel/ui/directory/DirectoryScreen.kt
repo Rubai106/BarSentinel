@@ -1,7 +1,5 @@
 package com.barsentinel.ui.directory
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,43 +46,34 @@ import com.barsentinel.domain.directory.DirectoryGroup
 import com.barsentinel.domain.directory.EmergencyDirectory
 import com.barsentinel.ui.components.EyebrowLabel
 import com.barsentinel.ui.components.BentoCard
-import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.components.BentoPill
+import com.barsentinel.ui.rememberDirectCaller
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoInk
-import com.barsentinel.ui.theme.BentoMustardInk
 import com.barsentinel.ui.theme.BentoMustardSoft
 import com.barsentinel.ui.theme.BentoSurface
 import com.barsentinel.ui.theme.BentoTeal
 import com.barsentinel.ui.theme.BentoTealSoft
-import com.barsentinel.ui.theme.TextMuted
 import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.theme.TextSecondary
 
 /**
  * Emergency resource directory: the verified numbers from
- * [EmergencyDirectory], grouped. Tapping a tile opens the phone dialler
- * with the number filled in (ACTION_DIAL, same as the SOS screen) —
- * the app never places a call by itself.
+ * [EmergencyDirectory], grouped. Tapping a tile calls the number
+ * directly (see rememberDirectCaller): CALL_PHONE is explained and
+ * requested in context on the first tap, and if it is denied the
+ * number opens in the dialler instead — the tap is never a dead end.
  */
 @Composable
 fun DirectoryScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
+    val directCaller = rememberDirectCaller()
     // The failure is shown under the tile that was tapped, where the
     // user is looking — not in a banner at the top of the list.
-    var dialFailedForId by remember { mutableStateOf<String?>(null) }
-
-    fun openDialler(entry: DirectoryEntry) {
-        // ACTION_DIAL opens the dialler; it never calls by itself.
-        val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${entry.number}"))
-        runCatching { context.startActivity(dialIntent) }
-            .onSuccess { dialFailedForId = null }
-            .onFailure { dialFailedForId = entry.id }
-    }
+    var callFailedForId by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -139,9 +127,14 @@ fun DirectoryScreen(onBack: () -> Unit) {
                     Spacer(modifier = Modifier.height(12.dp))
                     DirectoryTile(
                         entry = entry,
-                        onClick = { openDialler(entry) },
+                        onClick = {
+                            callFailedForId = null
+                            directCaller.call(entry.number) {
+                                callFailedForId = entry.id
+                            }
+                        },
                     )
-                    if (dialFailedForId == entry.id) {
+                    if (callFailedForId == entry.id) {
                         Spacer(modifier = Modifier.height(8.dp))
                         MessageRow(icon = Icons.Filled.WarningAmber, title = stringResource(R.string.directory_no_dialler))
                     }

@@ -15,7 +15,7 @@
     <string name="home_sos_tap_hint">Tap — %1$ds to cancel</string>
     <string name="home_sos_caption">Sends location + SMS to your circle · starts recording</string>
     <string name="home_tile_call_999">999 dialler</string>
-    <string name="home_tile_call_999_sub">Opens dialler — you press call</string>
+    <string name="home_tile_call_999_sub">Tap to call directly</string>
     <string name="home_tile_watch">Watch me</string>
     <string name="home_tile_watch_sub">Check-in timer</string>
     <string name="home_tile_broadcast">Broadcast</string>

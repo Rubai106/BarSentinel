@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_permission_title">Call directly?</string>
+    <string name="call_permission_body">BarSentinel can place the call for you when you tap a number, so 999 connects without extra steps. Calls only start when you tap Call. If you would rather not allow this, the number opens in your dialler instead.</string>
+    <string name="call_permission_open_dialler">Open dialler instead</string>
+    <string name="privacy_perm_call_t">Phone calls</string>
+    <string name="privacy_perm_call_b">Asked the first time you tap Call on 999 or a directory number, so the call connects directly. If you say no, the number opens in your dialler instead. Calls only start from your tap.</string>
+    <string name="sos_fired_no_recipients">SOS recorded — no text sent. Nobody is in your circle to text. Call 999 if you need help now.</string>
+    <string name="sos_fired_sms_queued_no_permission">SOS recorded — no text sent yet. SMS permission is off, so %1$d of %2$d texts are queued. Allow texting below, or call 999.</string>
+    <string name="sos_redesign_status_sms_none">No text sent — nobody in your circle to text</string>
+    <string name="sos_redesign_status_sms_no_permission">No text sent — SMS permission is off</string>
+    <string name="sos_redesign_status_title_recorded">SOS recorded</string>
+    <string name="sos_recording_audio_denied_body">Microphone permission is off, so this SOS has no audio recording. Allow it so the next SOS can record.</string>
+    <string name="sos_recording_video_denied_body">Camera permission is off, so this SOS has no video recording. Allow it so the next SOS can record.</string>
+</resources>

@@ -3,7 +3,7 @@
     <!-- Emergency resource directory: verified numbers only.
          The numbers themselves live in domain data, not here. -->
     <string name="directory_title">Emergency numbers</string>
-    <string name="directory_intro">Opens dialler only</string>
+    <string name="directory_intro">Tap a number to call directly</string>
     <string name="directory_group_emergency">Emergency</string>
     <string name="directory_group_helplines">Helplines</string>
     <string name="directory_group_legal_aid">Legal aid</string>
@@ -16,5 +16,5 @@
     <string name="directory_legal_aid_name">Government legal aid helpline</string>
     <string name="directory_legal_aid_desc">Legal aid from the government (NLASO)</string>
     <string name="directory_call">Call</string>
-    <string name="directory_no_dialler">No dialler app found on this phone.</string>
+    <string name="directory_no_dialler">No calling app found on this phone.</string>
 </resources>

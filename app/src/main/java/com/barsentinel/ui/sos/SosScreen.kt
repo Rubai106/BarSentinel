@@ -4,6 +4,8 @@ import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.resolve
 import com.barsentinel.ui.appLocale
 import com.barsentinel.ui.engagementLabel
+import com.barsentinel.ui.PermissionHelp
+import com.barsentinel.ui.rememberDirectCaller
 import com.barsentinel.ui.UiMessage
 import com.barsentinel.R
 import androidx.compose.ui.res.stringResource
@@ -56,7 +58,6 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Call
@@ -169,7 +170,6 @@ import com.barsentinel.ui.theme.TextPrimary
 import com.barsentinel.ui.components.LoadingRow
 import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.components.FactRow
-import com.barsentinel.ui.components.DisclosureRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -221,6 +221,8 @@ data class SosUiState(
     val isRecordingAudio: Boolean = false,
     /** True when SOS fired but audio could not be recorded. */
     val audioUnavailable: Boolean = false,
+    /** True when SOS fired but the microphone permission was denied. */
+    val audioPermissionDenied: Boolean = false,
     /** True once the SOS audio has been saved to the vault. */
     val audioSaved: Boolean = false,
     /** Camera, for SOS video. Null until checked. */
@@ -236,7 +238,7 @@ data class SosUiState(
     /** True once the user has answered the permission request at least once. */
     val permissionRequested: Boolean = false,
     val permissionRequestedTypes: Set<String> = emptySet(),
-    /** Null until contacts load; 0 blocks arming (nobody to text). */
+    /** Null until contacts load; 0 means nobody to text — SOS still fires and records. */
     val recipientCount: Int? = null,
     val locationApproximate: Boolean = false,
     /** Per-recipient SMS outbox state for this envelope: queued / sent / failed. Empty until SOS has fired. */
@@ -550,13 +552,26 @@ class SosViewModel(
             appContext, Manifest.permission.SEND_SMS
         ) == PackageManager.PERMISSION_GRANTED
 
+    private fun audioPermissionNow(): Boolean =
+        ContextCompat.checkSelfPermission(
+            appContext, Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+
+    private fun cameraPermissionNow(): Boolean =
+        ContextCompat.checkSelfPermission(
+            appContext, Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+
     /**
      * Re-reads the live envelope (if any) and re-resolves recipients.
      * Returns the envelope to fire on — null means "no plan: create
      * the SOS-session envelope at confirmed fire" — plus recipients,
-     * or an error string resource. SOS needs a signed-in account, at
-     * least one valid recipient and the SEND_SMS permission right now;
-     * it never needs a plan.
+     * or an error string resource. The only refusal is no signed-in
+     * account (the record needs an owner). No recipients and no
+     * SEND_SMS permission never block SOS: it still fires, records
+     * audio/video, writes the timeline record and offers 999; the
+     * texts queue or plainly do not go out, and the screen says so.
+     * It never needs a plan.
      */
     private suspend fun validateArm(
     ): Triple<EnvelopeEntity?, ResolvedSos?, Int?> {
@@ -576,12 +591,6 @@ class SosViewModel(
                 confirmationMode = confirmationModeFor(uid),
                 cancelWindowSeconds = machine.windowSeconds
             )
-        }
-        if (resolved.recipients.isEmpty()) {
-            return Triple(live, resolved, R.string.sos_no_contacts)
-        }
-        if (!smsPermissionNow()) {
-            return Triple(live, resolved, R.string.sos_no_permission)
         }
         return Triple(live, resolved, null)
     }
@@ -749,7 +758,7 @@ class SosViewModel(
         _state.update { it.copy(category = category) }
     }
 
-    /** The hold button is pressed. Re-validates recipients, then starts the 3-second hold. No plan needed. */
+    /** The hold button is pressed. Re-validates, then starts the 3-second hold. No plan, recipients or SMS permission needed. */
     fun holdStarted() {
         val currentState = _state.value
         if (currentState.ownerId == null) return
@@ -922,10 +931,13 @@ class SosViewModel(
         if (sendJob?.isActive == true) return
         _state.update { it.copy(isBusy = true, error = null, confirmation = null) }
         sendJob = saveScope.launch {
-            // Abort before SMS/recording only if recipients vanished,
-            // permission was revoked, or nobody is signed in. A plan
-            // closing during the countdown never aborts SOS: the
-            // circle-only session envelope takes over.
+            // Abort before SMS/recording only if nobody is signed in
+            // (the record needs an owner). Empty circle and SMS
+            // permission off never abort: recording, the record and
+            // 999 still work, and the texts queue or plainly do not
+            // go out. A plan closing during the countdown never
+            // aborts SOS either: the circle-only session envelope
+            // takes over.
             val (fresh, resolved, errorRes) = validateArm()
             if (machine.phase != SosPhase.ARMED) {
                 _state.update { it.copy(isBusy = false) }
@@ -940,7 +952,8 @@ class SosViewModel(
                         phase = SosPhase.CANCELLED,
                         cancelSecondsRemaining = 0,
                         confirmation = UiMessage.Res(
-                            errorRes ?: R.string.sos_no_contacts
+                            errorRes
+                                ?: R.string.sos_redesign_sign_in_body
                         )
                     )
                 }
@@ -1022,16 +1035,18 @@ class SosViewModel(
             // A throw from the send path must not lose the record: the
             // timeline event, ESCALATING status and mirror below are
             // written either way, with the failure stated accurately.
-            // Zero recipients was already refused in validateArm
-            // above, before anything was sent/recorded.
+            // Recording already started above, whatever happens here.
+            // Without SEND_SMS the dispatch fails per recipient and
+            // each text lands in the outbox QUEUED — never shown as
+            // sent. That first failed dispatch counts as one attempt;
+            // the retry worker then defers the row without burning
+            // more attempts until permission is granted (ending the
+            // SOS cancels the queue). With zero recipients nothing is
+            // attempted; the sender still reads a location fix for
+            // the mirror.
+            val smsPermissionOff = !smsPermissionNow()
             var sendThrew = false
-            var permissionLost = false
-            val result = if (sendRecipients.isNotEmpty() && !smsPermissionNow()) {
-                // SEND_SMS revoked after arming: checked again
-                // immediately before dispatch.
-                permissionLost = true
-                null
-            } else runCatching {
+            val result = runCatching {
                 sosSender.sendSos(
                     advocateName, category, sendRecipients,
                     envelopeId = currentEnvelope.id,
@@ -1045,7 +1060,10 @@ class SosViewModel(
                 null
             }
             val locationNote = when {
-                permissionLost -> "; SMS permission was off, no text sent"
+                sendRecipients.isEmpty() ->
+                    "; no recipients, no text sent"
+                smsPermissionOff && (result?.sentCount ?: 0) == 0 ->
+                    "; SMS permission was off, no text sent"
                 sendThrew -> "; send failed with an error, no text confirmed sent"
                 result?.location == null -> "; location unavailable"
                 else -> ""
@@ -1152,9 +1170,16 @@ class SosViewModel(
             val sentCount = result?.sentCount ?: 0
             val attemptedCount = result?.attemptedCount ?: sendRecipients.size
             val confirmation: UiMessage = when {
-                permissionLost -> UiMessage.Res(R.string.sos_no_permission)
                 sendThrew -> UiMessage.Res(R.string.sos_send_failed)
-                attemptedCount == 0 -> UiMessage.Res(R.string.sos_no_contacts)
+                attemptedCount == 0 ->
+                    UiMessage.Res(R.string.sos_fired_no_recipients)
+                smsPermissionOff && sentCount == 0 &&
+                    (result?.queuedCount ?: 0) > 0 -> UiMessage.Res(
+                    R.string.sos_fired_sms_queued_no_permission,
+                    listOf(result?.queuedCount ?: 0, attemptedCount)
+                )
+                smsPermissionOff && sentCount == 0 ->
+                    UiMessage.Res(R.string.sos_no_permission)
                 sentCount == attemptedCount && sentCount == 1 -> UiMessage.Res(R.string.sos_alert_sent_one)
                 sentCount == attemptedCount -> UiMessage.Res(
                     R.string.sos_alert_sent_many,
@@ -1210,8 +1235,15 @@ class SosViewModel(
      */
     private fun startAudioRecording(envelope: EnvelopeEntity) {
         val envelopeId = envelope.id
-        if (_state.value.audioPermissionGranted != true) {
-            _state.update { it.copy(audioUnavailable = true) }
+        // Read the real permission at fire time: the UI state can be
+        // stale (granted in Settings, or revoked since the resume
+        // check), and stale state must not silently kill recording.
+        val audioGranted = audioPermissionNow()
+        _state.update { it.copy(audioPermissionGranted = audioGranted) }
+        if (!audioGranted) {
+            _state.update {
+                it.copy(audioUnavailable = true, audioPermissionDenied = true)
+            }
             return
         }
         val now = System.currentTimeMillis()
@@ -1241,7 +1273,7 @@ class SosViewModel(
         audioOwnerId = envelope.ownerId
         audioStartedAt = now
         val generation = ++audioGeneration
-        _state.update { it.copy(isRecordingAudio = true, audioUnavailable = false) }
+        _state.update { it.copy(isRecordingAudio = true, audioUnavailable = false, audioPermissionDenied = false) }
         saveScope.launch {
             delay(AudioRecording.MAX_DURATION_MILLIS)
             // Generation guard: an old timer must never stop a
@@ -1327,7 +1359,9 @@ class SosViewModel(
     private suspend fun startVideoRecording(envelope: EnvelopeEntity) {
         val envelopeId = envelope.id
         val lifecycleOwner = videoLifecycleOwner
-        if (_state.value.cameraPermissionGranted != true) {
+        val cameraGranted = cameraPermissionNow()
+        _state.update { it.copy(cameraPermissionGranted = cameraGranted) }
+        if (!cameraGranted) {
             _state.update { it.copy(videoPermissionDenied = true) }
             return
         }
@@ -1601,6 +1635,7 @@ class SosViewModel(
                 error = null,
                 audioSaved = false,
                 audioUnavailable = false,
+                audioPermissionDenied = false,
                 videoSaved = false,
                 videoUnavailable = false,
                 videoPermissionDenied = false,
@@ -1691,7 +1726,6 @@ fun SosScreen(
     val credentialGeneration = remember { intArrayOf(-1) }
     var intentFailed by remember { mutableStateOf(false) }
     var backWarning by remember { mutableStateOf<Int?>(null) }
-    var setupExpanded by remember { mutableStateOf(false) }
     val currentPhase by rememberUpdatedState(phase)
     DisposableEffect(Unit) {
         onDispose {
@@ -1726,12 +1760,27 @@ fun SosScreen(
     // Separate, honestly labelled permission requests.
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> viewModel.onPermissionResult("sms", granted) }
+    ) { granted ->
+        if (granted) {
+            PermissionHelp.clearAsked(context, Manifest.permission.SEND_SMS)
+        }
+        viewModel.onPermissionResult("sms", granted)
+    }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         val fine = results[Manifest.permission.ACCESS_FINE_LOCATION] == true
         val coarse = results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (fine) {
+            PermissionHelp.clearAsked(
+                context, Manifest.permission.ACCESS_FINE_LOCATION
+            )
+        }
+        if (coarse) {
+            PermissionHelp.clearAsked(
+                context, Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+        }
         viewModel.setLocationApproximate(!fine && coarse)
         viewModel.onPermissionResult("location", fine || coarse)
     }
@@ -1741,6 +1790,11 @@ fun SosScreen(
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        if (granted) {
+            PermissionHelp.clearAsked(
+                context, Manifest.permission.RECORD_AUDIO
+            )
+        }
         viewModel.onPermissionResult("audio", granted)
     }
 
@@ -1749,6 +1803,9 @@ fun SosScreen(
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        if (granted) {
+            PermissionHelp.clearAsked(context, Manifest.permission.CAMERA)
+        }
         viewModel.onPermissionResult("camera", granted)
     }
 
@@ -1823,9 +1880,30 @@ fun SosScreen(
         val cameraCheck = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
         viewModel.setInitialPermissions(smsCheck, locationCheck, audioCheck, cameraCheck)
+        if (smsCheck) {
+            PermissionHelp.clearAsked(context, Manifest.permission.SEND_SMS)
+        }
+        if (locationCheck) {
+            PermissionHelp.clearAsked(
+                context, Manifest.permission.ACCESS_FINE_LOCATION
+            )
+        }
+        if (audioCheck) {
+            PermissionHelp.clearAsked(
+                context, Manifest.permission.RECORD_AUDIO
+            )
+        }
+        if (cameraCheck) {
+            PermissionHelp.clearAsked(context, Manifest.permission.CAMERA)
+        }
         val coarseCheck = ContextCompat.checkSelfPermission(
             context, Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
+        if (coarseCheck) {
+            PermissionHelp.clearAsked(
+                context, Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+        }
         if (!locationCheck && coarseCheck) {
             viewModel.onPermissionResult("location", true)
         }
@@ -1904,10 +1982,9 @@ fun SosScreen(
         )
     }
 
+    val directCaller = rememberDirectCaller()
     fun openDialler() {
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:999")))
-        }.onFailure { intentFailed = true }
+        directCaller.call("999") { intentFailed = true }
     }
 
     fun openSecuritySettings() {
@@ -1917,42 +1994,44 @@ fun SosScreen(
     }
 
     fun requestSmsPermission() {
-        smsPermissionLauncher.launch(Manifest.permission.SEND_SMS)
+        PermissionHelp.onAllowTapped(context, Manifest.permission.SEND_SMS) {
+            smsPermissionLauncher.launch(Manifest.permission.SEND_SMS)
+        }
     }
     fun requestLocationPermission() {
-        locationPermissionLauncher.launch(
-            arrayOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            )
+        val permissions = listOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
         )
+        PermissionHelp.onAllowTapped(context, permissions) {
+            locationPermissionLauncher.launch(permissions.toTypedArray())
+        }
     }
-    fun openAppSettings() {
-        val intent = Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.fromParts("package", context.packageName, null)
-        )
-        runCatching { context.startActivity(intent) }
-            .onFailure { intentFailed = true }
+    fun requestAudioPermission() {
+        PermissionHelp.onAllowTapped(
+            context, Manifest.permission.RECORD_AUDIO
+        ) {
+            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    fun requestCameraPermission() {
+        PermissionHelp.onAllowTapped(context, Manifest.permission.CAMERA) {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
     }
 
-    // Always armed: no plan is required. SOS needs a signed-in
-    // account, someone in the circle to text, SMS permission and a
-    // device lock for the auth gate — nothing else.
-    val smsReady = smsGranted == true
-    val recipientsReady = (stateValue.recipientCount ?: 0) > 0
-
+    // Always armed: no plan is required, and neither are SMS
+    // permission or a non-empty circle — SOS still fires, records
+    // and writes its record, with the texts queued or plainly not
+    // sent. The gates that stay are a signed-in account (the record
+    // needs an owner) and a device lock for the auth gate.
     val holdEnabled = stateValue.ownerId != null &&
         lockState == LockState.READY &&
-        smsReady &&
-        recipientsReady &&
         !stateValue.isBusy &&
         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
 
     val tapEnabled = stateValue.ownerId != null &&
         lockState == LockState.READY &&
-        smsReady &&
-        recipientsReady &&
         !stateValue.isBusy &&
         phase == SosPhase.IDLE
 
@@ -2191,9 +2270,21 @@ fun SosScreen(
                     val sosSentAt = stateValue.sosSentAtEpochMillis
                     if (phase == SosPhase.SENT && sosSentAt != null) {
                         val queue = stateValue.smsQueue
+                        val textSent = queue.any {
+                            it.state == SmsOutbox.STATE_SENT ||
+                                it.state == SmsOutbox.STATE_DELIVERED
+                        }
                         val smsTitleRes = when {
+                            queue.isEmpty() &&
+                                stateValue.recipientCount == 0 ->
+                                R.string.sos_redesign_status_sms_none
+                            queue.isEmpty() && smsGranted == false ->
+                                R.string.sos_redesign_status_sms_no_permission
                             queue.isEmpty() ->
-                                R.string.sos_redesign_status_sms
+                                // Rows not observed yet; the queue
+                                // card below carries the per-person
+                                // truth as soon as they land.
+                                R.string.sos_redesign_status_sms_queued
                             queue.all {
                                 it.state == SmsOutbox.STATE_SENT ||
                                     it.state == SmsOutbox.STATE_DELIVERED
@@ -2208,7 +2299,13 @@ fun SosScreen(
                         }
                         BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                stringResource(R.string.sos_redesign_help_sent),
+                                stringResource(
+                                    if (textSent) {
+                                        R.string.sos_redesign_help_sent
+                                    } else {
+                                        R.string.sos_redesign_status_title_recorded
+                                    }
+                                ),
                                 color = TextPrimary,
                                 fontSize = 17.sp,
                                 lineHeight = 22.sp,
@@ -2275,12 +2372,49 @@ fun SosScreen(
                                     )
                                 )
                                 stateValue.audioUnavailable ||
+                                    stateValue.audioPermissionDenied ||
                                     stateValue.videoUnavailable ||
                                     stateValue.videoPermissionDenied -> FactRow(
                                     icon = Icons.Filled.WarningAmber,
                                     title = stringResource(
                                         R.string.sos_redesign_status_recording_unavailable
                                     )
+                                )
+                            }
+                            if (stateValue.audioPermissionDenied &&
+                                stateValue.audioPermissionGranted == false
+                            ) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                MessageRow(
+                                    icon = Icons.Filled.Mic,
+                                    title = stringResource(
+                                        R.string.sos_audio_permission_title
+                                    ),
+                                    body = stringResource(
+                                        R.string.sos_recording_audio_denied_body
+                                    ),
+                                    actionLabel = stringResource(
+                                        R.string.sos_audio_allow
+                                    ),
+                                    onAction = { requestAudioPermission() }
+                                )
+                            }
+                            if (stateValue.videoPermissionDenied &&
+                                stateValue.cameraPermissionGranted == false
+                            ) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                MessageRow(
+                                    icon = Icons.Filled.Videocam,
+                                    title = stringResource(
+                                        R.string.sos_video_permission_title
+                                    ),
+                                    body = stringResource(
+                                        R.string.sos_recording_video_denied_body
+                                    ),
+                                    actionLabel = stringResource(
+                                        R.string.sos_video_allow
+                                    ),
+                                    onAction = { requestCameraPermission() }
                                 )
                             }
                             if (stateValue.isRecordingAudio) {
@@ -2607,8 +2741,8 @@ fun SosScreen(
                         }
                     }
 
-                    // The 999 dialler is always available: ACTION_DIAL
-                    // opens the dialler, it never calls by itself.
+                    // 999 calls directly once CALL_PHONE is allowed;
+                    // without it the number opens in the dialler.
                     BentoButton(
                         text = stringResource(R.string.sos_call_999),
                         onClick = { openDialler() },
@@ -2698,7 +2832,7 @@ fun SosScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
-                    if (smsGranted == false && phase != SosPhase.SENT &&
+                    if (smsGranted == false &&
                         phase != SosPhase.CANCELLED
                     ) {
                         MessageRow(
@@ -2716,7 +2850,9 @@ fun SosScreen(
                     }
 
                     if (stateValue.recipientCount == 0 &&
-                        (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
+                        (phase == SosPhase.IDLE ||
+                            phase == SosPhase.HOLDING ||
+                            phase == SosPhase.SENT)
                     ) {
                         MessageRow(
                             icon = Icons.Filled.Group,
@@ -2730,31 +2866,13 @@ fun SosScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
-                    // Optional setup checks, collapsed by default:
-                    // SOS button + 999 come first, permissions below.
-                    DisclosureRow(
-                        icon = Icons.Filled.Info,
-                        text = stringResource(
-                            R.string.sos_redesign_setup_title
-                        ) + " — " + stringResource(
-                            R.string.sos_redesign_setup_body
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    BentoButton(
-                        text = stringResource(
-                            if (setupExpanded) {
-                                R.string.sos_redesign_setup_hide
-                            } else {
-                                R.string.sos_redesign_setup_show
-                            }
-                        ),
-                        onClick = { setupExpanded = !setupExpanded },
-                        containerColor = BentoSurfaceMuted,
-                        contentColor = TextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    if (setupExpanded) {
+                    // Location, microphone and camera cards are
+                    // always visible in IDLE when missing — never
+                    // collapsed behind a setup toggle, which is how
+                    // recording stayed invisible. SOS fires without
+                    // them; each card says what is missing, and its
+                    // Allow tap opens the system dialog or, once
+                    // permanently denied, app Settings.
                     if (stateValue.locationPermissionGranted == false &&
                         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
                     ) {
@@ -2770,10 +2888,6 @@ fun SosScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
-
-                    // Microphone for SOS audio: shown whenever it is
-                    // missing, never hidden behind the SMS permission.
-                    // Without it SOS still texts — audio just does not record.
                     if (stateValue.audioPermissionGranted == false &&
                         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
                     ) {
@@ -2782,16 +2896,13 @@ fun SosScreen(
                             title = stringResource(R.string.sos_audio_permission_title),
                             body = stringResource(R.string.sos_audio_permission_body),
                             actionLabel = stringResource(R.string.sos_audio_allow),
-                            onAction = { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                            onAction = { requestAudioPermission() },
                             containerColor = BentoSurface,
                             contentColor = TextPrimary
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
-                    // Camera for SOS video: shown whenever it is
-                    // missing, never hidden behind the SMS permission.
-                    // Without it SOS still texts — video just does not record.
                     if (stateValue.cameraPermissionGranted == false &&
                         (phase == SosPhase.IDLE || phase == SosPhase.HOLDING)
                     ) {
@@ -2800,36 +2911,11 @@ fun SosScreen(
                             title = stringResource(R.string.sos_video_permission_title),
                             body = stringResource(R.string.sos_video_permission_body),
                             actionLabel = stringResource(R.string.sos_video_allow),
-                            onAction = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                            onAction = { requestCameraPermission() },
                             containerColor = BentoSurface,
                             contentColor = TextPrimary
                         )
                         Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    // One settings door for every denied permission.
-                    if ((smsGranted == false && "sms" in stateValue.permissionRequestedTypes) ||
-                        (stateValue.locationPermissionGranted == false &&
-                            "location" in stateValue.permissionRequestedTypes) ||
-                        (stateValue.audioPermissionGranted == false &&
-                            "audio" in stateValue.permissionRequestedTypes) ||
-                        (stateValue.cameraPermissionGranted == false &&
-                            "camera" in stateValue.permissionRequestedTypes)
-                    ) {
-                        DisclosureRow(
-                            icon = Icons.Filled.Info,
-                            text = stringResource(R.string.sos_permission_denied_settings)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        BentoButton(
-                            text = stringResource(R.string.common_open_app_settings),
-                            onClick = { openAppSettings() },
-                            containerColor = BentoSurfaceMuted,
-                            contentColor = TextPrimary
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
                     }
 
                     BentoColumnCard(

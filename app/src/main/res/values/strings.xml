@@ -176,7 +176,7 @@
     <string name="sos_what_help">What kind of help do you need?</string>
     <string name="sos_keep_holding">Keep holding… %1$d%%</string>
     <string name="sos_call_999">Call 999</string>
-    <string name="sos_dialler_note">999 opens the dialler — it does not call by itself.</string>
+    <string name="sos_dialler_note">999 calls directly once you allow phone calls; without permission it opens your dialler.</string>
     <string name="sos_no_response_promised">No emergency-service response is promised. SOS alerts your buddy and trusted contacts; the response is theirs, not the app’s.</string>
 
     <!-- Settings -->

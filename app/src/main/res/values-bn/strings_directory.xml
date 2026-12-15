@@ -3,7 +3,7 @@
     <!-- Emergency resource directory: verified numbers only.
          The numbers themselves live in domain data, not here. -->
     <string name="directory_title">জরুরি নম্বর</string>
-    <string name="directory_intro">শুধু ডায়ালার খোলে</string>
+    <string name="directory_intro">সরাসরি কল করতে নম্বরে ট্যাপ করুন</string>
     <string name="directory_group_emergency">জরুরি</string>
     <string name="directory_group_helplines">হেল্পলাইন</string>
     <string name="directory_group_legal_aid">আইনি সহায়তা</string>
@@ -16,5 +16,5 @@
     <string name="directory_legal_aid_name">সরকারি আইনি সহায়তা হেল্পলাইন</string>
     <string name="directory_legal_aid_desc">সরকারের পক্ষ থেকে আইনি সহায়তা (NLASO)</string>
     <string name="directory_call">কল করুন</string>
-    <string name="directory_no_dialler">এই ফোনে কোনো ডায়ালার অ্যাপ পাওয়া যায়নি।</string>
+    <string name="directory_no_dialler">এই ফোনে কল করার কোনো অ্যাপ পাওয়া যায়নি।</string>
 </resources>

@@ -15,7 +15,7 @@
     <string name="home_sos_tap_hint">চাপ দিন — বাতিলে %1$d সেকেন্ড</string>
     <string name="home_sos_caption">আপনার বৃত্তে অবস্থান + SMS পাঠায় · রেকর্ডিং শুরু করে</string>
     <string name="home_tile_call_999">999 ডায়ালার</string>
-    <string name="home_tile_call_999_sub">ডায়ালার খুলবে — কল আপনাকেই চাপতে হবে</string>
+    <string name="home_tile_call_999_sub">সরাসরি কল করতে ট্যাপ করুন</string>
     <string name="home_tile_watch">ওয়াচ মি</string>
     <string name="home_tile_watch_sub">চেক-ইন টাইমার</string>
     <string name="home_tile_broadcast">ব্রডকাস্ট</string>

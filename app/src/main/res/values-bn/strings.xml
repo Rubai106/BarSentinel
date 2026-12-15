@@ -176,7 +176,7 @@
     <string name="sos_what_help">কী ধরনের সাহায্য দরকার?</string>
     <string name="sos_keep_holding">চেপে ধরে থাকুন… %1$d%%</string>
     <string name="sos_call_999">৯৯৯-এ কল করুন</string>
-    <string name="sos_dialler_note">৯৯৯ ডায়ালার খোলে — এটি নিজে থেকে কল করে না।</string>
+    <string name="sos_dialler_note">ফোন কলের অনুমতি দিলে ৯৯৯ সরাসরি কল করে; অনুমতি না থাকলে ডায়ালার খোলে।</string>
     <string name="sos_no_response_promised">জরুরি সেবার কোনো প্রতিক্রিয়ার প্রতিশ্রুতি দেওয়া হয় না। SOS আপনার বাডি ও বিশ্বস্ত যোগাযোগদের সতর্ক করে; প্রতিক্রিয়া তাদের, অ্যাপের নয়।</string>
 
     <!-- Settings -->

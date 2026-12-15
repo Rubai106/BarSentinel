@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_permission_title">সরাসরি কল করবেন?</string>
+    <string name="call_permission_body">আপনি কোনো নম্বরে ট্যাপ করলে BarSentinel আপনার হয়ে কলটি করতে পারে, যাতে বাড়তি ধাপ ছাড়াই ৯৯৯-এ সংযোগ হয়। কল শুধু তখনই শুরু হয় যখন আপনি কল বোতামে ট্যাপ করেন। অনুমতি দিতে না চাইলে নম্বরটি আপনার ডায়ালারে খুলবে।</string>
+    <string name="call_permission_open_dialler">বরং ডায়ালার খুলুন</string>
+    <string name="privacy_perm_call_t">ফোন কল</string>
+    <string name="privacy_perm_call_b">৯৯৯ বা ডিরেক্টরির কোনো নম্বরে প্রথমবার কল চাপলে চাওয়া হয়, যাতে কল সরাসরি সংযোগ হয়। না বললে নম্বরটি আপনার ডায়ালারে খুলবে। কল শুধু আপনার ট্যাপ থেকেই শুরু হয়।</string>
+    <string name="sos_fired_no_recipients">SOS রেকর্ড হয়েছে — কোনো টেক্সট পাঠানো হয়নি। টেক্সট করার মতো আপনার সার্কেলে কেউ নেই। এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
+    <string name="sos_fired_sms_queued_no_permission">SOS রেকর্ড হয়েছে — এখনো কোনো টেক্সট পাঠানো হয়নি। SMS-এর অনুমতি বন্ধ, তাই %2$dটির মধ্যে %1$dটি টেক্সট সারিতে আছে। নিচে টেক্সটের অনুমতি দিন, অথবা ৯৯৯-এ কল করুন।</string>
+    <string name="sos_redesign_status_sms_none">কোনো টেক্সট পাঠানো হয়নি — আপনার সার্কেলে টেক্সট করার মতো কেউ নেই</string>
+    <string name="sos_redesign_status_sms_no_permission">কোনো টেক্সট পাঠানো হয়নি — SMS-এর অনুমতি বন্ধ</string>
+    <string name="sos_redesign_status_title_recorded">SOS রেকর্ড হয়েছে</string>
+    <string name="sos_recording_audio_denied_body">মাইক্রোফোনের অনুমতি বন্ধ, তাই এই SOS-এ কোনো অডিও রেকর্ডিং নেই। পরের SOS যাতে রেকর্ড করতে পারে, অনুমতি দিন।</string>
+    <string name="sos_recording_video_denied_body">ক্যামেরার অনুমতি বন্ধ, তাই এই SOS-এ কোনো ভিডিও রেকর্ডিং নেই। পরের SOS যাতে রেকর্ড করতে পারে, অনুমতি দিন।</string>
+</resources>

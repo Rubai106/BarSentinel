@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Message
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PersonOff
@@ -154,6 +155,7 @@ fun PrivacyCentreScreen(onBack: () -> Unit) {
                 FactRow(Icons.Filled.Mic, stringResource(R.string.privacy_perm_mic_t), subtitle = stringResource(R.string.privacy_perm_mic_b), showDivider = true)
                 FactRow(Icons.Filled.LocationOn, stringResource(R.string.privacy_perm_location_t), subtitle = stringResource(R.string.privacy_perm_location_b), showDivider = true)
                 FactRow(Icons.Filled.Sms, stringResource(R.string.privacy_perm_sms_t), subtitle = stringResource(R.string.privacy_perm_sms_b), showDivider = true)
+                FactRow(Icons.Filled.Call, stringResource(R.string.privacy_perm_call_t), subtitle = stringResource(R.string.privacy_perm_call_b), showDivider = true)
                 FactRow(Icons.Filled.Notifications, stringResource(R.string.privacy_perm_notify_t), subtitle = stringResource(R.string.privacy_perm_notify_b))
             }
             Spacer(modifier = Modifier.height(20.dp))

@@ -97,6 +97,8 @@ import com.barsentinel.ui.components.BentoColumnCard
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.components.ProfileAvatar
+import com.barsentinel.ui.PermissionHelp
+import com.barsentinel.ui.rememberDirectCaller
 import com.barsentinel.ui.formatAppDateTime
 import com.barsentinel.ui.theme.BentoBackground
 import com.barsentinel.ui.theme.BentoBrick
@@ -127,7 +129,8 @@ import kotlinx.coroutines.launch
  * tiles — 999 dialler, Watch me, Broadcast.
  *
  * Fix Pass A honesty rules: "Protected" is claimed only when SOS
- * could actually fire (valid recipients + SMS + device lock); an
+ * could actually text the circle (valid recipients + SMS + device
+ * lock) — SOS itself fires and records either way; an
  * active SOS and a live Watch-me timer are shown as independent
  * facts with their own end actions; the setup card sits above the
  * tiles while setup is incomplete; loading is never shown as empty.
@@ -140,6 +143,7 @@ fun HomeScreen(
     onOpenYou: () -> Unit
 ) {
     val context = LocalContext.current
+    val directCaller = rememberDirectCaller()
     val app = context.applicationContext as BarSentinelApp
     val viewModel: HomeViewModel = viewModel(
         factory = HomeViewModelFactory(app.container, context.applicationContext)
@@ -167,7 +171,12 @@ fun HomeScreen(
     var ending by remember { mutableStateOf(false) }
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> smsGranted = granted }
+    ) { granted ->
+        smsGranted = granted
+        if (granted) {
+            PermissionHelp.clearAsked(context, Manifest.permission.SEND_SMS)
+        }
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -175,6 +184,11 @@ fun HomeScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.onResume()
                 smsGranted = hasSmsPermission(context)
+                if (smsGranted == true) {
+                    PermissionHelp.clearAsked(
+                        context, Manifest.permission.SEND_SMS
+                    )
+                }
                 lockReady = deviceLockReady(context)
                 ShakeSosController.reconcile(context)
             }
@@ -474,7 +488,13 @@ fun HomeScreen(
                     smsMissing = smsGranted == false,
                     onAddCircle = onOpenCircle,
                     onAllowSms = {
-                        smsPermissionLauncher.launch(Manifest.permission.SEND_SMS)
+                        PermissionHelp.onAllowTapped(
+                            context, Manifest.permission.SEND_SMS
+                        ) {
+                            smsPermissionLauncher.launch(
+                                Manifest.permission.SEND_SMS
+                            )
+                        }
                     }
                 )
             }
@@ -494,12 +514,7 @@ fun HomeScreen(
                     iconContent = BentoBrick,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     onClick = {
-                        val opened = runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_DIAL, Uri.parse("tel:999"))
-                            )
-                        }.isSuccess
-                        if (!opened) {
+                        directCaller.call("999") {
                             banner = HomeBanner(
                                 context.getString(R.string.home_dial_failed),
                                 isError = true
@@ -571,7 +586,7 @@ fun HomeBannerRow(banner: HomeBanner) {
 /**
  * One pill, real facts only (M1/M10): SOS active and/or Watch-me
  * time left as independent facts; otherwise Protected only when
- * SOS could actually fire, else the specific missing piece. Shake
+ * SOS could actually text the circle, else the missing piece. Shake
  * state is the real service state, not the stored flag.
  */
 @Composable
@@ -1013,9 +1028,10 @@ private fun SetupRow(
  * as SOS — blocked/own/duplicate numbers are excluded and counted
  * honestly). Sends run concurrently with progress; the dialog stays
  * dismissible while sending (the send itself continues). Result
- * colour/icon follow the outcome. Without SEND_SMS the button opens
- * the messages app instead and is labelled so; a compose failure is
- * reported, never silently dismissed.
+ * colour/icon follow the outcome. Without SEND_SMS the dialog offers
+ * Allow texting (system dialog, or app Settings when permanently
+ * denied) and the button opens the messages app instead, labelled
+ * so; a compose failure is reported, never silently dismissed.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1041,7 +1057,33 @@ fun BroadcastDialog(
         )
     }
     val blockedCount = contacts.size - valid.size
-    val smsGranted = hasSmsPermission(context)
+    // State, not a one-off read: granting SMS from inside this dialog
+    // (system dialog or a trip to Settings and back) must flip the
+    // note and the confirm button to the real send path.
+    var smsGranted by remember { mutableStateOf(hasSmsPermission(context)) }
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        smsGranted = granted
+        if (granted) {
+            PermissionHelp.clearAsked(context, Manifest.permission.SEND_SMS)
+        }
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                smsGranted = hasSmsPermission(context)
+                if (smsGranted) {
+                    PermissionHelp.clearAsked(
+                        context, Manifest.permission.SEND_SMS
+                    )
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1121,7 +1163,19 @@ fun BroadcastDialog(
                         icon = Icons.Filled.Sms,
                         title = stringResource(
                             R.string.broadcast_compose_note
-                        )
+                        ),
+                        actionLabel = stringResource(
+                            R.string.sos_sms_allow
+                        ),
+                        onAction = {
+                            PermissionHelp.onAllowTapped(
+                                context, Manifest.permission.SEND_SMS
+                            ) {
+                                smsPermissionLauncher.launch(
+                                    Manifest.permission.SEND_SMS
+                                )
+                            }
+                        }
                     )
                 }
                 if (sending) {

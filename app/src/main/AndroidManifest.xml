@@ -17,6 +17,12 @@
     <!-- SOS: one text to the buddy and trusted contacts, sent from this
          phone. Requested only when SOS is armed, with a plain explanation. -->
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- Direct calling: tapping Call on 999 or a directory number places
+         that call straight away instead of opening the dialler/contacts
+         for extra taps. Requested in context on the first such tap, with
+         a plain explanation; if denied, the number opens in the dialler
+         instead. A call only ever starts from the user's own tap. -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- Network state for Firestore/WorkManager constraints. SMS itself
          needs cellular only and is attempted regardless of internet. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

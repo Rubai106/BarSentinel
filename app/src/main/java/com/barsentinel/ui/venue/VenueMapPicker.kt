@@ -21,7 +21,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -45,6 +44,7 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -59,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -327,8 +328,9 @@ private suspend fun suggestedAreaForPin(
     if (!Geocoder.isPresent()) return null
     val locale = context.resources.configuration.locales.get(0) ?: Locale.getDefault()
     val geocoder = Geocoder(context, locale)
-    // Bounded: a hung geocoder must not leave the picker pending
-    // forever (confirm waits on this lookup).
+    // Bounded: a hung geocoder must not leave the lookup pending
+    // forever. Confirm does not wait on it; this only bounds how
+    // long the pin card shows the lookup as pending.
     val addresses: List<Address>? = try {
         withTimeoutOrNull(8_000L) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -577,9 +579,9 @@ internal fun VenueMapPickerDialog(
         // do not apply. decorFitsSystemWindows = false makes the
         // window edge-to-edge and delivers the real system insets,
         // and safeDrawingPadding below keeps the header clear of
-        // the status bar and "Use this place" clear of the gesture
-        // bar (it sat underneath it, unclickable, with only the
-        // column's fixed 20dp bottom padding).
+        // the status bar and the fixed confirm bar clear of the
+        // gesture bar (confirm once sat underneath it, unclickable,
+        // with only a fixed bottom padding inside the scroll column).
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false
@@ -592,22 +594,23 @@ internal fun VenueMapPickerDialog(
             .safeDrawingPadding()
       ) {
         // Landscape / 200% font: the header, pin card and confirm
-        // button together can exceed the height, so the column
-        // scrolls and the map takes a bounded share instead of
-        // weight(1f) squeezing the button off screen.
-        val mapHeight = (maxHeight - 360.dp).coerceIn(200.dp, 560.dp)
+        // button together can exceed the height. The header (with
+        // close) and the confirm bar below are fixed outside the
+        // scroll column, so both stay reachable however tall the
+        // middle gets; only the map and pin card scroll, and the
+        // map takes a bounded share instead of weight(1f)
+        // squeezing the button off screen. The offline banner
+        // shrinks the map so the pin card stays in view with it.
+        val mapHeight = (maxHeight - if (online) 360.dp else 432.dp)
+            .coerceIn(200.dp, 560.dp)
         Column(
             modifier = Modifier
                 // align/widthIn before fillMaxSize, or the cap is a no-op.
                 .align(Alignment.TopCenter)
                 .widthIn(max = 560.dp)
                 .fillMaxSize()
-                .verticalScroll(
-                    rememberScrollState(),
-                    enabled = !mapTouching
-                )
                 .padding(horizontal = 22.dp)
-                .padding(top = 12.dp, bottom = 20.dp)
+                .padding(top = 12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -633,174 +636,191 @@ internal fun VenueMapPickerDialog(
                 fontSize = 14.sp,
                 lineHeight = 20.sp
             )
-            if (!online) {
-                Spacer(modifier = Modifier.height(12.dp))
-                MessageRow(
-                    icon = Icons.Filled.WarningAmber,
-                    title = stringResource(R.string.venue_map_offline),
-                    containerColor = BentoMustardSoft,
-                    contentColor = BentoMustardInk
-                )
-            }
             Spacer(modifier = Modifier.height(12.dp))
-
-            Box(
+            Column(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .height(mapHeight)
-                    // Observe touches without consuming them: while
-                    // a finger is down on the map the parent column
-                    // does not scroll.
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent(
-                                    PointerEventPass.Initial
-                                )
-                                mapTouching = event.changes.any { it.pressed }
-                            }
-                        }
-                    }
-                    .clip(RoundedCornerShape(24.dp))
-                    .border(1.dp, BentoBorder, RoundedCornerShape(24.dp))
-                    .background(BentoSurface)
-            ) {
-                AndroidView(
-                    factory = {
-                        // View centre only when there is no pin yet:
-                        // Dhaka at city zoom. No pin is implied.
-                        val start = selected.value
-                        val centre = if (start != null) {
-                            GeoPoint(start.first, start.second)
-                        } else {
-                            GeoPoint(23.8103, 90.4125)
-                        }
-                        val zoom = if (start != null) 16.0 else 12.0
-                        mapView.post {
-                            mapView.controller.setZoom(zoom)
-                            mapView.controller.setCenter(centre)
-                        }
-                        if (!mapView.overlays.contains(myLocationOverlay)) {
-                            mapView.overlays.add(myLocationOverlay)
-                        }
-                        val eventsOverlay = MapEventsOverlay(
-                            object : MapEventsReceiver {
-                                override fun singleTapConfirmedHelper(
-                                    point: GeoPoint
-                                ): Boolean {
-                                    // Manual pin wins over any
-                                    // my-location fix still in flight.
-                                    locationGeneration++
-                                    findingLocation = false
-                                    myLocationOverlay.disableMyLocation()
-                                    selected.value = point.latitude to point.longitude
-                                    return true
-                                }
-
-                                override fun longPressHelper(
-                                    point: GeoPoint
-                                ): Boolean {
-                                    locationGeneration++
-                                    findingLocation = false
-                                    myLocationOverlay.disableMyLocation()
-                                    selected.value = point.latitude to point.longitude
-                                    return true
-                                }
-                            }
-                        )
-                        if (!mapView.overlays.contains(eventsOverlay)) {
-                            // First, so taps reach it before the marker.
-                            mapView.overlays.add(0, eventsOverlay)
-                        }
-                        mapView
-                    },
-                    update = { view ->
-                        syncPinMarker(view, marker, selected.value)
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-                OsmAttribution(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(10.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BentoIconChip(
-                        icon = Icons.Filled.Place,
-                        containerColor = BentoTealSoft,
-                        contentColor = BentoTeal
+                    .verticalScroll(
+                        rememberScrollState(),
+                        enabled = !mapTouching
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        val pin = selected.value
-                        Text(
-                            if (pin != null) {
-                                venueCoordinatesText(pin.first, pin.second)
+            ) {
+                if (!online) {
+                    MessageRow(
+                        icon = Icons.Filled.WarningAmber,
+                        title = stringResource(R.string.venue_map_offline),
+                        containerColor = BentoMustardSoft,
+                        contentColor = BentoMustardInk
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(mapHeight)
+                        // Observe touches without consuming them: while
+                        // a finger is down on the map the parent column
+                        // does not scroll.
+                        .pointerInput(Unit) {
+                            // Reset in finally as well as on release: if
+                            // this scope is cancelled (pointer cancel,
+                            // dialog closing mid-touch) mapTouching must
+                            // not stick true and leave the column
+                            // unscrollable for the rest of the session.
+                            try {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(
+                                            PointerEventPass.Initial
+                                        )
+                                        mapTouching =
+                                            event.type != PointerEventType.Release &&
+                                                event.changes.any { it.pressed }
+                                    }
+                                }
+                            } finally {
+                                mapTouching = false
+                            }
+                        }
+                        .clip(RoundedCornerShape(24.dp))
+                        .border(1.dp, BentoBorder, RoundedCornerShape(24.dp))
+                        .background(BentoSurface)
+                ) {
+                    AndroidView(
+                        factory = {
+                            // View centre only when there is no pin yet:
+                            // Dhaka at city zoom. No pin is implied.
+                            val start = selected.value
+                            val centre = if (start != null) {
+                                GeoPoint(start.first, start.second)
                             } else {
-                                stringResource(R.string.venue_map_no_pin)
-                            },
-                            color = BentoInk,
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Bold
+                                GeoPoint(23.8103, 90.4125)
+                            }
+                            val zoom = if (start != null) 16.0 else 12.0
+                            mapView.post {
+                                mapView.controller.setZoom(zoom)
+                                mapView.controller.setCenter(centre)
+                            }
+                            if (!mapView.overlays.contains(myLocationOverlay)) {
+                                mapView.overlays.add(myLocationOverlay)
+                            }
+                            val eventsOverlay = MapEventsOverlay(
+                                object : MapEventsReceiver {
+                                    override fun singleTapConfirmedHelper(
+                                        point: GeoPoint
+                                    ): Boolean {
+                                        // Manual pin wins over any
+                                        // my-location fix still in flight.
+                                        locationGeneration++
+                                        findingLocation = false
+                                        myLocationOverlay.disableMyLocation()
+                                        selected.value = point.latitude to point.longitude
+                                        return true
+                                    }
+
+                                    override fun longPressHelper(
+                                        point: GeoPoint
+                                    ): Boolean {
+                                        locationGeneration++
+                                        findingLocation = false
+                                        myLocationOverlay.disableMyLocation()
+                                        selected.value = point.latitude to point.longitude
+                                        return true
+                                    }
+                                }
+                            )
+                            if (!mapView.overlays.contains(eventsOverlay)) {
+                                // First, so taps reach it before the marker.
+                                mapView.overlays.add(0, eventsOverlay)
+                            }
+                            mapView
+                        },
+                        update = { view ->
+                            syncPinMarker(view, marker, selected.value)
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    OsmAttribution(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(10.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BentoIconChip(
+                            icon = Icons.Filled.Place,
+                            containerColor = BentoTealSoft,
+                            contentColor = BentoTeal
                         )
-                        when {
-                            findingLocation -> Text(
-                                stringResource(R.string.venue_map_finding_location),
-                                color = TextMuted,
-                                fontSize = 13.sp,
-                                lineHeight = 17.sp
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            val pin = selected.value
+                            Text(
+                                if (pin != null) {
+                                    venueCoordinatesText(pin.first, pin.second)
+                                } else {
+                                    stringResource(R.string.venue_map_no_pin)
+                                },
+                                color = BentoInk,
+                                fontSize = 15.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold
                             )
-                            locationMessageRes != null -> Text(
-                                stringResource(locationMessageRes!!),
-                                color = BentoMustardInk,
-                                fontSize = 13.sp,
-                                lineHeight = 17.sp
-                            )
-                            areaLookupPending && pin != null -> Text(
-                                stringResource(
-                                    R.string.venue_map_area_lookup_pending
-                                ),
-                                color = TextMuted,
-                                fontSize = 13.sp,
-                                lineHeight = 17.sp
-                            )
-                            suggestedArea != null -> {
-                                Text(
+                            when {
+                                findingLocation -> Text(
+                                    stringResource(R.string.venue_map_finding_location),
+                                    color = TextMuted,
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp
+                                )
+                                locationMessageRes != null -> Text(
+                                    stringResource(locationMessageRes!!),
+                                    color = BentoMustardInk,
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp
+                                )
+                                areaLookupPending && pin != null -> Text(
                                     stringResource(
-                                        R.string.venue_map_suggested_area,
-                                        suggestedArea!!
+                                        R.string.venue_map_area_lookup_pending
                                     ),
                                     color = TextMuted,
                                     fontSize = 13.sp,
                                     lineHeight = 17.sp
                                 )
-                                Text(
-                                    stringResource(R.string.venue_map_suggestion_note),
+                                suggestedArea != null -> {
+                                    Text(
+                                        stringResource(
+                                            R.string.venue_map_suggested_area,
+                                            suggestedArea!!
+                                        ),
+                                        color = TextMuted,
+                                        fontSize = 13.sp,
+                                        lineHeight = 17.sp
+                                    )
+                                    Text(
+                                        stringResource(R.string.venue_map_suggestion_note),
+                                        color = TextMuted,
+                                        fontSize = 13.sp,
+                                        lineHeight = 17.sp
+                                    )
+                                }
+                                areaLookupDone && pin != null -> Text(
+                                    stringResource(R.string.venue_map_no_area_found),
                                     color = TextMuted,
                                     fontSize = 13.sp,
                                     lineHeight = 17.sp
                                 )
                             }
-                            areaLookupDone && pin != null -> Text(
-                                stringResource(R.string.venue_map_no_area_found),
-                                color = TextMuted,
-                                fontSize = 13.sp,
-                                lineHeight = 17.sp
-                            )
                         }
                     }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    // Cancel lives in the fixed bottom bar, not here:
+                    // inside the scroll column it could sit below the
+                    // fold. My location stays with the pin it acts on.
                     TextButton(onClick = { centreOnMyLocation(dropPin = true) }) {
                         Icon(
                             Icons.Filled.MyLocation,
@@ -817,34 +837,62 @@ internal fun VenueMapPickerDialog(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    TextButton(onClick = onDismiss) {
-                        Text(
-                            stringResource(R.string.common_cancel),
-                            color = TextSecondary,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            BentoButton(
-                text = stringResource(R.string.venue_map_confirm),
-                onClick = {
-                    val pin = selected.value
-                    if (pin != null) {
-                        onConfirm(pin.first, pin.second, suggestedArea)
-                    }
-                },
-                // Confirm waits for the area lookup (bounded by
-                // its timeout) so the suggestion is never silently
-                // dropped by a fast tap.
-                enabled = selected.value != null && !areaLookupPending,
-                containerColor = BentoTeal,
-                contentColor = BentoOnTile
-            )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+            // Fixed bottom bar, outside the scroll column: confirm
+            // and cancel are always on screen, above the gesture
+            // bar (safeDrawingPadding on the container plus this
+            // bar's own bottom padding), never below the fold and
+            // never overlapped by the map's AndroidView, which is
+            // confined to the scroll column above.
+            HorizontalDivider(color = BentoBorder)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 16.dp)
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        stringResource(R.string.common_cancel),
+                        color = TextSecondary,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                BentoButton(
+                    // No pin yet: the disabled button says so,
+                    // instead of looking tappable and doing nothing.
+                    text = stringResource(
+                        if (selected.value != null) {
+                            R.string.venue_map_confirm
+                        } else {
+                            R.string.venue_map_no_pin
+                        }
+                    ),
+                    onClick = {
+                        val pin = selected.value
+                        if (pin != null) {
+                            // suggestedArea is null while the lookup
+                            // is still pending: confirm with the pin
+                            // alone rather than blocking on it.
+                            onConfirm(pin.first, pin.second, suggestedArea)
+                        }
+                    },
+                    // Enabled as soon as a pin exists. The area
+                    // lookup (up to ~8.6s with its debounce) only
+                    // fills the pin card; gating confirm on it made
+                    // "Use this place" look unclickable after a tap.
+                    enabled = selected.value != null,
+                    containerColor = BentoTeal,
+                    contentColor = BentoOnTile,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
       }
     }
