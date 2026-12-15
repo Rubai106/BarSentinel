@@ -6,7 +6,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Room database (spec §13), version 7. Schema export is on and the
+ * Room database (spec §13), version 8. Schema export is on and the
  * build passes room.schemaLocation to KSP (app/schemas), but no
  * generated schema JSON is committed yet — app/schemas holds only
  * .gitkeep, and the JSON can only be produced by a real Room/KSP
@@ -27,9 +27,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * MIGRATION_5_6 appends after it — the same positions as the
  * entity. The v6 columns are nullable REAL with no default,
  * matching the entity's Double? fields with no defaultValue.
- * MIGRATION_6_7 appends envelopes.isPractice INTEGER NOT NULL
- * DEFAULT 0 as the last column, matching EnvelopeEntity's last
- * field with @ColumnInfo(defaultValue = "0").
+ * MIGRATION_6_7 appended envelopes.isPractice INTEGER NOT NULL
+ * DEFAULT 0 as the last column; MIGRATION_7_8 recreates envelopes
+ * without it (practice mode removed, Direction A redesign), so the
+ * v8 table is the v7 table minus that last column, with the same
+ * primary key and the same ownerId/buddyId indices Room generates
+ * for EnvelopeEntity.
  *
  * Migrations are additive where possible; the timeline hash chain and
  * vault must survive every upgrade intact (v5 never touches
@@ -50,7 +53,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         IncidentRecordEntity::class,
         VenueNoteEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class BarSentinelDatabase : RoomDatabase() {
@@ -183,6 +186,105 @@ abstract class BarSentinelDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE envelopes ADD COLUMN isPractice INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
+        /**
+         * v7 -> v8 (15 Dec 2026, practice mode removed): envelopes
+         * loses isPractice. Practice plans go with it — every row
+         * with isPractice = 1 is deleted, with its dependent rows
+         * in timeline_events, compiler_inputs, precautions,
+         * acceptances, check_ins, outbox_messages, evidence_items
+         * and incident_records, and venue notes linked to one are
+         * unlinked (the notes stay). Real plans are copied across
+         * column for column; their timeline hash chains and vault
+         * rows are untouched.
+         *
+         * compiler_inputs/precautions are kept, not dropped: the
+         * envelope detail still reads the stored precautions as
+         * the plan's protocol, the extend guard reads the stored
+         * answers, and export carries both.
+         *
+         * Residuals a migration cannot reach: evidence FILES the
+         * deleted practice evidence rows named stay on disk (the
+         * vault orphan sweep removes unreferenced files), and
+         * per-envelope SharedPreferences entries for a practice
+         * plan (chain-head anchor, sharing switch, proposal ids)
+         * stay until the account wipe clears them — they name an
+         * envelope that no longer exists and read as absent.
+         * The builder must register this migration
+         * (AppContainer.addMigrations) or Room will refuse the
+         * upgrade.
+         */
+        val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val practiceIds =
+                    "(SELECT id FROM envelopes WHERE isPractice = 1)"
+                // Venue notes pointing at a practice plan (or at an
+                // incident on one) are unlinked, never deleted.
+                db.execSQL(
+                    "UPDATE venue_notes SET linkKind = '', linkedId = NULL " +
+                        "WHERE linkedId IN " + practiceIds
+                )
+                // Dependent rows first, children before envelopes.
+                listOf(
+                    "timeline_events", "compiler_inputs", "precautions",
+                    "acceptances", "check_ins", "outbox_messages",
+                    "evidence_items", "incident_records"
+                ).forEach { table ->
+                    db.execSQL(
+                        "DELETE FROM " + table +
+                            " WHERE envelopeId IN " + practiceIds
+                    )
+                }
+                // Recreate envelopes without isPractice. Column
+                // order, types, nullability, primary key and index
+                // names match EnvelopeEntity exactly, so a migrated
+                // database and a fresh v8 install describe the same
+                // schema to Room.
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `envelopes_new` (" +
+                        "`id` TEXT NOT NULL, " +
+                        "`ownerId` TEXT NOT NULL, " +
+                        "`version` INTEGER NOT NULL, " +
+                        "`status` TEXT NOT NULL, " +
+                        "`type` TEXT NOT NULL, " +
+                        "`venueCategory` TEXT NOT NULL, " +
+                        "`areaLabel` TEXT NOT NULL, " +
+                        "`startEpochMillis` INTEGER NOT NULL, " +
+                        "`expectedEndEpochMillis` INTEGER NOT NULL, " +
+                        "`intervalMinutes` INTEGER NOT NULL, " +
+                        "`graceMinutes` INTEGER NOT NULL, " +
+                        "`tier` TEXT NOT NULL, " +
+                        "`rulesetVersion` TEXT NOT NULL, " +
+                        "`buddyId` TEXT, " +
+                        "`secondContactId` TEXT, " +
+                        "`createdAtEpochMillis` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`, `version`))"
+                )
+                db.execSQL(
+                    "INSERT INTO envelopes_new (" +
+                        "id, ownerId, version, status, type, venueCategory, " +
+                        "areaLabel, startEpochMillis, expectedEndEpochMillis, " +
+                        "intervalMinutes, graceMinutes, tier, rulesetVersion, " +
+                        "buddyId, secondContactId, createdAtEpochMillis) " +
+                        "SELECT id, ownerId, version, status, type, " +
+                        "venueCategory, areaLabel, startEpochMillis, " +
+                        "expectedEndEpochMillis, intervalMinutes, " +
+                        "graceMinutes, tier, rulesetVersion, buddyId, " +
+                        "secondContactId, createdAtEpochMillis " +
+                        "FROM envelopes WHERE isPractice = 0"
+                )
+                db.execSQL("DROP TABLE envelopes")
+                db.execSQL("ALTER TABLE envelopes_new RENAME TO envelopes")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_envelopes_ownerId` " +
+                        "ON `envelopes` (`ownerId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_envelopes_buddyId` " +
+                        "ON `envelopes` (`buddyId`)"
                 )
             }
         }

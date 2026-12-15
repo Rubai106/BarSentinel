@@ -73,18 +73,6 @@ class ChainHeadAnchor(context: Context) {
             .commit()
     }
 
-    /**
-     * Deletes one envelope's head — used when a practice plan is
-     * deleted whole (events included), so no anchor is left pointing
-     * at a chain that no longer exists.
-     */
-    fun remove(envelopeId: String) {
-        prefs.edit()
-            .remove("$envelopeId:sequence")
-            .remove("$envelopeId:hash")
-            .commit()
-    }
-
     /** Deletes every stored head — used by Settings "Delete my data" so no anchor survives a wipe. */
     fun clearAll() {
         prefs.edit().clear().commit()

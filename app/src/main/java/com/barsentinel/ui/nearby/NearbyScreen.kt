@@ -1266,8 +1266,8 @@ private fun NearbyTile(
 
 @Composable
 private fun bandLabel(band: NearbyAdvocates.DistanceBand): String = when (band) {
-    NearbyAdvocates.DistanceBand.WITHIN_1_KM -> stringResource(R.string.nearby_band_within_1)
-    NearbyAdvocates.DistanceBand.KM_1_TO_5 -> stringResource(R.string.nearby_band_1_5)
-    NearbyAdvocates.DistanceBand.KM_5_TO_20 -> stringResource(R.string.nearby_band_5_20)
+    NearbyAdvocates.DistanceBand.WITHIN_2_KM -> stringResource(R.string.nearby_band_within_2)
+    NearbyAdvocates.DistanceBand.KM_2_TO_5 -> stringResource(R.string.nearby_band_2_5)
+    NearbyAdvocates.DistanceBand.KM_5_TO_10 -> stringResource(R.string.nearby_band_5_10)
 }
 

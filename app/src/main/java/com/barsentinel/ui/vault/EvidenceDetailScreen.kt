@@ -91,7 +91,6 @@ import com.barsentinel.ui.components.EyebrowLabel
 import com.barsentinel.ui.components.FactRow
 import com.barsentinel.ui.components.LoadingRow
 import com.barsentinel.ui.components.MessageRow
-import com.barsentinel.ui.components.PracticePill
 import com.barsentinel.ui.theme.BentoBrickSoft
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -298,10 +297,9 @@ class EvidenceDetailViewModel(
     }
 
     /**
-     * Re-attach to another of the advocate's real envelopes, or unfile
-     * it. Practice plans are never targets (real evidence must not
-     * land on a rehearsal), and the target is re-read fresh so a
-     * stale list cannot attach to another account's plan.
+     * Re-attach to another of the advocate's envelopes, or unfile
+     * it. The target is re-read fresh so a stale list cannot attach
+     * to another account's plan.
      */
     fun reassign(envelopeId: String) {
         val item = _state.value.item ?: return
@@ -314,7 +312,7 @@ class EvidenceDetailViewModel(
                 val fresh = envelopeDao?.let {
                     runCatching { it.getLatestVersion(envelopeId) }.getOrNull()
                 }
-                fresh != null && fresh.ownerId == uid && !fresh.isPractice
+                fresh != null && fresh.ownerId == uid
             }
             if (!targetOk) {
                 _state.update {
@@ -482,13 +480,6 @@ fun EvidenceDetailScreen(
                                     lineHeight = 17.sp
                                 )
                             }
-                            if (state.envelopes.firstOrNull {
-                                    it.id == item.envelopeId
-                                }?.isPractice == true
-                            ) {
-                                Spacer(modifier = Modifier.width(10.dp))
-                                PracticePill()
-                            }
                         }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
@@ -627,25 +618,11 @@ fun EvidenceDetailScreen(
                             )
                         }
                     }
-                    val realEnvelopes = state.envelopes.filter { !it.isPractice }
-                    val currentPractice = state.envelopes.firstOrNull {
-                        it.id == item.envelopeId && it.isPractice
-                    }
-                    if (realEnvelopes.isNotEmpty() || currentPractice != null) {
+                    val realEnvelopes = state.envelopes
+                    if (realEnvelopes.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
                         BentoColumnCard(modifier = Modifier.fillMaxWidth()) {
                             EyebrowLabel(stringResource(R.string.flows_evidence_attach_to))
-                            if (currentPractice != null) {
-                                FactRow(
-                                    icon = Icons.Filled.Description,
-                                    title = engagementLabel(currentPractice.type) +
-                                        " · " + currentPractice.areaLabel +
-                                        " · " + stringResource(R.string.practice_badge),
-                                    subtitle = statusLabel(currentPractice.status),
-                                    value = stringResource(R.string.common_selected),
-                                    showDivider = true
-                                )
-                            }
                             FactRow(
                                 icon = Icons.Filled.Folder,
                                 title = stringResource(R.string.flows_evidence_unfiled),

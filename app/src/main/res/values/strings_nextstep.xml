@@ -9,11 +9,7 @@
     <string name="plan_detail_loading">Still loading this plan. Wait a moment, then try again.</string>
     <string name="plan_error_send_changed">This plan changed while sending, so the request was taken back and nothing was saved. Check the plan and send again.</string>
     <string name="plan_error_plan_changed">This plan changed just now. Nothing was saved — check it and try again.</string>
-    <string name="plan_error_practice_live">A practice plan is live, and only one plan can be live at a time. Close the practice plan to go live with this one.</string>
-    <string name="plan_close_practice_go_live">Close practice plan and go live</string>
-    <string name="plan_close_practice_go_live_body">The live practice plan will be closed, then this plan goes live. The practice plan and its records stay on this phone.</string>
-    <string name="plan_error_extend_duration">Extending would take this plan over 3 hours, which changes its precautions. Use “Report a change” to revise the plan instead.</string>
-    <string name="plan_practice_delete_failed">The practice plan could not be fully deleted. Some records or evidence files may still be on this phone.</string>
+    <string name="plan_error_extend_duration">Extending would take this plan over 3 hours, which changes its precautions, so it cannot be extended.</string>
     <string name="plan_no_action_needed">Nothing for you to do now. You can choose someone else if they do not answer.</string>
     <string name="plan_send_again_to">Send again to %1$s</string>
     <string name="plan_blocked_required_acceptance">This plan cannot go live until your buddy accepts this version.</string>
@@ -29,6 +25,4 @@
     <string name="plan_close_confirm_title">Close this plan?</string>
     <string name="plan_close_confirm_body">The plan will be closed and your buddy will see it as closed. This cannot be undone.</string>
     <string name="plan_close_confirm_live_body">This plan is live. Closing it stops check-ins and location sharing, and your buddy will see it as closed. This cannot be undone.</string>
-    <string name="plan_practice_delete_confirm_title">Delete this practice plan?</string>
-    <string name="plan_practice_delete_confirm_body">This deletes the practice plan and everything recorded under it on this phone: its records, check-ins, timeline, evidence files and any incident report. This cannot be undone.</string>
 </resources>

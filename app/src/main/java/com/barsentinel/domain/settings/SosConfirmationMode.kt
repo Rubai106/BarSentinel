@@ -6,9 +6,9 @@ package com.barsentinel.domain.settings
  * value is normalised and tested here and [SettingsStore] only persists
  * the result.
  *
- *   "hold" — press and hold the button for 3 seconds (default,
+ *   "hold" — press and hold the button for 3 seconds (
  *   recommended: harder to start by accident).
- *   "tap"  — a single tap starts SOS.
+ *   "tap"  — a single tap starts SOS (default; countdown still cancels).
  *
  * The mode only changes the way in. Either way SOS still goes through
  * the device-auth gate, the cancel window, and the same sending — see
@@ -16,17 +16,17 @@ package com.barsentinel.domain.settings
  */
 object SosConfirmationMode {
 
-    /** Press and hold for 3 seconds. The default. */
+    /** Press and hold for 3 seconds. */
     const val HOLD = "hold"
 
-    /** A single tap. */
+    /** A single tap. The default. */
     const val TAP = "tap"
 
     /** The default mode, used when nothing is stored yet. */
-    const val DEFAULT = HOLD
+    const val DEFAULT = TAP
 
-    /** Anything that is not exactly "tap" is the hold mode. */
-    fun normalize(raw: String?): String = if (raw == TAP) TAP else HOLD
+    /** Explicit "hold" stays hold; unset/unknown falls back to tap. */
+    fun normalize(raw: String?): String = if (raw == HOLD) HOLD else TAP
 
     /** True when the stored value means a single tap starts SOS. */
     fun isTap(raw: String?): Boolean = normalize(raw) == TAP

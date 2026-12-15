@@ -10,10 +10,7 @@
     <string name="home_sos_what_title">What SOS does when armed</string>
     <string name="home_sos_chip_confirm">You confirm first</string>
     <string name="home_sos_chip_sms">Texts buddy + contacts</string>
-    <string name="home_sos_chip_sms_practice">Texts only you</string>
     <string name="home_sos_chip_location">Shares location</string>
     <string name="home_sos_chip_recording">Records to vault</string>
     <string name="home_sos_chip_999">999 dialler</string>
-    <string name="home_sos_practice_ready_hint">Practice SOS is armed. It opens the real flow — nobody else is contacted.</string>
-    <string name="home_sos_practice_proposed_hint">This practice plan isn\'t live yet, so practice SOS isn\'t armed. Send it to the practice buddy and go live.</string>
 </resources>

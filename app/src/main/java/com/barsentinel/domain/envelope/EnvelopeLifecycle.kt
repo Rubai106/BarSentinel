@@ -85,7 +85,7 @@ object EnvelopeLifecycle {
 }
 
 /**
- * Schedule/area validation shared by the wizard and the revision save,
+ * Schedule/area validation for a plan's schedule and area label,
  * so a plan can never be stored with a backwards, already-finished or
  * implausibly long schedule, or an area label long enough to be an
  * exact address (the buddy sees this exact text on the proposal).

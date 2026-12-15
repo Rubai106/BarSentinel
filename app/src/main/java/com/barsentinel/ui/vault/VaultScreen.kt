@@ -82,7 +82,6 @@ import com.barsentinel.ui.components.BentoPill
 import com.barsentinel.ui.components.BentoButton
 import com.barsentinel.ui.components.BentoIconChip
 import com.barsentinel.ui.components.BentoCard
-import com.barsentinel.ui.components.PracticePill
 import com.barsentinel.ui.theme.BentoOnTile
 import com.barsentinel.ui.theme.BentoOnTileMuted
 import com.barsentinel.ui.theme.BentoBorder
@@ -328,11 +327,10 @@ class VaultViewModel(
         _state.update { it.copy(isSaving = true) }
         return try {
             val now = System.currentTimeMillis()
-            // Attach to the real escalating plan first (evidence
-            // gathered during SOS belongs to it), then real live,
-            // then real proposed. Practice plans are skipped: a
-            // rehearsal must never collect real evidence.
-            val envelopes = _state.value.envelopes.filter { !it.isPractice }
+            // Attach to the escalating plan first (evidence
+            // gathered during SOS belongs to it), then live, then
+            // proposed.
+            val envelopes = _state.value.envelopes
             val envelopeId = envelopes.firstOrNull { it.status == "ESCALATING" }?.id
                 ?: envelopes.firstOrNull { it.status == "LIVE" }?.id
                 ?: envelopes.firstOrNull { it.status == "PROPOSED" }?.id
@@ -642,9 +640,6 @@ fun VaultScreen(
                             EvidenceTile(
                                 item = item,
                                 envelopeLabel = vaultEnvelopeLabel(item, state.envelopes),
-                                isPractice = state.envelopes.firstOrNull {
-                                    it.id == item.envelopeId
-                                }?.isPractice == true,
                                 onClick = { onOpenEvidence(item.id) }
                             )
                         }
@@ -665,7 +660,6 @@ fun VaultScreen(
 private fun EvidenceTile(
     item: EvidenceItemEntity,
     envelopeLabel: String,
-    isPractice: Boolean = false,
     onClick: () -> Unit
 ) {
     val containerColor = when (item.type) {
@@ -742,10 +736,6 @@ private fun EvidenceTile(
                     fontSize = 12.sp,
                     lineHeight = 16.sp
                 )
-            }
-            if (isPractice) {
-                Spacer(modifier = Modifier.width(10.dp))
-                PracticePill()
             }
         }
         Spacer(modifier = Modifier.height(12.dp))

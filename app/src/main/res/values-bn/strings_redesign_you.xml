@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="you_shake_sos">ঝাঁকিয়ে SOS</string>
+    <string name="you_shake_sos_hint">SOS খুলতে ফোনটি জোরে তিনবার ঝাঁকান। আপনি নিশ্চিত না করা পর্যন্ত কিছু পাঠানো হয় না। চালু থাকলে ব্যাটারি খরচ হয়; কিছু ফোন ব্যাকগ্রাউন্ডে এটি বন্ধ করে দিতে পারে।</string>
+    <string name="you_widget_hint">অ্যাপ না খুলে এক ট্যাপে SOS পেতে হোম স্ক্রিনে BarSentinel SOS উইজেট যোগ করুন।</string>
+</resources>

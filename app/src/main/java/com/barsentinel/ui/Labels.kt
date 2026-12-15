@@ -5,8 +5,7 @@ import androidx.compose.ui.res.stringResource
 import com.barsentinel.R
 import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.EvidenceItemEntity
-import com.barsentinel.domain.compiler.IntervalConflict
-import com.barsentinel.domain.compiler.Precaution
+import com.barsentinel.data.local.PrecautionEntity
 import com.barsentinel.domain.profile.ProfileValidationError
 import com.barsentinel.domain.settings.SettingsValidationError
 import java.util.Locale
@@ -85,7 +84,6 @@ fun eventTypeLabel(type: String): String = when (type) {
     "SOS" -> stringResource(R.string.event_sos)
     "BUDDY_CHANGED" -> stringResource(R.string.event_buddy_changed)
     "EXPIRED" -> stringResource(R.string.event_expired)
-    "PRACTICE_ACCEPTED" -> stringResource(R.string.practice_event_accepted)
     else -> prettyStoredName(type)
 }
 
@@ -114,49 +112,22 @@ fun incidentCategoryLabel(category: String): String = when (category) {
     else -> category
 }
 
-/** A changed-field word from the invalidation diff ("engagement type", "venue", …). */
-@Composable
-fun changedFieldLabel(field: String): String = when (field) {
-    "engagement type" -> stringResource(R.string.field_engagement_type)
-    "venue" -> stringResource(R.string.field_venue)
-    "time" -> stringResource(R.string.field_time)
-    "duration" -> stringResource(R.string.field_duration)
-    "company" -> stringResource(R.string.field_company)
-    "counterparty" -> stringResource(R.string.field_counterparty)
-    "travel" -> stringResource(R.string.field_travel)
-    "connectivity" -> stringResource(R.string.field_connectivity)
-    "buddy" -> stringResource(R.string.field_buddy)
-    "area" -> stringResource(R.string.field_area)
-    "schedule" -> stringResource(R.string.field_schedule)
-    else -> field
-}
-
 /** Short label for where a vault item is attached, or that it is not attached yet. */
 @Composable
 fun vaultEnvelopeLabel(item: EvidenceItemEntity, envelopes: List<EnvelopeEntity>): String {
     if (item.envelopeId == "unfiled") return stringResource(R.string.vault_unfiled)
     val envelope = envelopes.firstOrNull { it.id == item.envelopeId }
     if (envelope == null) return stringResource(R.string.vault_envelope_short, item.envelopeId.take(8))
-    val base = "${engagementLabel(envelope.type)} · ${envelope.areaLabel} · ${statusLabel(envelope.status)}"
-    return if (envelope.isPractice) {
-        "$base · ${stringResource(R.string.practice_badge)}"
-    } else {
-        base
-    }
+    return "${engagementLabel(envelope.type)} · ${envelope.areaLabel} · ${statusLabel(envelope.status)}"
 }
 
-/** Label for an evidence item's envelope, practice plans named as practice. */
+/** Label for an evidence item's envelope. */
 @Composable
 fun evidenceEnvelopeLabel(item: EvidenceItemEntity, envelopes: List<EnvelopeEntity>): String {
     if (item.envelopeId == "unfiled") return stringResource(R.string.vault_unfiled)
     val envelope = envelopes.firstOrNull { it.id == item.envelopeId }
         ?: return stringResource(R.string.vault_envelope_short, item.envelopeId.take(8))
-    val base = "${engagementLabel(envelope.type)} · ${envelope.areaLabel} · ${statusLabel(envelope.status)}"
-    return if (envelope.isPractice) {
-        "$base · ${stringResource(R.string.practice_badge)}"
-    } else {
-        base
-    }
+    return "${engagementLabel(envelope.type)} · ${envelope.areaLabel} · ${statusLabel(envelope.status)}"
 }
 
 /** "FIRST_VISIT" -> "First visit": the old English-only fallback for unknown codes. */
@@ -168,13 +139,13 @@ private fun prettyStoredName(raw: String): String {
 }
 
 /**
- * A precaution's action wording, mapped from its rule ID. The compiler
- * returns IDs (plus args), never English; mapping by ID here also
- * repairs rows stored by older builds, whose action column holds English
- * text — the stored text is only a fallback for an unknown rule ID.
+ * A stored precaution's action wording, mapped from its rule ID.
+ * Mapping by ID here also repairs rows stored by older builds, whose
+ * action column holds English text — the stored text is only a
+ * fallback for an unknown rule ID.
  */
 @Composable
-fun precautionActionLabel(precaution: Precaution): String = when (precaution.ruleId) {
+fun precautionActionLabel(precaution: PrecautionEntity): String = when (precaution.ruleId) {
     "R-01" -> stringResource(R.string.rule_r01_action)
     "R-02" -> stringResource(R.string.rule_r02_action)
     "R-03" -> stringResource(R.string.rule_r03_action)
@@ -191,13 +162,17 @@ fun precautionActionLabel(precaution: Precaution): String = when (precaution.rul
 }
 
 /**
- * A precaution's trigger wording ("because …"), mapped from its rule ID
- * the same way as [precautionActionLabel]. R-08's connectivity comes
- * from the precaution's args; for a row stored by an older build (no
- * args, English trigger text) it is read back out of that text.
+ * A stored precaution's trigger wording ("because …"), mapped from
+ * its rule ID the same way as [precautionActionLabel]. R-08's
+ * connectivity is the stored answer for the version ([connectivity]);
+ * for a row stored by an older build (English trigger text) it is
+ * read back out of that text.
  */
 @Composable
-fun precautionTriggerLabel(precaution: Precaution): String = when (precaution.ruleId) {
+fun precautionTriggerLabel(
+    precaution: PrecautionEntity,
+    connectivity: String? = null
+): String = when (precaution.ruleId) {
     "R-01" -> stringResource(R.string.rule_r01_trigger)
     "R-02" -> stringResource(R.string.rule_r02_trigger)
     "R-03" -> stringResource(R.string.rule_r03_trigger)
@@ -206,7 +181,7 @@ fun precautionTriggerLabel(precaution: Precaution): String = when (precaution.ru
     "R-06" -> stringResource(R.string.rule_r06_trigger)
     "R-07" -> stringResource(R.string.rule_r07_trigger)
     "R-08" -> when {
-        precaution.args.firstOrNull() == "UNKNOWN" ||
+        connectivity == "UNKNOWN" ||
             precaution.triggerText.contains("unknown", ignoreCase = true) ->
             stringResource(R.string.rule_r08_trigger_unknown)
         else -> stringResource(R.string.rule_r08_trigger_poor)
@@ -217,26 +192,6 @@ fun precautionTriggerLabel(precaution: Precaution): String = when (precaution.ru
     "R-12" -> stringResource(R.string.rule_r12_trigger)
     else -> precaution.triggerText
 }
-
-/** The interval conflict note, worded from its structured data. */
-@Composable
-fun intervalConflictLabel(conflict: IntervalConflict): String =
-    if (conflict.overriddenRuleIds.isEmpty()) {
-        stringResource(
-            R.string.interval_conflict_default,
-            conflict.intervalMinutes,
-            conflict.winnerRuleId,
-            conflict.baseIntervalMinutes
-        )
-    } else {
-        stringResource(
-            R.string.interval_conflict_rules,
-            conflict.intervalMinutes,
-            conflict.winnerRuleId,
-            conflict.overriddenIntervalMinutes ?: conflict.baseIntervalMinutes,
-            conflict.overriddenRuleIds.joinToString(", ")
-        )
-    }
 
 /**
  * A vault item's stored access log ("Captured … — SOS audio; Viewed …"),
@@ -255,16 +210,6 @@ fun accessLogLabel(raw: String): String {
 
 @Composable
 private fun accessLogSegmentLabel(segment: String): String = when {
-    segment.startsWith("Captured ") && segment.endsWith(" — Practice SOS audio") ->
-        stringResource(
-            R.string.access_captured_practice_sos_audio,
-            segment.removePrefix("Captured ").removeSuffix(" — Practice SOS audio")
-        )
-    segment.startsWith("Captured ") && segment.endsWith(" — Practice SOS video") ->
-        stringResource(
-            R.string.access_captured_practice_sos_video,
-            segment.removePrefix("Captured ").removeSuffix(" — Practice SOS video")
-        )
     segment.startsWith("Captured ") && segment.endsWith(" — SOS audio") ->
         stringResource(
             R.string.access_captured_sos_audio,

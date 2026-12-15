@@ -148,22 +148,6 @@ fun BuddyScreen(
                 .padding(horizontal = 22.dp)
                 .padding(top = 14.dp, bottom = 24.dp)
         ) {
-            Text(
-                stringResource(R.string.nav_buddy),
-                color = BentoInk,
-                fontSize = 30.sp,
-                lineHeight = 34.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                stringResource(R.string.buddy14_subtitle),
-                color = TextMuted,
-                fontSize = 14.sp,
-                lineHeight = 19.sp
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-
             WatchingYouHero(homeState)
             Spacer(modifier = Modifier.height(22.dp))
 

@@ -11,10 +11,10 @@
     <string name="nearby_open_profile">Open Profile</string>
     <string name="nearby_find">Find advocates near me</string>
     <string name="nearby_searching">Looking for advocates near you…</string>
-    <string name="nearby_empty_body">Nobody discoverable is within 20 km right now. As more advocates join and turn on discoverability, they will appear here.</string>
-    <string name="nearby_band_within_1">Within 1 km</string>
-    <string name="nearby_band_1_5">1–5 km away</string>
-    <string name="nearby_band_5_20">5–20 km away</string>
+    <string name="nearby_empty_body">Nobody discoverable is within 10 km right now. As more advocates join and turn on discoverability, they will appear here.</string>
+    <string name="nearby_band_within_2">Within 2 km</string>
+    <string name="nearby_band_2_5">2–5 km away</string>
+    <string name="nearby_band_5_10">5–10 km away</string>
     <string name="nearby_self_declared">Self-declared details, not verified by the Bar Council.</string>
     <string name="nearby_call">Call</string>
     <string name="nearby_message">Message</string>
@@ -46,7 +46,7 @@
     <string name="nearby_remove_timeout_still_on">That took too long and your listing is still there, so you are still discoverable. Try again.</string>
     <string name="nearby_timeout_unknown_phone_on">That took too long and we could not confirm the result. Your number may still be shown — check this screen again in a moment.</string>
     <string name="nearby_timeout_unknown_phone_off">That took too long and we could not confirm your number was removed. It may still be shown to nearby advocates — try turning this off again.</string>
-    <string name="nearby_empty_body_capped">No advocates were found in the listings checked, but there were too many listings to check them all, so someone may still be within 20 km. Try searching again later.</string>
+    <string name="nearby_empty_body_capped">No advocates were found in the listings checked, but there were too many listings to check them all, so someone may still be within 10 km. Try searching again later.</string>
     <string name="nearby_results_capped">Showing the first 200 listings in this area — there may be more advocates nearby than are shown here.</string>
     <string name="nearby_no_sms_app">No messaging app found on this phone.</string>
 </resources>

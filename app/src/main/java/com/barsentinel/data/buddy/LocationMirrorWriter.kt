@@ -39,28 +39,24 @@ class LocationMirrorWriter(context: Context) {
     private fun db(): FirebaseFirestore = FirebaseFirestore.getInstance()
 
     /**
-     * Defence in depth: a practice plan's location never leaves the
-     * phone, whoever calls publish. The envelope row is read straight
-     * from the Room database file (this writer has no DAO); a lookup
-     * that cannot prove the plan is real fails closed.
+     * Defence in depth: location is published only for an envelope
+     * this phone actually holds, whoever calls publish. The row is
+     * read straight from the Room database file (this writer has no
+     * DAO); a lookup that cannot prove the plan exists fails closed.
      */
-    private fun isPracticeEnvelope(envelopeId: String): Boolean {
+    private fun isKnownEnvelope(envelopeId: String): Boolean {
         val dbFile = appContext.getDatabasePath("barsentinel.db")
-        if (!dbFile.exists()) return true
+        if (!dbFile.exists()) return false
         return runCatching {
             SQLiteDatabase.openDatabase(
                 dbFile.path, null, SQLiteDatabase.OPEN_READONLY
             ).use { sqlite ->
                 sqlite.rawQuery(
-                    "SELECT isPractice FROM envelopes WHERE id = ? " +
-                        "ORDER BY version DESC LIMIT 1",
+                    "SELECT 1 FROM envelopes WHERE id = ? LIMIT 1",
                     arrayOf(envelopeId)
-                ).use { cursor ->
-                    // No row: not a plan this phone knows — fail closed.
-                    if (!cursor.moveToFirst()) true else cursor.getInt(0) != 0
-                }
+                ).use { cursor -> cursor.moveToFirst() }
             }
-        }.getOrDefault(true)
+        }.getOrDefault(false)
     }
 
     private suspend fun write(block: suspend () -> Unit): Boolean {
@@ -86,7 +82,7 @@ class LocationMirrorWriter(context: Context) {
         graceMinutes: Int? = null
     ): Boolean {
         if (!isConfigured) return false
-        if (isPracticeEnvelope(envelopeId)) return false
+        if (!isKnownEnvelope(envelopeId)) return false
         val generation = guard.capture(envelopeId)
         val fix = currentFix() ?: return false
         return publishFix(envelopeId, fix, advocateUid, status, graceMinutes, generation)
@@ -102,7 +98,7 @@ class LocationMirrorWriter(context: Context) {
         generation: Long = guard.capture(envelopeId)
     ): Boolean {
         if (!isConfigured) return false
-        if (isPracticeEnvelope(envelopeId)) return false
+        if (!isKnownEnvelope(envelopeId)) return false
         if (!guard.isCurrent(envelopeId, generation)) return false
         val payload = LocationSharing.publishPayload(fix).toMutableMap()
         if (fix.accuracyMeters == null) {

@@ -109,8 +109,6 @@ import com.barsentinel.ui.components.MessageRow
 import com.barsentinel.ui.components.FactRow
 import com.barsentinel.ui.components.EmptyState
 import com.barsentinel.ui.components.DisclosureRow
-import com.barsentinel.ui.components.PracticePill
-import com.barsentinel.ui.components.PracticeBanner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -171,7 +169,6 @@ data class IncidentDetailUiState(
     val record: IncidentRecordEntity? = null,
     val envelopeType: String = "",
     val envelopeArea: String = "",
-    val envelopeIsPractice: Boolean = false,
     val evidenceItems: List<EvidenceItemEntity> = emptyList(),
     val isLoading: Boolean = true
 )
@@ -213,8 +210,7 @@ class IncidentDetailViewModel(
                 _state.update {
                     it.copy(
                         envelopeType = latest.type,
-                        envelopeArea = latest.areaLabel,
-                        envelopeIsPractice = latest.isPractice
+                        envelopeArea = latest.areaLabel
                     )
                 }
             }
@@ -302,7 +298,7 @@ fun IncidentsScreen(
             if (showPicker) {
                 EyebrowLabel(stringResource(R.string.incidents_choose))
                 Spacer(modifier = Modifier.height(8.dp))
-                val realEnvelopes = state.envelopes.filter { !it.isPractice }
+                val realEnvelopes = state.envelopes
                 if (realEnvelopes.isEmpty()) {
                     EmptyState(icon = Icons.Filled.Report, title = stringResource(R.string.incidents_no_envelopes))
                 } else {
@@ -458,10 +454,6 @@ fun IncidentsScreen(
                                         else -> BentoSlate
                                     }
                                 )
-                                if (recordEnvelope.isPractice) {
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    PracticePill()
-                                }
                                 }
                             }
                         }
@@ -540,10 +532,6 @@ fun IncidentDetailScreen(
             if (record == null) {
                 MessageRow(icon = Icons.Filled.Report, title = stringResource(R.string.incidents_no_report))
                 return@Column
-            }
-            if (state.envelopeIsPractice) {
-                PracticeBanner()
-                Spacer(modifier = Modifier.height(12.dp))
             }
             // Focal slate tile: what kind of incident, and where.
             BentoColumnCard(
@@ -694,17 +682,8 @@ fun IncidentDetailScreen(
             // strings), so resolve them here in the composable body.
             // Neither the click handler nor the coroutine below is a
             // composable scope and neither can call them.
-            val pdfIsPractice = state.envelopeIsPractice
-            val pdfPracticeBadge = stringResource(R.string.practice_badge)
             val pdfEnvelopeLine = if (state.envelopeType.isNotEmpty()) {
-                val line = "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}"
-                if (pdfIsPractice) {
-                    "${pdfPracticeBadge.uppercase()} · $line"
-                } else {
-                    line
-                }
-            } else if (pdfIsPractice) {
-                pdfPracticeBadge.uppercase()
+                "${engagementLabel(state.envelopeType)} · ${state.envelopeArea}"
             } else {
                 ""
             }
@@ -721,12 +700,9 @@ fun IncidentDetailScreen(
                         try {
                             val labels = IncidentPdfLabels(
                                 title = context.getString(R.string.incident_pdf_title),
-                                sourceNote = if (pdfIsPractice) {
-                                    context.getString(R.string.incident_pdf_practice_note) +
-                                        " " + context.getString(R.string.incident_pdf_source_note)
-                                } else {
-                                    context.getString(R.string.incident_pdf_source_note)
-                                },
+                                sourceNote = context.getString(
+                                    R.string.incident_pdf_source_note
+                                ),
                                 detailsHeading = context.getString(R.string.incident_pdf_details),
                                 categoryLabel = context.getString(R.string.incident_pdf_category),
                                 timeLabel = context.getString(R.string.incident_pdf_time),

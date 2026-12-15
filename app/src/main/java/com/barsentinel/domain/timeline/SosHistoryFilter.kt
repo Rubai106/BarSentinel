@@ -10,8 +10,8 @@ import com.barsentinel.domain.chain.HashChain
  *
  * What the timeline actually records today:
  * - An SOS that was sent is one [TimelineChain.SOS] event. Its payload
- *   detail reads "SOS <category>: N of M texts sent…" ("Practice SOS
- *   <category>: …" for a practice plan), so the category is parsed
+ *   detail reads "SOS <category>: N of M texts sent…", so the
+ *   category is parsed
  *   out of the detail (see [categoryFromPayload]).
  * - An envelope closed after an SOS is a [TimelineChain.CLOSED] event
  *   whose payload status is CLOSED_SOS. The filter therefore reports a
@@ -43,9 +43,7 @@ object SosHistoryFilter {
         val timestampEpochMillis: Long,
         /** SOS category as recorded ("Unsafe", "Medical", "Other"), or "" when unknown. */
         val category: String,
-        val outcome: SosOutcome,
-        /** Practice SOS: labelled in history, never read as a real alert. */
-        val isPractice: Boolean = false
+        val outcome: SosOutcome
     )
 
     enum class SosOutcome {
@@ -61,8 +59,7 @@ object SosHistoryFilter {
      * for that same envelope came before it.
      */
     fun filter(
-        events: List<HashChain.ChainEvent>,
-        practiceEnvelopeIds: Set<String> = emptySet()
+        events: List<HashChain.ChainEvent>
     ): List<SosHistoryEntry> {
         val entries = mutableListOf<SosHistoryEntry>()
         val byEnvelope = events.groupBy { it.envelopeId }
@@ -80,8 +77,7 @@ object SosHistoryFilter {
                             envelopeId = envelopeId,
                             timestampEpochMillis = event.timestampEpochMillis,
                             category = category,
-                            outcome = SosOutcome.FIRED,
-                            isPractice = envelopeId in practiceEnvelopeIds
+                            outcome = SosOutcome.FIRED
                         )
                     }
                     SOS_CANCELLED -> {
@@ -91,8 +87,7 @@ object SosHistoryFilter {
                             envelopeId = envelopeId,
                             timestampEpochMillis = event.timestampEpochMillis,
                             category = category,
-                            outcome = SosOutcome.CANCELLED,
-                            isPractice = envelopeId in practiceEnvelopeIds
+                            outcome = SosOutcome.CANCELLED
                         )
                     }
                     TimelineChain.CLOSED -> {
@@ -101,8 +96,7 @@ object SosHistoryFilter {
                                 envelopeId = envelopeId,
                                 timestampEpochMillis = event.timestampEpochMillis,
                                 category = lastSosCategory,
-                                outcome = SosOutcome.CLOSED,
-                                isPractice = envelopeId in practiceEnvelopeIds
+                                outcome = SosOutcome.CLOSED
                             )
                         }
                     }
@@ -126,11 +120,10 @@ object SosHistoryFilter {
      */
     fun categoryFromPayload(canonicalPayload: String): String {
         val detail = extractDetail(canonicalPayload) ?: return ""
-        val afterSos = when {
-            detail.startsWith("Practice SOS ") ->
-                detail.removePrefix("Practice SOS ")
-            detail.startsWith("SOS ") -> detail.removePrefix("SOS ")
-            else -> return ""
+        val afterSos = if (detail.startsWith("SOS ")) {
+            detail.removePrefix("SOS ")
+        } else {
+            return ""
         }
         val colon = afterSos.indexOf(':')
         if (colon <= 0) return ""

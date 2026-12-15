@@ -40,6 +40,15 @@
     <!-- Live location sharing foreground service (location type). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Shake-to-SOS foreground service (specialUse type, opt-in only):
+         listens to the accelerometer while the advocate has it on,
+         with a persistent notification and a Stop action. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Shake alert opens the SOS screen. Android 14+ grants this
+         automatically only to calling/alarm apps; without the grant
+         the alert is a heads-up notification instead. Nothing is
+         sent by the shake itself either way. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application
         android:name=".BarSentinelApp"
@@ -85,6 +94,32 @@
             android:name=".data.location.LocationSharingService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <!-- Home-screen SOS widget: tap opens the app on the SOS
+             screen (boolean extra "open_sos" on MainActivity).
+             Nothing is sent from the widget itself. -->
+        <receiver
+            android:name=".widget.SosWidgetProvider"
+            android:exported="true"
+            android:label="@string/sos_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sos_widget_info" />
+        </receiver>
+
+        <!-- Shake-to-SOS: opt-in accelerometer listener. A firm shake
+             opens the SOS screen; it never sends anything itself. -->
+        <service
+            android:name=".data.sos.ShakeSosService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Opt-in shake gesture detection that opens the SOS screen for advocate safety" />
+        </service>
     </application>
 
 </manifest>

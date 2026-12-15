@@ -50,7 +50,6 @@ import com.barsentinel.ui.theme.TextSecondary
 import com.barsentinel.ui.components.DisclosureRow
 import com.barsentinel.ui.components.EmptyState
 import com.barsentinel.ui.components.LoadingRow
-import com.barsentinel.ui.components.PracticePill
 
 /**
  * SOS history (completion build, job-list #17). Read-only list of SOS
@@ -120,10 +119,6 @@ fun SosHistoryScreen(onBack: () -> Unit) {
                                         lineHeight = 20.sp,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    if (entry.isPractice) {
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        PracticePill()
-                                    }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         formatLocalTime(entry.timestampEpochMillis),

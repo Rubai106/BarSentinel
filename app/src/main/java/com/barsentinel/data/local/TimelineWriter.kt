@@ -35,7 +35,7 @@ fun HashChain.ChainEvent.toEntity(): TimelineEventEntity = TimelineEventEntity(
  * SharedPreferences is not part of a Room transaction, so updating the
  * anchor inside a transaction could leave it pointing at an event that
  * was rolled back. The caller records the anchor after the transaction
- * commits, from the returned event — see CompileViewModel.savePlan.
+ * commits, from the returned event.
  */
 class TimelineWriter(
     private val timelineDao: TimelineDao

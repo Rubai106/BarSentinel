@@ -50,13 +50,7 @@ class SosHistoryViewModel(
                 }
                 _state.update {
                     it.copy(
-                        entries = SosHistoryFilter.filter(
-                            events,
-                            practiceEnvelopeIds = envelopes
-                                .filter { envelope -> envelope.isPractice }
-                                .map { envelope -> envelope.id }
-                                .toSet()
-                        ),
+                        entries = SosHistoryFilter.filter(events),
                         isLoading = false
                     )
                 }

@@ -1,35 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="plans14_subtitle">Buddies, check-ins and times for every plan.</string>
-    <string name="plans14_new_plan">New plan</string>
-    <string name="plans14_start">Start a plan</string>
-    <string name="plans14_section_live">Live now</string>
-    <string name="plans14_section_upcoming">Upcoming</string>
-    <string name="plans14_section_drafts">Drafts</string>
-    <string name="plans14_section_past">Past plans</string>
-    <string name="plans14_starts">Starts</string>
-    <string name="plans14_ends">Expected end</string>
-    <string name="plans14_interval_grace">Check-in every %1$d min · %2$d min grace</string>
-    <string name="plans14_next_checkin">Next check-in %1$s · in %2$d min</string>
     <string name="plans14_checkin_overdue">Check-in overdue · was due %1$s</string>
-    <string name="plans14_checkins_count">Check-ins: %1$d</string>
-    <string name="plans14_not_sent_title">Not sent to a buddy yet</string>
-    <string name="plans14_not_sent_chosen">Chosen buddy: %1$s · open to send</string>
-    <string name="plans14_not_sent_open">Open this plan to choose a buddy and send it</string>
-    <string name="plans14_buddy_fallback">Buddy</string>
-    <string name="plans14_chip_accepted">Accepted</string>
-    <string name="plans14_chip_waiting">Waiting</string>
-    <string name="plans14_chip_declined">Declined</string>
-    <string name="plans14_buddy_watching">Watching this plan</string>
-    <string name="plans14_buddy_waiting_sub">Sent — waiting for them to accept</string>
-    <string name="plans14_buddy_declined_sub">Declined — open to choose another buddy</string>
-    <string name="plans14_buddy_on_plan">Buddy on this plan</string>
-    <string name="plans14_no_buddy_title">No buddy on this plan</string>
-    <string name="plans14_no_buddy_sub">Open to add one</string>
-    <string name="plans14_empty_title">No plans yet</string>
-    <string name="plans14_empty_body">Make a plan before you go, so your buddy knows where you will be and when you will check in.</string>
-    <string name="plans14_empty_step1">Add the area and times</string>
-    <string name="plans14_empty_step2">Send it to a buddy to accept</string>
-    <string name="plans14_empty_step3">Check in while the plan is live</string>
     <string name="common_ok">OK</string>
 </resources>

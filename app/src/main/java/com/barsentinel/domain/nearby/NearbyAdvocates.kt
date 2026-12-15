@@ -34,7 +34,7 @@ object NearbyAdvocates {
     const val STALE_AFTER_MILLIS = 24L * 60L * 60L * 1000L
 
     /** "Nearby" means within this radius; farther listings are hidden. */
-    const val MAX_DISTANCE_KM = 20.0
+    const val MAX_DISTANCE_KM = 10.0
 
     /**
      * Field caps, exactly the Firestore rules' caps for
@@ -97,9 +97,9 @@ object NearbyAdvocates {
 
     /** How far away a listing is shown as being. Bands, never metres. */
     enum class DistanceBand {
-        WITHIN_1_KM,
-        KM_1_TO_5,
-        KM_5_TO_20
+        WITHIN_2_KM,
+        KM_2_TO_5,
+        KM_5_TO_10
     }
 
     /** A listing plus its locally computed distance, ready to show. */
@@ -110,9 +110,9 @@ object NearbyAdvocates {
     )
 
     fun bandFor(distanceKm: Double): DistanceBand? = when {
-        distanceKm < 1.0 -> DistanceBand.WITHIN_1_KM
-        distanceKm < 5.0 -> DistanceBand.KM_1_TO_5
-        distanceKm <= MAX_DISTANCE_KM -> DistanceBand.KM_5_TO_20
+        distanceKm < 2.0 -> DistanceBand.WITHIN_2_KM
+        distanceKm < 5.0 -> DistanceBand.KM_2_TO_5
+        distanceKm <= MAX_DISTANCE_KM -> DistanceBand.KM_5_TO_10
         else -> null
     }
 

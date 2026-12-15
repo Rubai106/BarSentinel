@@ -151,13 +151,13 @@ class NearbyAdvocatesTest {
 
     @Test
     fun distanceBandsAtBoundaries() {
-        assertEquals(DistanceBand.WITHIN_1_KM, NearbyAdvocates.bandFor(0.0))
-        assertEquals(DistanceBand.WITHIN_1_KM, NearbyAdvocates.bandFor(0.99))
-        assertEquals(DistanceBand.KM_1_TO_5, NearbyAdvocates.bandFor(1.0))
-        assertEquals(DistanceBand.KM_1_TO_5, NearbyAdvocates.bandFor(4.99))
-        assertEquals(DistanceBand.KM_5_TO_20, NearbyAdvocates.bandFor(5.0))
-        assertEquals(DistanceBand.KM_5_TO_20, NearbyAdvocates.bandFor(20.0))
-        assertNull(NearbyAdvocates.bandFor(20.01))
+        assertEquals(DistanceBand.WITHIN_2_KM, NearbyAdvocates.bandFor(0.0))
+        assertEquals(DistanceBand.WITHIN_2_KM, NearbyAdvocates.bandFor(1.99))
+        assertEquals(DistanceBand.KM_2_TO_5, NearbyAdvocates.bandFor(2.0))
+        assertEquals(DistanceBand.KM_2_TO_5, NearbyAdvocates.bandFor(4.99))
+        assertEquals(DistanceBand.KM_5_TO_10, NearbyAdvocates.bandFor(5.0))
+        assertEquals(DistanceBand.KM_5_TO_10, NearbyAdvocates.bandFor(10.0))
+        assertNull(NearbyAdvocates.bandFor(10.01))
     }
 
     // ---- Search filtering ----
@@ -205,15 +205,15 @@ class NearbyAdvocatesTest {
         val sameArea = listing("same", dhakaLat, dhakaLng)
         // ~3 km north.
         val threeKm = listing("three", dhakaLat + 0.027, dhakaLng)
-        // ~10 km north.
-        val tenKm = listing("ten", dhakaLat + 0.09, dhakaLng)
+        // ~7 km north.
+        val sevenKm = listing("seven", dhakaLat + 0.063, dhakaLng)
         val results = NearbyAdvocates.nearbyResults(
-            listOf(tenKm, threeKm, sameArea), "me", dhakaLat, dhakaLng, now
+            listOf(sevenKm, threeKm, sameArea), "me", dhakaLat, dhakaLng, now
         )
-        assertEquals(listOf("same", "three", "ten"), results.map { it.listing.uid })
-        assertEquals(DistanceBand.WITHIN_1_KM, results[0].band)
-        assertEquals(DistanceBand.KM_1_TO_5, results[1].band)
-        assertEquals(DistanceBand.KM_5_TO_20, results[2].band)
+        assertEquals(listOf("same", "three", "seven"), results.map { it.listing.uid })
+        assertEquals(DistanceBand.WITHIN_2_KM, results[0].band)
+        assertEquals(DistanceBand.KM_2_TO_5, results[1].band)
+        assertEquals(DistanceBand.KM_5_TO_10, results[2].band)
     }
 
     @Test

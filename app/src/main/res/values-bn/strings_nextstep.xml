@@ -9,11 +9,7 @@
     <string name="plan_detail_loading">পরিকল্পনাটি এখনো লোড হচ্ছে। এক মুহূর্ত অপেক্ষা করে আবার চেষ্টা করুন।</string>
     <string name="plan_error_send_changed">পাঠানোর সময় এই পরিকল্পনা বদলে গেছে, তাই অনুরোধটি ফিরিয়ে নেওয়া হয়েছে এবং কিছুই সংরক্ষণ করা হয়নি। পরিকল্পনাটি দেখে আবার পাঠান।</string>
     <string name="plan_error_plan_changed">এই পরিকল্পনা এইমাত্র বদলে গেছে। কিছুই সংরক্ষণ করা হয়নি — দেখে আবার চেষ্টা করুন।</string>
-    <string name="plan_error_practice_live">একটি অনুশীলন পরিকল্পনা লাইভ আছে, আর একবারে একটি পরিকল্পনাই লাইভ থাকতে পারে। এই পরিকল্পনা লাইভ করতে অনুশীলন পরিকল্পনাটি বন্ধ করুন।</string>
-    <string name="plan_close_practice_go_live">অনুশীলন পরিকল্পনা বন্ধ করে লাইভ করুন</string>
-    <string name="plan_close_practice_go_live_body">লাইভ অনুশীলন পরিকল্পনাটি বন্ধ হবে, তারপর এই পরিকল্পনা লাইভ হবে। অনুশীলন পরিকল্পনা ও তার রেকর্ড এই ফোনেই থাকবে।</string>
-    <string name="plan_error_extend_duration">সময় বাড়ালে এই পরিকল্পনা ৩ ঘণ্টার বেশি হয়ে যাবে, যা এর সতর্কতা বদলে দেয়। এর বদলে “পরিবর্তন জানান” দিয়ে পরিকল্পনাটি সংশোধন করুন।</string>
-    <string name="plan_practice_delete_failed">অনুশীলন পরিকল্পনাটি পুরোপুরি মোছা যায়নি। কিছু রেকর্ড বা প্রমাণের ফাইল এই ফোনে থেকে যেতে পারে।</string>
+    <string name="plan_error_extend_duration">সময় বাড়ালে এই পরিকল্পনা ৩ ঘণ্টার বেশি হয়ে যাবে, যা এর সতর্কতা বদলে দেয়, তাই এটি বাড়ানো যাবে না।</string>
     <string name="plan_no_action_needed">এখন আপনার কিছু করার নেই। উত্তর না পেলে অন্য কাউকে বেছে নিতে পারেন।</string>
     <string name="plan_send_again_to">%1$s-কে আবার পাঠান</string>
     <string name="plan_blocked_required_acceptance">আপনার বাডি এই সংস্করণ গ্রহণ না করা পর্যন্ত এই পরিকল্পনা লাইভ করা যাবে না।</string>
@@ -29,6 +25,4 @@
     <string name="plan_close_confirm_title">এই পরিকল্পনা বন্ধ করবেন?</string>
     <string name="plan_close_confirm_body">পরিকল্পনাটি বন্ধ হবে এবং আপনার বাডি তা বন্ধ হিসেবে দেখবেন। এটি ফেরানো যাবে না।</string>
     <string name="plan_close_confirm_live_body">এই পরিকল্পনা লাইভ আছে। বন্ধ করলে চেক-ইন ও অবস্থান শেয়ার বন্ধ হবে, এবং আপনার বাডি তা বন্ধ হিসেবে দেখবেন। এটি ফেরানো যাবে না।</string>
-    <string name="plan_practice_delete_confirm_title">এই অনুশীলন পরিকল্পনা মুছবেন?</string>
-    <string name="plan_practice_delete_confirm_body">এতে অনুশীলন পরিকল্পনা এবং এই ফোনে তার অধীনে রেকর্ড করা সবকিছু মুছে যাবে: রেকর্ড, চেক-ইন, টাইমলাইন, প্রমাণের ফাইল এবং কোনো ঘটনার রিপোর্ট থাকলে তাও। এটি ফেরানো যাবে না।</string>
 </resources>

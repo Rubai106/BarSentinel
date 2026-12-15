@@ -57,6 +57,8 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -134,6 +136,8 @@ import com.barsentinel.domain.settings.ExportIncident
 import com.barsentinel.domain.settings.ExportSettings
 import com.barsentinel.domain.settings.ExportTimelineEvent
 import com.barsentinel.domain.settings.SettingsValidation
+import com.barsentinel.data.sos.ShakeSosController
+import com.barsentinel.data.sos.ShakeSosSettings
 import com.barsentinel.domain.settings.SosConfirmationMode
 import com.barsentinel.ui.components.BentoCard
 import com.barsentinel.ui.components.BentoColumnCard
@@ -188,7 +192,7 @@ data class YouUiState(
     val defaultIntervalMinutes: Int = 30,
     val sosWindowSeconds: Int = 5,
     /** SOS confirmation mode: "hold" (default) or "tap". */
-    val sosConfirmationMode: String = SosConfirmationMode.HOLD,
+    val sosConfirmationMode: String = SosConfirmationMode.DEFAULT,
     val ownPhone: String = "",
     val contacts: List<ContactEntity> = emptyList(),
     val isLoading: Boolean = true,
@@ -728,8 +732,7 @@ class YouViewModel(
                                 createdAtEpochMillis = envelope.createdAtEpochMillis,
                                 ownerId = envelope.ownerId,
                                 buddyId = envelope.buddyId,
-                                secondContactId = envelope.secondContactId,
-                                isPractice = envelope.isPractice
+                                secondContactId = envelope.secondContactId
                             )
                         },
                         timelineEvents = timelineEvents,
@@ -793,14 +796,9 @@ class YouViewModel(
      * navigation-level sign-out (AuthViewModel's repeat cleanup call
      * is deduped in AccountCleanup).
      */
-    /**
-     * Envelope ids that may exist in Firestore: practice plans never
-     * leave this phone, so their ids are never sent to mirror/proposal
-     * cleanup. The local wipe still covers every id.
-     */
+    /** Envelope ids that may exist in Firestore, for mirror/proposal cleanup. */
     private suspend fun cloudEnvelopeIds(uid: String): List<String> =
         envelopeDao.getAllVersionsForOwner(uid)
-            .filter { !it.isPractice }
             .map { it.id }
             .distinct()
 
@@ -916,8 +914,7 @@ class YouViewModel(
             }
             val allEnvelopes = envelopeDao.getAllVersionsForOwner(uid)
             val envelopeIds = allEnvelopes.map { it.id }.distinct()
-            val cloudIds = allEnvelopes.filter { !it.isPractice }
-                .map { it.id }.distinct()
+            val cloudIds = allEnvelopes.map { it.id }.distinct()
             val context = appContext
             val purge = if (context == null) {
                 BuddyResult.Failed("no_context")
@@ -975,7 +972,6 @@ class YouViewModel(
                 envelopeDao.getAllVersionsForOwner(uid).map { it.id }.distinct()
             // Best-effort cloud purge while still signed in; local
             // deletion proceeds either way, as the advocate chose it.
-            // Practice ids never go to Firestore.
             val context = appContext
             if (context != null && uid != null) {
                 runCatching {
@@ -1626,6 +1622,31 @@ fun YouScreen(
                         }
                     )
                 }
+                YouDivider()
+                var shakeOn by remember {
+                    mutableStateOf(ShakeSosSettings.isEnabled(context))
+                }
+                YouRow(
+                    icon = Icons.Filled.Vibration,
+                    title = stringResource(R.string.you_shake_sos),
+                    value = stringResource(
+                        if (shakeOn) R.string.you_on else R.string.you_off
+                    ),
+                    expanded = false,
+                    onClick = {
+                        shakeOn = ShakeSosController.setEnabled(context, !shakeOn)
+                    }
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                DisclosureRow(
+                    icon = Icons.Filled.Vibration,
+                    text = stringResource(R.string.you_shake_sos_hint)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                DisclosureRow(
+                    icon = Icons.Filled.Widgets,
+                    text = stringResource(R.string.you_widget_hint)
+                )
                 YouDivider()
                 YouRow(
                     icon = Icons.Filled.Place,

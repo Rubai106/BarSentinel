@@ -34,10 +34,8 @@ import com.barsentinel.domain.buddy.ProposalStatus
 import com.barsentinel.data.location.LocationSharingServiceController
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
 import com.barsentinel.domain.envelope.PlanSchedule
-import com.barsentinel.domain.practice.PracticeMode
 import com.barsentinel.domain.timeline.TimelineChain
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,7 +45,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.catch
-import java.io.File
 import java.util.UUID
 
 /** One envelope's detail: latest version, buddy, check-ins, recent timeline. */
@@ -82,7 +79,7 @@ data class EnvelopeDetailUiState(
     val proposalId: String? = null,
     /** Active Required buddy precautions (R-01/R-05/R-07/R-12) on this version. */
     val requiredBuddyRuleIds: List<String> = emptyList(),
-    /** This version's compiled precautions — the plan's protocol. */
+    /** This version's stored precautions — the plan's protocol. */
     val precautions: List<com.barsentinel.data.local.PrecautionEntity> = emptyList(),
     /** Designated second contact's name, when the plan has one. */
     val secondContactName: String? = null,
@@ -90,10 +87,6 @@ data class EnvelopeDetailUiState(
     val ownPhone: String? = null,
     /** LIVE past expected end + grace: the plan is being expired, sharing stops. */
     val isPastEndAndGrace: Boolean = false,
-    /** Practice send in its visible waiting window, before the practice buddy accepts. */
-    val practiceWaiting: Boolean = false,
-    /** Practice plan deleted whole; the screen leaves at once. */
-    val deleted: Boolean = false,
     /**
      * True only once buddy + acceptance + precautions AND the first
      * proposal emission (or its unavailable state) are known for the
@@ -108,13 +101,8 @@ data class EnvelopeDetailUiState(
      * with a plain reason until a real emission arrives.
      */
     val proposalUnavailable: Boolean = false,
-    /** Compiler connectivity answer for this version (R-08's reason). */
-    val connectivity: String? = null,
-    /**
-     * A live practice plan is the one-live blocker: the screen offers
-     * closing it and going live in one confirmed sequence.
-     */
-    val practiceBlockerId: String? = null
+    /** Stored connectivity answer for this version (R-08's reason). */
+    val connectivity: String? = null
 ) {
     /** True when "go live anyway" must not bypass buddy acceptance. */
     val requiresBuddyAcceptance: Boolean get() = requiredBuddyRuleIds.isNotEmpty()
@@ -127,7 +115,7 @@ private class PlanActionException(val uiMessage: UiMessage) : Exception()
  * Envelope detail actions (Feature 1). Every action writes the Room change
  * and its timeline event in one [withTransaction] block, and records the
  * chain-head anchor only after the transaction commits, from the returned
- * event — the same pattern as CompileViewModel.savePlan. The anchor is
+ * event. The anchor is
  * never touched inside the transaction: SharedPreferences is not part of
  * it, so an anchor written mid-transaction could point at an event that
  * was rolled back.
@@ -323,20 +311,6 @@ class EnvelopeDetailViewModel(
      * that is not the current buddy's phone voids the match.
      */
     private suspend fun computeHasAcceptance(envelope: EnvelopeEntity): Boolean {
-        if (envelope.isPractice) {
-            // Only the practice buddy's acceptance counts here, and
-            // it counts nowhere else (PracticeMode keeps them apart).
-            return acceptanceDao
-                .getByEnvelopeVersion(envelope.id, envelope.version)
-                .any { acceptance ->
-                    PracticeMode.isPracticeAcceptance(
-                        isPractice = true,
-                        envelopeBuddyId = envelope.buddyId,
-                        acceptanceBuddyId = acceptance.buddyId,
-                        decision = acceptance.decision
-                    )
-                }
-        }
         // Identity-checked: the current buddy must still exist as a
         // contact in this account. A deleted/unknown buddy means no
         // acceptance counts, whatever an old proposal or row says.
@@ -372,10 +346,10 @@ class EnvelopeDetailViewModel(
 
     /** Active Required buddy precaution rule ids stored for this version. */
     private suspend fun requiredBuddyRules(envelope: EnvelopeEntity): List<String> {
-        // Fail closed: without the compiler rows the Required rules
+        // Fail closed: without the stored protocol rows the Required rules
         // are unknown, and unknown must never read as "none".
         val dao = compilerDao
-            ?: throw IllegalStateException("Compiler rows unavailable")
+            ?: throw IllegalStateException("Stored protocol unavailable")
         val precautions = dao.getPrecautionsList(envelope.id, envelope.version)
         return precautions
             .filter {
@@ -451,8 +425,7 @@ class EnvelopeDetailViewModel(
                         nextCheckInDue = null
                     ),
                     clearLocation = true,
-                    clearSos = true,
-                    isPractice = envelope.isPractice
+                    clearSos = true
                 )
             }
         }
@@ -471,10 +444,10 @@ class EnvelopeDetailViewModel(
                 val required = requiredBuddyRules(envelope)
                 // Every stored precaution, not only ACTIVE: the
                 // protocol tile must tell "all dismissed" apart from
-                // "none compiled" (unfiltered count) and from loading.
+                // "none stored" (unfiltered count) and from loading.
                 val precautions = compilerDao
                     ?.getPrecautionsList(envelope.id, envelope.version)
-                    ?: throw IllegalStateException("Compiler rows unavailable")
+                    ?: throw IllegalStateException("Stored protocol unavailable")
                 val connectivity = compilerDao
                     ?.getInput(envelope.id, envelope.version)?.connectivity
                 val accepted = computeHasAcceptance(envelope)
@@ -536,21 +509,6 @@ class EnvelopeDetailViewModel(
         proposalIdOverride: String? = null
     ) {
         proposalJob?.cancel()
-        if (!PracticeMode.usesFirestore(envelope.isPractice)) {
-            // No proposal document exists for a practice plan, ever.
-            observedProposalId = null
-            _state.update {
-                it.copy(
-                    proposalStatus = null,
-                    proposalBuddyPhone = null,
-                    proposalBuddyUid = null,
-                    proposalUnavailable = false
-                )
-            }
-            proposalPartLoaded = true
-            refreshDetailLoaded()
-            return
-        }
         val proposalId = proposalIdOverride ?: _state.value.proposalId
             ?: settingsStore?.proposalId(envelope.id, envelope.version)
             ?: proposalIdFor(envelope)
@@ -659,8 +617,7 @@ class EnvelopeDetailViewModel(
                                 status = env.status,
                                 lastCheckInAt = _state.value.lastCheckInEpochMillis,
                                 nextCheckInDue = null
-                            ).copy(buddyUid = currentProposal.buddyUid),
-                            isPractice = env.isPractice
+                            ).copy(buddyUid = currentProposal.buddyUid)
                         )
                     }
                     _state.update {
@@ -746,11 +703,8 @@ class EnvelopeDetailViewModel(
                 refuse(UiMessage.Res(R.string.envelope_detail_save_failed))
                 return@launch
             }
-            // Fresh-row practice guard: a practice plan is never sent
-            // to a real contact, whatever the screen last showed.
-            if (envelope.isPractice ||
-                (envelope.status != EnvelopeLifecycle.DRAFT &&
-                    envelope.status != EnvelopeLifecycle.PROPOSED)
+            if (envelope.status != EnvelopeLifecycle.DRAFT &&
+                envelope.status != EnvelopeLifecycle.PROPOSED
             ) {
                 refuse(UiMessage.Res(R.string.plan_error_send_status))
                 return@launch
@@ -826,7 +780,7 @@ class EnvelopeDetailViewModel(
             // plan must still be the same version, buddy, owner and
             // sendable status the guards above checked.
             val beforeSend = runCatching { freshEnvelope() }.getOrNull()
-            if (beforeSend == null || beforeSend.isPractice ||
+            if (beforeSend == null ||
                 beforeSend.version != envelope.version ||
                 beforeSend.buddyId != envelope.buddyId ||
                 (beforeSend.status != EnvelopeLifecycle.DRAFT &&
@@ -870,7 +824,6 @@ class EnvelopeDetailViewModel(
                         val event = database.withTransaction {
                             val fresh = envelopeDao.getLatestVersion(envelope.id)
                             if (fresh == null || fresh.ownerId != user.uid ||
-                                fresh.isPractice ||
                                 fresh.version != envelope.version ||
                                 fresh.buddyId != envelope.buddyId ||
                                 (fresh.status != EnvelopeLifecycle.DRAFT &&
@@ -982,8 +935,7 @@ class EnvelopeDetailViewModel(
                             nextCheckInDue = null
                         ).copy(buddyUid = null),
                         clearLocation = switchedBuddy,
-                        clearSos = switchedBuddy,
-                        isPractice = envelope.isPractice
+                        clearSos = switchedBuddy
                     )
                     // Supersede: delete the previous buddy's proposal
                     // so they can no longer see or answer it.
@@ -1002,271 +954,6 @@ class EnvelopeDetailViewModel(
                             error = UiMessage.Text(result.message)
                         )
                     }
-                }
-            }
-        }
-    }
-
-    /**
-     * Sends a practice plan to the practice buddy. Local only: no
-     * Firestore proposal, no mirror, no contact is touched. The plan
-     * moves DRAFT -> PROPOSED with a practice-tagged timeline event,
-     * the screen shows the waiting state for a few seconds, then the
-     * practice buddy's acceptance is recorded as a local row (sentinel
-     * buddy id) with its own timeline event. Leaving the screen
-     * mid-wait cancels the acceptance; the plan stays PROPOSED and
-     * the send door is offered again, so nothing is half-claimed.
-     * Closing or revising the plan during the wait also stops the
-     * acceptance: it only lands on the same version, still proposed.
-     */
-    fun sendToPracticeBuddy() {
-        if (_state.value.practiceWaiting || _state.value.sendingBuddy ||
-            _state.value.isBusy
-        ) return
-        // Set synchronously, before the launch: a double tap in the
-        // same frame cannot start a second send.
-        _state.update {
-            it.copy(practiceWaiting = true, error = null, confirmation = null)
-        }
-        viewModelScope.launch {
-            val envelope = runCatching { freshEnvelope() }.getOrNull()
-            if (envelope == null || !envelope.isPractice) {
-                _state.update {
-                    it.copy(
-                        practiceWaiting = false,
-                        error = UiMessage.Res(R.string.plan_error_send_status)
-                    )
-                }
-                return@launch
-            }
-            val alreadyAccepted = computeHasAcceptance(envelope)
-            if (!PracticeMode.canSendToPracticeBuddy(
-                    isPractice = true,
-                    status = envelope.status,
-                    hasPracticeAcceptance = alreadyAccepted,
-                    waiting = false
-                )
-            ) {
-                _state.update {
-                    it.copy(
-                        practiceWaiting = false,
-                        hasAcceptance = alreadyAccepted,
-                        error = if (alreadyAccepted) {
-                            null
-                        } else {
-                            UiMessage.Res(R.string.plan_error_send_status)
-                        },
-                        confirmation = if (alreadyAccepted) {
-                            UiMessage.Res(
-                                R.string.practice_accepted_confirmation
-                            )
-                        } else {
-                            null
-                        }
-                    )
-                }
-                return@launch
-            }
-            val sent = runCatching {
-                val event = database.withTransaction {
-                    val fresh = freshEnvelope()
-                    check(fresh.isPractice && fresh.version == envelope.version) {
-                        "Practice plan changed while sending"
-                    }
-                    check(
-                        fresh.status == EnvelopeLifecycle.DRAFT ||
-                            fresh.status == EnvelopeLifecycle.PROPOSED
-                    ) {
-                        "Cannot send a practice plan in status ${fresh.status}"
-                    }
-                    envelopeDao.update(
-                        fresh.copy(
-                            buddyId = PracticeMode.BUDDY_ID,
-                            status = EnvelopeLifecycle.PROPOSED
-                        )
-                    )
-                    timelineWriter.recordEvent(
-                        envelopeId = fresh.id,
-                        eventType = TimelineChain.PROPOSED,
-                        canonicalPayload = TimelineChain.statusPayload(
-                            EnvelopeLifecycle.PROPOSED,
-                            "Practice: sent to the practice buddy " +
-                                "(not a real person); nobody was contacted"
-                        )
-                    )
-                }
-                chainHeadAnchor?.put(
-                    event.envelopeId, event.sequence, event.eventHash
-                )
-            }
-            if (sent.isFailure) {
-                _state.update {
-                    it.copy(
-                        practiceWaiting = false,
-                        error = UiMessage.Res(
-                            R.string.envelope_detail_save_failed
-                        )
-                    )
-                }
-                return@launch
-            }
-            // The send set buddyId to the practice sentinel; mark
-            // that key loaded so the collector does not blank the
-            // waiting state while the practice buddy "answers".
-            loadedBuddyKey = Triple(
-                envelope.id, envelope.version, PracticeMode.BUDDY_ID
-            )
-            buddyPartLoaded = true
-            proposalPartLoaded = true
-            _state.update { it.copy(detailLoaded = true) }
-            delay(PracticeMode.ACCEPT_DELAY_MILLIS)
-            val accepted = runCatching {
-                val event = database.withTransaction {
-                    val fresh = freshEnvelope()
-                    if (!fresh.isPractice ||
-                        fresh.version != envelope.version ||
-                        fresh.status != EnvelopeLifecycle.PROPOSED
-                    ) {
-                        // Closed or revised during the wait: no
-                        // acceptance lands on a plan that moved on.
-                        null
-                    } else {
-                        acceptanceDao.insert(
-                            AcceptanceEntity(
-                                envelopeId = fresh.id,
-                                envelopeVersion = fresh.version,
-                                buddyId = PracticeMode.BUDDY_ID,
-                                decision = ProposalStatus.ACCEPTED,
-                                timestampEpochMillis =
-                                    System.currentTimeMillis()
-                            )
-                        )
-                        timelineWriter.recordEvent(
-                            envelopeId = fresh.id,
-                            eventType = "PRACTICE_ACCEPTED",
-                            canonicalPayload = TimelineChain.statusPayload(
-                                EnvelopeLifecycle.PROPOSED,
-                                "Practice buddy accepted " +
-                                    "(not a real person); nobody is watching"
-                            )
-                        )
-                    }
-                }
-                if (event != null) {
-                    chainHeadAnchor?.put(
-                        event.envelopeId, event.sequence, event.eventHash
-                    )
-                }
-                event != null
-            }.getOrDefault(false)
-            _state.update {
-                it.copy(
-                    practiceWaiting = false,
-                    hasAcceptance = if (accepted) true else it.hasAcceptance,
-                    confirmation = if (accepted) {
-                        UiMessage.Res(R.string.practice_accepted_confirmation)
-                    } else {
-                        null
-                    }
-                )
-            }
-        }
-    }
-
-    /**
-     * Deletes a practice plan whole, in one transaction: every
-     * version, compiler inputs, precautions, acceptances, check-ins,
-     * outbox rows, evidence rows, the incident record and the
-     * timeline events (PracticeMode.DELETE_TABLES), with venue notes
-     * unlinked rather than deleted. The chain-head anchor, stored
-     * proposal ids and any sharing switch for the envelope are
-     * cleared after the transaction commits, and evidence files the
-     * deleted rows named are removed from disk. Real plans have no
-     * delete path: the fresh row must be practice, checked inside
-     * the transaction and again in the envelope delete query itself.
-     */
-    fun deletePracticePlan() {
-        if (_state.value.isBusy) return
-        _state.update { it.copy(isBusy = true, error = null, confirmation = null) }
-        viewModelScope.launch {
-            val result = runCatching {
-                val envelope = freshEnvelope()
-                check(envelope.isPractice) { "Not a practice plan" }
-                // Never under a live/escalating plan: an SOS
-                // recording could still be saving into the vault
-                // bound to this envelope. Close first, then delete.
-                check(
-                    envelope.status != EnvelopeLifecycle.LIVE &&
-                        envelope.status != EnvelopeLifecycle.ESCALATING
-                ) { "Practice plan is live" }
-                val evidenceFiles = database.evidenceDao()
-                    .getFileReferencesByEnvelopeOwned(envelope.id, envelope.ownerId)
-                database.withTransaction {
-                    val fresh = freshEnvelope()
-                    check(fresh.isPractice) { "Not a practice plan" }
-                    check(
-                        fresh.status != EnvelopeLifecycle.LIVE &&
-                            fresh.status != EnvelopeLifecycle.ESCALATING
-                    ) { "Practice plan is live" }
-                    database.timelineDao().deleteByEnvelope(fresh.id)
-                    database.compilerDao().deleteInputsByEnvelope(fresh.id)
-                    database.compilerDao().deletePrecautionsByEnvelope(fresh.id)
-                    acceptanceDao.deleteByEnvelope(fresh.id)
-                    checkInDao.deleteByEnvelope(fresh.id)
-                    database.outboxDao().deleteByEnvelope(fresh.id)
-                    database.evidenceDao()
-                        .deleteByEnvelopeOwned(fresh.id, fresh.ownerId)
-                    database.incidentDao()
-                        .deleteByEnvelopeOwned(fresh.id, fresh.ownerId)
-                    database.venueDao()
-                        .clearLinkToEnvelope(fresh.id, fresh.ownerId)
-                    val removed = envelopeDao.deletePracticePlan(
-                        fresh.id, fresh.ownerId
-                    )
-                    check(removed > 0) { "Practice plan was not deleted" }
-                }
-                // After the commit: anchor, proposal ids, sharing
-                // switch and evidence files for the deleted plan.
-                chainHeadAnchor?.remove(envelope.id)
-                settingsStore?.clearProposalIdsFor(envelope.id)
-                locationSharingStore?.remove(envelope.id)
-                var filesLeft = 0
-                appContext?.let { context ->
-                    LocationSharingServiceController.stopIfNoOtherSharing(
-                        context, envelope.id
-                    )
-                    // Evidence references are file names inside
-                    // filesDir/evidence — resolve them there (never
-                    // trust a stored path), keep the result inside
-                    // that directory, and verify each deletion.
-                    val evidenceDir = File(context.filesDir, "evidence")
-                    val evidenceRoot = evidenceDir.canonicalPath
-                    evidenceFiles.filter { it.isNotBlank() }.forEach { reference ->
-                        val file = File(evidenceDir, File(reference).name)
-                        val inside = file.canonicalPath
-                            .startsWith(evidenceRoot + File.separator)
-                        if (!inside || (file.exists() && !file.delete()) ||
-                            file.exists()
-                        ) {
-                            filesLeft++
-                        }
-                    }
-                }
-                check(filesLeft == 0) { "Evidence files could not be deleted" }
-            }
-            if (result.isSuccess) {
-                _state.update { it.copy(isBusy = false, deleted = true) }
-            } else {
-                _state.update {
-                    it.copy(
-                        isBusy = false,
-                        // Records may already be gone while a file
-                        // remains; either way this is stated, never
-                        // claimed as a clean delete.
-                        error = UiMessage.Res(
-                            R.string.plan_practice_delete_failed
-                        )
-                    )
                 }
             }
         }
@@ -1291,18 +978,7 @@ class EnvelopeDetailViewModel(
      * ESCALATING plan blocks go-live (an overdue LIVE plan is expired
      * first instead of blocking forever).
      */
-    fun markLive() = markLiveInternal(closePracticeBlocker = false)
-
-    /**
-     * One-tap unblock when a live practice plan is the only thing
-     * stopping this plan going live: close the practice plan and go
-     * live, in the same transaction, after the screen's confirmation.
-     * One-live still counts practice and real plans alike; this only
-     * makes the unblock named and single-tap.
-     */
-    fun closePracticeAndGoLive() = markLiveInternal(closePracticeBlocker = true)
-
-    private fun markLiveInternal(closePracticeBlocker: Boolean) {
+    fun markLive() {
         if (_state.value.isBusy || _state.value.sendingBuddy) return
         // Synchronous: a double tap cannot launch two go-lives.
         _state.update {
@@ -1320,8 +996,6 @@ class EnvelopeDetailViewModel(
         }
         var actedOn: EnvelopeEntity? = null
         var overdueOthers: List<EnvelopeEntity> = emptyList()
-        var practiceBlocker: EnvelopeEntity? = null
-        var closedPractice: EnvelopeEntity? = null
         var requiredSeen: List<String> = emptyList()
         var acceptedSeen = false
         runAction(
@@ -1332,8 +1006,7 @@ class EnvelopeDetailViewModel(
                     it.copy(
                         requiredBuddyRuleIds = requiredSeen
                             .ifEmpty { it.requiredBuddyRuleIds },
-                        hasAcceptance = acceptedSeen,
-                        practiceBlockerId = practiceBlocker?.id
+                        hasAcceptance = acceptedSeen
                     )
                 }
                 overdueOthers.forEach { expireIfOverdue(it) }
@@ -1378,7 +1051,7 @@ class EnvelopeDetailViewModel(
                         )
                     )
                 }
-                if (!fresh.isPractice && "R-05" in required) {
+                if ("R-05" in required) {
                     val second = fresh.secondContactId?.let {
                         contactDao.getByIdOwned(it, fresh.ownerId)
                     }
@@ -1420,41 +1093,10 @@ class EnvelopeDetailViewModel(
                                 other.graceMinutes, now
                             ))
                 }
-                val practiceBlocking = blocking.filter {
-                    it.isPractice &&
-                        it.status == EnvelopeLifecycle.LIVE
-                }
-                val hardBlocking = blocking - practiceBlocking.toSet()
-                if (hardBlocking.isNotEmpty()) {
+                if (blocking.isNotEmpty()) {
                     throw PlanActionException(
                         UiMessage.Res(R.string.plan_error_other_live)
                     )
-                }
-                if (practiceBlocking.isNotEmpty()) {
-                    practiceBlocker = practiceBlocking.first()
-                    if (!closePracticeBlocker) {
-                        throw PlanActionException(
-                            UiMessage.Res(R.string.plan_error_practice_live)
-                        )
-                    }
-                    // Confirmed unblock: close the practice plan in
-                    // this same transaction, with its timeline event.
-                    practiceBlocking.forEach { practice ->
-                        envelopeDao.update(
-                            practice.copy(
-                                status = EnvelopeLifecycle.CLOSED_SAFE
-                            )
-                        )
-                        timelineWriter.recordEvent(
-                            envelopeId = practice.id,
-                            eventType = TimelineChain.CLOSED,
-                            canonicalPayload = TimelineChain.statusPayload(
-                                EnvelopeLifecycle.CLOSED_SAFE,
-                                "Practice plan closed so a real plan could go live"
-                            )
-                        )
-                        closedPractice = practice
-                    }
                 }
                 envelopeDao.update(fresh.copy(status = EnvelopeLifecycle.LIVE))
                 timelineWriter.recordEvent(
@@ -1469,8 +1111,7 @@ class EnvelopeDetailViewModel(
                 _state.update {
                     it.copy(
                         requiredBuddyRuleIds = requiredSeen,
-                        hasAcceptance = acceptedSeen,
-                        practiceBlockerId = null
+                        hasAcceptance = acceptedSeen
                     )
                 }
                 overdueOthers.forEach { expireIfOverdue(it) }
@@ -1484,22 +1125,8 @@ class EnvelopeDetailViewModel(
                         nextCheckInDue = now + env.intervalMinutes * 60_000L
                     ),
                     clearLocation = true,
-                    clearSos = true,
-                    isPractice = env.isPractice
+                    clearSos = true
                 )
-                closedPractice?.let { practice ->
-                    pushMirror(
-                        mirrorFor(
-                            envelope = practice,
-                            status = EnvelopeLifecycle.CLOSED_SAFE,
-                            lastCheckInAt = null,
-                            nextCheckInDue = null
-                        ),
-                        clearLocation = true,
-                        clearSos = true,
-                        isPractice = true
-                    )
-                }
             }
         )
     }
@@ -1578,8 +1205,7 @@ class EnvelopeDetailViewModel(
                         status = envelope.status,
                         lastCheckInAt = now,
                         nextCheckInDue = now + envelope.intervalMinutes * 60_000L
-                    ),
-                    isPractice = envelope.isPractice
+                    )
                 )
             }
         )
@@ -1589,10 +1215,10 @@ class EnvelopeDetailViewModel(
      * LIVE only: moves the expected end 30 minutes later, in place on
      * the same version. Limits: the plan may not span more than
      * [PlanSchedule.MAX_SPAN_MINUTES], an overdue plan expires
-     * instead of extending, and an extension crossing a compiler
+     * instead of extending, and an extension crossing a protocol
      * threshold — into after-dark (R-02/R-07) or over 3 hours
-     * (R-10) — is refused and must go through revise/recompile.
-     * Otherwise the stored compiler duration/after-dark answers move
+     * (R-10) — is refused, because it would change the protocol.
+     * Otherwise the stored duration/after-dark answers move
      * with the schedule in the same transaction, so they can never
      * describe a different plan than the one running.
      */
@@ -1655,7 +1281,7 @@ class EnvelopeDetailViewModel(
                     )
                 }
                 val dao = compilerDao
-                    ?: throw IllegalStateException("Compiler rows unavailable")
+                    ?: throw IllegalStateException("Stored protocol unavailable")
                 val input = dao.getInput(fresh.id, fresh.version)
                 val storedAfterDark = input?.finishesAfterDark
                     ?: PlanSchedule.finishesAfterDark(fresh.expectedEndEpochMillis)
@@ -1671,7 +1297,7 @@ class EnvelopeDetailViewModel(
                     fresh.startEpochMillis, newEnd
                 )
                 // R-10 fires over 3 hours: crossing it changes the
-                // protocol, so it forces a revise instead.
+                // protocol, so the extension is refused.
                 if (oldDuration <= 180 && newDuration > 180) {
                     throw PlanActionException(
                         UiMessage.Res(R.string.plan_error_extend_duration)
@@ -1713,8 +1339,7 @@ class EnvelopeDetailViewModel(
                         lastCheckInAt = stateValue.lastCheckInEpochMillis,
                         nextCheckInDue =
                             lastCheckIn + env.intervalMinutes * 60_000L
-                    ),
-                    isPractice = env.isPractice
+                    )
                 )
             }
         )
@@ -1771,8 +1396,7 @@ class EnvelopeDetailViewModel(
                         nextCheckInDue = null
                     ),
                     clearLocation = true,
-                    clearSos = true,
-                    isPractice = envelope.isPractice
+                    clearSos = true
                 )
             }
         )
@@ -1857,20 +1481,8 @@ class EnvelopeDetailViewModel(
     private suspend fun pushMirror(
         mirror: EnvelopeMirror,
         clearLocation: Boolean = false,
-        clearSos: Boolean = false,
-        isPractice: Boolean = false
+        clearSos: Boolean = false
     ): Boolean = mirrorMutex.withLock {
-        if (!PracticeMode.usesFirestore(isPractice)) {
-            // Practice: no mirror exists and none is created. Local
-            // sharing state is still dropped so nothing can publish.
-            locationSharingStore?.remove(mirror.envelopeId)
-            appContext?.let { context ->
-                LocationSharingServiceController.stopIfNoOtherSharing(
-                    context, mirror.envelopeId
-                )
-            }
-            return@withLock true
-        }
         // Never overwrite a terminal/escalating (or otherwise moved-on)
         // plan with a stale mirror: compare against the fresh Room
         // status first. A mirror whose status is not the stored

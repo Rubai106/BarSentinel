@@ -28,8 +28,4 @@ interface AcceptanceDao {
 
     @Query("SELECT * FROM acceptances WHERE envelopeId IN (:envelopeIds) ORDER BY timestampEpochMillis ASC")
     suspend fun getForEnvelopes(envelopeIds: List<String>): List<AcceptanceEntity>
-
-    /** Practice-plan delete only (real acceptances are append-only). */
-    @Query("DELETE FROM acceptances WHERE envelopeId = :envelopeId")
-    suspend fun deleteByEnvelope(envelopeId: String): Int
 }

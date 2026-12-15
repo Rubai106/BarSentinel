@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Precaution rule wording (i18n wave). The compiler returns rule IDs
-         plus args; these resources are the only wording, mapped by rule ID
+    <!-- Precaution rule wording (i18n wave). Stored rows carry rule IDs;
+         these resources are the only wording, mapped by rule ID
          at display time so rows stored with English text by older builds
          also show in the advocate's language. -->
     <string name="rule_r01_action">Assign a buddy and require acceptance before start</string>
@@ -31,8 +31,6 @@
     <string name="rule_r12_trigger">The buddy changed after the plan was accepted.</string>
 
     <!-- Interval conflict note, worded from the structured conflict data. -->
-    <string name="interval_conflict_default">Interval set to %1$d minutes by %2$s, overriding the %3$d-minute default.</string>
-    <string name="interval_conflict_rules">Interval set to %1$d minutes by %2$s, overriding the %3$d minutes from %4$s.</string>
 
     <!-- Chain verification reasons, mapped from reason codes. -->
     <string name="chain_broken_sequence_gap">Sequence gap or reorder: expected sequence %1$d, found %2$d.</string>

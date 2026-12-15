@@ -1,25 +1,26 @@
 package com.barsentinel.ui.navigation
 
 /**
- * All 24 destinations: the five bottom-bar tabs (Home, Plans, Buddy,
- * Vault, You) and the screens reached from them. Route strings are
- * stable: deep links and the demo script (docs/demo-script.md)
- * refer to them.
+ * Destinations after the SOS-first redesign: four bottom-bar tabs
+ * (Home, Circle, Records, You), the SOS and Watch-me screens reached
+ * in one tap from Home, and the detail screens reached from the tabs.
+ * The old Plans/Buddy/Vault tabs and the compile wizard are gone from
+ * navigation; their content lives under Circle (buddy + contacts) and
+ * Records (vault, SOS history, incidents, saved places).
  */
 object Routes {
     const val HOME = "home"
-    /** Labelled "Plans" in the bottom bar; route name kept stable. */
-    const val ENVELOPES = "envelopes"
-    const val BUDDY = "buddy"
-    const val VAULT = "vault"
+    const val CIRCLE = "circle"
+    const val RECORDS = "records"
     /** Optional expand arg: "you?expand=contacts" opens trusted contacts. */
     const val YOU = "you?expand={expand}"
-    /** Optional practice arg: "compile?practice=true" starts a practice run. */
-    const val COMPILE = "compile?practice={practice}"
-    const val ENVELOPE_DETAIL = "envelope/{envelopeId}"
-    const val INVALIDATION_DIFF = "invalidation/{envelopeId}"
+    /** Watch-me check-in timer: start a timer, or see the running one. */
+    const val WATCH = "watch"
     /** SOS takes an optional envelope id: "sos" alone still matches (nullable arg). */
     const val SOS = "sos?envelopeId={envelopeId}"
+    /** Evidence vault, reached from Records (no longer a tab). */
+    const val RECORDS_VAULT = "records/vault"
+    const val ENVELOPE_DETAIL = "envelope/{envelopeId}"
     const val TIMELINE = "timeline/{envelopeId}"
     const val PRIVACY_CENTRE = "privacy"
     const val INCIDENTS = "incidents"
@@ -36,14 +37,11 @@ object Routes {
     const val VENUE_DETAIL = "venue/{venueId}"
     const val VENUE_FORM = "venue/form/{venueId}"
 
-    fun compile(practice: Boolean = false) =
-        if (practice) "compile?practice=true" else "compile"
     fun you(expand: String? = null) =
         if (expand.isNullOrBlank()) "you" else "you?expand=$expand"
     fun sos(envelopeId: String? = null) =
         if (envelopeId.isNullOrBlank()) "sos" else "sos?envelopeId=$envelopeId"
     fun envelopeDetail(envelopeId: String) = "envelope/$envelopeId"
-    fun invalidationDiff(envelopeId: String) = "invalidation/$envelopeId"
     fun timeline(envelopeId: String) = "timeline/$envelopeId"
     fun incidentForm(envelopeId: String) = "incident/form/$envelopeId"
     fun incidentDetail(envelopeId: String) = "incident/$envelopeId"
@@ -52,5 +50,8 @@ object Routes {
     fun venueForm(venueId: String) = "venue/form/$venueId"
 
     /** Destinations that show the bottom navigation bar. */
-    val bottomNavRoutes = setOf(HOME, ENVELOPES, BUDDY, VAULT, YOU)
+    val bottomNavRoutes = setOf(HOME, CIRCLE, RECORDS, YOU)
+
+    /** Tabs that also pin the full-width SOS bar above the bottom bar. */
+    val pinnedSosRoutes = setOf(CIRCLE, RECORDS, YOU)
 }

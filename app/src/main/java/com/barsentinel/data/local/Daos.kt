@@ -35,21 +35,9 @@ interface EnvelopeDao {
 
     @Query("SELECT * FROM envelopes WHERE id = :id ORDER BY version DESC LIMIT 1")
     suspend fun getLatestVersion(id: String): EnvelopeEntity?
-
-    /**
-     * Deletes every version of one PRACTICE plan (practice-plan
-     * delete only; the caller re-checks isPractice on the fresh row
-     * inside the same transaction). The isPractice condition is in
-     * the query too, so this can never remove a real plan.
-     */
-    @Query(
-        "DELETE FROM envelopes WHERE id = :id AND ownerId = :ownerId " +
-            "AND isPractice = 1"
-    )
-    suspend fun deletePracticePlan(id: String, ownerId: String): Int
 }
 
-/** Append-only timeline access. No update; the one delete is practice-plan removal. */
+/** Append-only timeline access. No update and no delete path. */
 @Dao
 interface TimelineDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -78,15 +66,6 @@ interface TimelineDao {
             "ORDER BY t.timestampEpochMillis DESC LIMIT :limit"
     )
     fun getRecentForOwner(ownerId: String, limit: Int): Flow<List<TimelineEventEntity>>
-
-    /**
-     * Practice-plan delete only: the whole practice chain goes with
-     * its envelope (and its chain-head anchor is cleared by the
-     * caller), rather than leaving orphaned events behind. Real
-     * plans have no delete path — the caller guards on isPractice.
-     */
-    @Query("DELETE FROM timeline_events WHERE envelopeId = :envelopeId")
-    suspend fun deleteByEnvelope(envelopeId: String): Int
 }
 
 @Dao
@@ -148,13 +127,6 @@ interface EvidenceDao {
     @Query("SELECT * FROM evidence_items WHERE ownerId = :ownerId ORDER BY capturedAtEpochMillis DESC")
     suspend fun getAllForOwnerList(ownerId: String): List<EvidenceItemEntity>
 
-    /** Practice-plan delete only; the caller deletes the named files too. */
-    @Query("DELETE FROM evidence_items WHERE envelopeId = :envelopeId AND ownerId = :ownerId")
-    suspend fun deleteByEnvelopeOwned(envelopeId: String, ownerId: String): Int
-
-    /** File references bound to one envelope (practice-plan delete). */
-    @Query("SELECT fileReference FROM evidence_items WHERE envelopeId = :envelopeId AND ownerId = :ownerId")
-    suspend fun getFileReferencesByEnvelopeOwned(envelopeId: String, ownerId: String): List<String>
 
     /** Re-attach an item to another envelope (or "unfiled"), owner-checked. */
     @Query("UPDATE evidence_items SET envelopeId = :envelopeId WHERE id = :id AND ownerId = :ownerId")
@@ -222,8 +194,4 @@ interface OutboxDao {
     /** Every outbox row for one envelope, oldest retry-due first: the SOS screen's queue state. */
     @Query("SELECT * FROM outbox_messages WHERE envelopeId = :envelopeId ORDER BY nextRetryAtEpochMillis ASC")
     fun observeByEnvelope(envelopeId: String): Flow<List<OutboxMessageEntity>>
-
-    /** Practice-plan delete only: queued practice texts go with the plan. */
-    @Query("DELETE FROM outbox_messages WHERE envelopeId = :envelopeId")
-    suspend fun deleteByEnvelope(envelopeId: String): Int
 }

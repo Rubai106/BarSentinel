@@ -35,9 +35,7 @@ data class ExportEnvelope(
     val createdAtEpochMillis: Long,
     val ownerId: String = "",
     val buddyId: String? = null,
-    val secondContactId: String? = null,
-    /** Practice plans are exported labelled as practice, never as real cover. */
-    val isPractice: Boolean = false
+    val secondContactId: String? = null
 )
 
 /** One timeline event, as exported — hashes included, payload as recorded. */
@@ -113,8 +111,7 @@ data class ExportCompilerInput(
  * One precaution for one envelope version, dismissal state included.
  * [ruleId] is the canonical identity — display wording is mapped from
  * it in the advocate's language. [action]/[triggerText] are legacy
- * stored text, empty for anything the current compiler emits; they are
- * exported as stored, never invented.
+ * stored text; they are exported as stored, never invented.
  */
 data class ExportPrecaution(
     val envelopeId: String, val envelopeVersion: Int, val ruleId: String, val level: String,
@@ -203,8 +200,7 @@ object ExportBuilder {
             out.append("\"createdAtEpochMillis\":").append(envelope.createdAtEpochMillis).append(",")
             out.append("\"ownerId\":").append(jsonString(envelope.ownerId)).append(",")
             out.append("\"buddyId\":").append(jsonValue(envelope.buddyId)).append(",")
-            out.append("\"secondContactId\":").append(jsonValue(envelope.secondContactId)).append(",")
-            out.append("\"isPractice\":").append(envelope.isPractice)
+            out.append("\"secondContactId\":").append(jsonValue(envelope.secondContactId))
             out.append("}")
         }
         out.append("],")

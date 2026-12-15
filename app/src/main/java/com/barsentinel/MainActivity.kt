@@ -1,6 +1,7 @@
 package com.barsentinel
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -17,6 +18,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -42,6 +44,15 @@ import com.barsentinel.ui.theme.BentoTeal
  * screen for a session that is about to be restored.
  */
 class MainActivity : ComponentActivity() {
+    /** Widget/shake deep link: open SOS as soon as signed in. */
+    private val openSos = mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("open_sos", false)) openSos.value = true
+    }
+
     /**
      * Applies the stored language on every launch. This activity is a
      * plain ComponentActivity, not an AppCompatActivity, so
@@ -59,6 +70,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra("open_sos", false) == true) openSos.value = true
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
                 android.graphics.Color.TRANSPARENT,
@@ -79,7 +91,11 @@ class MainActivity : ComponentActivity() {
                 when {
                     authState.isAuthLoading -> AuthLoadingScreen()
                     authState.signedInUser != null -> {
-                        BarSentinelNavGraph(onSignOut = { authViewModel.signOut(applicationContext) })
+                        BarSentinelNavGraph(
+                            onSignOut = { authViewModel.signOut(applicationContext) },
+                            openSos = openSos.value,
+                            onOpenSosHandled = { openSos.value = false }
+                        )
                     }
                     else -> AuthScreen(viewModel = authViewModel)
                 }

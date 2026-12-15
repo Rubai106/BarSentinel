@@ -10,10 +10,7 @@
     <string name="home_sos_what_title">সক্রিয় হলে SOS যা করে</string>
     <string name="home_sos_chip_confirm">আগে আপনি নিশ্চিত করেন</string>
     <string name="home_sos_chip_sms">বাডি ও যোগাযোগদের বার্তা</string>
-    <string name="home_sos_chip_sms_practice">শুধু আপনাকে বার্তা</string>
     <string name="home_sos_chip_location">অবস্থান ভাগ করে</string>
     <string name="home_sos_chip_recording">ভল্টে রেকর্ড করে</string>
     <string name="home_sos_chip_999">৯৯৯ ডায়ালার</string>
-    <string name="home_sos_practice_ready_hint">অনুশীলন SOS সক্রিয়। এটি আসল প্রক্রিয়াটি খোলে — আর কারো সঙ্গে যোগাযোগ করা হয় না।</string>
-    <string name="home_sos_practice_proposed_hint">এই অনুশীলন পরিকল্পনা এখনো লাইভ নয়, তাই অনুশীলন SOS সক্রিয় নয়। অনুশীলন বাডির কাছে পাঠিয়ে লাইভ করুন।</string>
 </resources>

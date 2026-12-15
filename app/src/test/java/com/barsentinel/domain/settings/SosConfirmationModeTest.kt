@@ -12,9 +12,9 @@ import org.junit.Test
 class SosConfirmationModeTest {
 
     @Test
-    fun defaultIsHold() {
-        assertEquals("hold", SosConfirmationMode.DEFAULT)
-        assertEquals(SosConfirmationMode.HOLD, SosConfirmationMode.DEFAULT)
+    fun defaultIsTap() {
+        assertEquals("tap", SosConfirmationMode.DEFAULT)
+        assertEquals(SosConfirmationMode.TAP, SosConfirmationMode.DEFAULT)
     }
 
     @Test
@@ -31,12 +31,12 @@ class SosConfirmationModeTest {
     }
 
     @Test
-    fun unknownOrMissingValuesFallBackToHold() {
-        assertEquals("hold", SosConfirmationMode.normalize(null))
-        assertEquals("hold", SosConfirmationMode.normalize(""))
-        assertEquals("hold", SosConfirmationMode.normalize("HOLD"))
-        assertEquals("hold", SosConfirmationMode.normalize("tap "))
-        assertEquals("hold", SosConfirmationMode.normalize("press"))
-        assertFalse(SosConfirmationMode.isTap(null))
+    fun unknownOrMissingValuesFallBackToTap() {
+        assertEquals("tap", SosConfirmationMode.normalize(null))
+        assertEquals("tap", SosConfirmationMode.normalize(""))
+        assertEquals("tap", SosConfirmationMode.normalize("HOLD"))
+        assertEquals("tap", SosConfirmationMode.normalize("tap "))
+        assertEquals("tap", SosConfirmationMode.normalize("press"))
+        assertTrue(SosConfirmationMode.isTap(null))
     }
 }

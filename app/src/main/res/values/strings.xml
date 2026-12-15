@@ -72,24 +72,6 @@
     <string name="venue_first_visit">First time here</string>
     <string name="venue_other_premises">Someone else’s premises</string>
 
-    <!-- Company / counterparty / travel / connectivity -->
-    <string name="company_alone">Alone</string>
-    <string name="company_with_colleague">With a colleague</string>
-    <string name="company_with_client">With the client only</string>
-    <string name="company_group">With a group</string>
-    <string name="counterparty_known">Someone I know</string>
-    <string name="counterparty_referred">Referred to me</string>
-    <string name="counterparty_first_contact">First contact</string>
-    <string name="counterparty_difficult">Previously difficult</string>
-    <string name="travel_own">My own transport</string>
-    <string name="travel_ride">Ride-hailing</string>
-    <string name="travel_public">Public transport</string>
-    <string name="travel_on_foot">On foot</string>
-    <string name="travel_arranged">Arranged by the other side</string>
-    <string name="connectivity_good">Good signal</string>
-    <string name="connectivity_poor">Poor signal</string>
-    <string name="connectivity_unknown">Not sure</string>
-
     <!-- Status labels -->
     <string name="status_live">LIVE</string>
     <string name="status_proposed">PROPOSED</string>
@@ -105,81 +87,10 @@
     <string name="tier_high">High</string>
     <string name="tier_high_desc">The answers call for the strongest plan: buddy acceptance is strongly recommended, and escrow is on. You can still go live without it, with a warning.</string>
 
-    <!-- Compile wizard -->
-    <string name="compile_new_envelope">New envelope</string>
-    <string name="compile_your_precautions">Your precautions</string>
-    <string name="compile_clear_answers">Clear answers</string>
-    <string name="compile_step">Step %1$d of 5</string>
-    <string name="compile_draft_loaded">Your saved draft is loaded. Change any answer, or clear it to start fresh.</string>
-    <string name="compile_template_applied">Template applied: %1$s. Adjust any answer.</string>
-    <string name="compile_see_precautions">See precautions</string>
-    <string name="compile_continue">Continue</string>
-    <string name="compile_draft_autosaved">Draft autosaved. Nothing is sent or shared while you answer.</string>
-    <string name="compile_type_title">What kind of engagement is this?</string>
-    <string name="compile_start_template">Start from a template</string>
-    <string name="compile_use">Use</string>
-    <string name="compile_from_scratch">Or answer from scratch</string>
-    <string name="compile_venue_title">How well do you know the place?</string>
-    <string name="compile_time_title">When does it finish, and how long?</string>
-    <string name="compile_finish_time">Finish time</string>
-    <string name="compile_before_dark">Finishes before dark</string>
-    <string name="compile_after_dark">Finishes after dark</string>
-    <string name="compile_duration">How long will it take?</string>
-    <string name="compile_people_title">Who is involved?</string>
-    <string name="compile_people_help">Alone changes the plan</string>
-    <string name="compile_with_whom">Who will be with you?</string>
-    <string name="compile_other_side">Who is the other side?</string>
-    <string name="compile_prefer_not_say">Prefer not to say</string>
-    <string name="compile_plan_without_answer">The plan is compiled without this answer.</string>
-    <string name="compile_travel_title">Getting there</string>
-    <string name="compile_travel">Travel</string>
-    <string name="compile_signal">Phone signal at the venue</string>
-
-    <!-- Compile templates -->
-    <string name="template_home_visit_desc">First visit, alone, finishing after dark</string>
-    <string name="template_client_meeting_desc">First visit, with the client, referred</string>
-    <string name="template_hearing_desc">Court hearing, known venue, long day</string>
-
-    <!-- Precautions review -->
-    <string name="precautions_dismiss_already">Already handled</string>
-    <string name="precautions_dismiss_not_relevant">Not relevant here</string>
-    <string name="precautions_dismiss_differently">I’ll handle it differently</string>
-    <string name="precautions_no_plan">No compiled plan yet. Answer the questions first — the plan appears here.</string>
-    <string name="precautions_back_to_questions">Back to the questions</string>
-    <string name="precautions_none">No precautions for this plan.</string>
-    <string name="precautions_none_hint">Nothing in your answers triggered a rule. The standard check-in schedule still applies.</string>
+    <!-- Stored precaution levels -->
     <string name="precautions_required">Required</string>
-    <string name="precautions_required_note">Skipping is recorded</string>
     <string name="precautions_recommended">Recommended</string>
-    <string name="precautions_recommended_note">Dismissal is recorded</string>
     <string name="precautions_consider">Consider</string>
-    <string name="precautions_revised_saved">Revised plan saved as version %1$d.</string>
-    <string name="precautions_reacceptance_pending">Re-acceptance pending — the buddy must accept the revised plan. No buddy is notified; recorded as pending only.</string>
-    <string name="precautions_draft_saved">Plan saved as a draft.</string>
-    <string name="precautions_back_home">Back to Home</string>
-    <string name="precautions_save_plan">Save plan</string>
-    <string name="precautions_save_failed">Saving failed. Nothing was stored — try again.</string>
-    <string name="precautions_change_answers">Change my answers</string>
-    <string name="precautions_risk_tier">Risk tier: %1$s</string>
-    <string name="precautions_because">Because: %1$s</string>
-    <string name="precautions_dismissed">Dismissed: %1$s</string>
-    <string name="precautions_undo_dismissal">Undo dismissal</string>
-    <string name="precautions_why_dismiss">Why are you dismissing this?</string>
-    <string name="precautions_keep_it">Keep it</string>
-    <string name="precautions_dismiss_with_reason">Dismiss with a reason</string>
-    <string name="precautions_what_would_change">What would change this plan?</string>
-    <string name="precautions_what_would_change_hint">Try the two most common changes. Your answers stay as they are.</string>
-    <string name="precautions_preview_alone">Going alone</string>
-    <string name="precautions_preview_no_change">No precaution would change, but the tier or check-in interval might: tier %1$s, every %2$d minutes.</string>
-    <string name="precautions_would_add">Would be added:</string>
-    <string name="precautions_would_add_item">+ %1$s — %2$s</string>
-    <string name="precautions_would_remove">Would no longer apply:</string>
-    <string name="precautions_would_remove_item">− %1$s</string>
-    <string name="precautions_tier_would_be">Tier would be %1$s, check-in every %2$d minutes.</string>
-    <string name="precautions_matches">Matches your current answers.</string>
-
-    <!-- Envelopes list -->
-    <string name="envelopes_title">Plans</string>
 
     <!-- Envelope detail -->
     <string name="envelope_detail_not_found">This envelope couldn’t be found.</string>
@@ -411,34 +322,6 @@
     <string name="incident_form_save">Save report</string>
     <string name="incident_form_saved">Report saved on this phone</string>
 
-    <!-- Invalidation diff -->
-    <string name="invalidation_title">What changed?</string>
-    <string name="invalidation_version">Version %1$d</string>
-    <string name="invalidation_loading">Loading the saved plan…</string>
-    <string name="invalidation_load_failed">Could not load this plan. Go back and try again.</string>
-    <string name="invalidation_edit_hint">Edit an answer to see the impact. Nothing is saved yet.</string>
-    <string name="invalidation_engagement">Engagement</string>
-    <string name="invalidation_venue">Venue</string>
-    <string name="invalidation_impact">Impact</string>
-    <string name="invalidation_changed">Changed: %1$s</string>
-    <string name="invalidation_tier">Risk tier: %1$s → %2$s</string>
-    <string name="invalidation_interval">Check-in interval: %1$d min → %2$d min</string>
-    <string name="invalidation_unchanged_one">%1$d precaution unchanged.</string>
-    <string name="invalidation_unchanged_many">%1$d precautions unchanged.</string>
-    <string name="invalidation_no_longer">No longer applies</string>
-    <string name="invalidation_newly_required">Newly required</string>
-    <string name="invalidation_revise">Revise plan</string>
-    <string name="invalidation_status_not_revisable">This plan can no longer be revised. Only a draft, proposed or live plan can be changed.</string>
-    <string name="field_engagement_type">engagement type</string>
-    <string name="field_venue">venue</string>
-    <string name="field_time">time</string>
-    <string name="field_duration">duration</string>
-    <string name="field_company">company</string>
-    <string name="field_counterparty">counterparty</string>
-    <string name="field_travel">travel</string>
-    <string name="field_connectivity">connectivity</string>
-    <string name="field_buddy">buddy</string>
-
     <!-- More -->
     <string name="vault_incidents">Incident reports</string>
 
@@ -477,8 +360,6 @@
     <string name="envelope_choose_someone_else">Choose someone else</string>
     <string name="envelope_go_live_without_buddy">Go live without buddy</string>
     <string name="envelope_add_trusted_contact">Add trusted contact</string>
-    <string name="envelope_not_sent_yet">Not sent yet.</string>
-    <string name="envelope_send_revised_plan">Send revised plan</string>
     <string name="home_open_draft_plan">Open draft plan</string>
     <string name="home_send_plan_to_buddy">Send this plan to a buddy</string>
     <string name="envelope_no_buddy_accepted">No buddy accepted.</string>

@@ -1,8 +1,6 @@
 package com.barsentinel.data.buddy
 
 import android.content.Context
-import com.barsentinel.data.draft.CompileDraftStore
-import com.barsentinel.data.draft.RevisionStore
 import com.barsentinel.data.local.LocationSharingStore
 import com.barsentinel.data.location.LocationSharingServiceController
 import com.barsentinel.data.nearby.FirestoreDiscoverableRepository
@@ -25,7 +23,7 @@ import kotlinx.coroutines.sync.withLock
  * sharing switches, reset the account-specific safety settings to
  * defaults (language stays — it is a device preference), and clear
  * cached exports/PDFs/opened evidence and missed-check-in marks.
- * Another account's switches and drafts on the same phone are never
+ * Another account's switches and legacy drafts on the same phone are never
  * touched. A failed mirror clear keeps a
  * pending-clear marker so the sweep retries once this account signs
  * back in; the caller tells the advocate the clear may not have
@@ -306,14 +304,16 @@ object AccountCleanup {
     }
 
     /**
-     * This account's draft/revision on deletion, only when they are
-     * this account's (ownership-stamped) or unstamped legacy entries.
-     * Sign-out keeps them for the same account's return; the stores
-     * themselves refuse another account's entries.
+     * This account's legacy compile-draft/revision preferences on
+     * deletion, only when they are this account's
+     * (ownership-stamped) or unstamped legacy entries. The wizard
+     * that wrote them is gone (Direction A redesign); the literal
+     * preference names stay here so data it left on the phone is
+     * still wiped with the account.
      */
     fun clearDraftsIfOwnedBy(context: Context, uid: String) {
         val appContext = context.applicationContext
-        listOf(CompileDraftStore.PREFS_NAME, RevisionStore.PREFS_NAME)
+        listOf("compile_draft", "barsentinel_revision")
             .forEach { name ->
                 val prefs = appContext.getSharedPreferences(name, Context.MODE_PRIVATE)
                 val owner = prefs.getString("owner_uid", null)

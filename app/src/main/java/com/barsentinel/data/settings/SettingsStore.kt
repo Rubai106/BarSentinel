@@ -148,15 +148,6 @@ class SettingsStore(context: Context) {
         prefs.edit().putString("proposal:$envelopeId:v$version", proposalId).apply()
     }
 
-    /** Drops every stored proposal id for one envelope (practice-plan delete). */
-    fun clearProposalIdsFor(envelopeId: String) {
-        val editor = prefs.edit()
-        prefs.all.keys
-            .filter { it.startsWith("proposal:$envelopeId:") }
-            .forEach { editor.remove(it) }
-        editor.apply()
-    }
-
     fun clearAll() {
         prefs.edit().clear().apply()
     }

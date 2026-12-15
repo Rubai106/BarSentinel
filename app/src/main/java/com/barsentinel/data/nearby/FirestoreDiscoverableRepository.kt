@@ -211,11 +211,11 @@ class FirestoreDiscoverableRepository(context: Context) {
 
         /**
          * Latitude cells either side of the searcher that can hold a
-         * listing within [NearbyAdvocates.MAX_DISTANCE_KM]: 20 km is
-         * about 18 cells of 0.01°, plus margin for the cell centre
+         * listing within [NearbyAdvocates.MAX_DISTANCE_KM]: 10 km is
+         * about 9 cells of 0.01°, plus margin for the cell centre
          * offset the distance is measured to.
          */
-        const val CELL_LAT_SPAN = 20L
+        const val CELL_LAT_SPAN = 11L
         const val WRITE_TIMEOUT_MILLIS = 20_000L
         const val READ_TIMEOUT_MILLIS = 20_000L
     }

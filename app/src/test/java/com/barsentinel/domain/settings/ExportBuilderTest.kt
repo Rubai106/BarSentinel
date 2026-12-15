@@ -133,6 +133,7 @@ class ExportBuilderTest {
         assertFalse(json.contains("fileBytes"))
         assertFalse(json.contains("password"))
         assertFalse(json.contains("credential"))
+        assertFalse(json.contains("isPractice"))
     }
 
     @Test

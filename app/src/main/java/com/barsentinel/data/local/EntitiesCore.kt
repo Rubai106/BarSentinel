@@ -79,14 +79,5 @@ data class EnvelopeEntity(
     val rulesetVersion: String,
     val buddyId: String?,
     val secondContactId: String?,
-    val createdAtEpochMillis: Long,
-    /**
-     * Practice plan (v7): a rehearsal on this phone only. Its buddyId
-     * is the practice sentinel, nothing is sent to Firestore or to any
-     * contact, and every surface labels it practice. Appended last so
-     * MIGRATION_6_7's column lands in the same position as the entity;
-     * existing rows are real plans (default 0).
-     */
-    @ColumnInfo(defaultValue = "0")
-    val isPractice: Boolean = false
+    val createdAtEpochMillis: Long
 )

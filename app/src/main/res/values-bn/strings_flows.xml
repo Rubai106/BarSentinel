@@ -1,20 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Wave 2 feature-flow strings. EN/BN parity is exact with values. -->
-    <string name="flows_schedule_area_label">এলাকা</string>
-    <string name="flows_schedule_area_hint">যেমন ধানমন্ডি</string>
-    <string name="flows_schedule_start">শুরু</string>
-    <string name="flows_schedule_end">প্রত্যাশিত শেষ</string>
-    <string name="flows_schedule_pick_start">শুরুর তারিখ ও সময় বেছে নিন</string>
-    <string name="flows_schedule_pick_end">শেষের তারিখ ও সময় বেছে নিন</string>
-    <string name="flows_schedule_not_set">এখনো ঠিক করা হয়নি</string>
-    <string name="flows_schedule_end_before_start">প্রত্যাশিত শেষ সময় শুরুর পরে হতে হবে। আরও পরের শেষ সময় বেছে নিন।</string>
-    <string name="flows_schedule_required">চালিয়ে যেতে এলাকা এবং শুরু ও শেষের সময় যোগ করুন।</string>
-    <string name="flows_template_replace_title">আপনার উত্তরগুলো বদলে দেবেন?</string>
-    <string name="flows_template_replace_body">আপনার উত্তর ইতিমধ্যে সংরক্ষিত আছে। এই টেমপ্লেট ব্যবহার করলে সেগুলো বদলে যাবে। আপনার এলাকা ও সময় আগের মতোই থাকবে।</string>
-    <string name="flows_template_replace_confirm">টেমপ্লেট ব্যবহার করুন</string>
-    <string name="flows_template_replace_keep">আমার উত্তর রাখুন</string>
-    <string name="flows_revision_blocked">এই পরিকল্পনা আর সংশোধন করা যাবে না, কারণ এটি বন্ধ বা এসকেলেটিং অবস্থায় আছে। বদলে নতুন পরিকল্পনা শুরু করুন।</string>
     <string name="flows_contact_duplicate_phone">এই ফোন নম্বরের একজন বিশ্বস্ত যোগাযোগ ইতিমধ্যে সংরক্ষিত আছে।</string>
     <string name="flows_phone_letters">ওই নম্বরে অক্ষর আছে। শুধু সংখ্যা ব্যবহার করুন, শুরুতে চাইলে + দিতে পারেন।</string>
     <string name="flows_evidence_open">এই আইটেমটি খুলে যাচাই করুন</string>

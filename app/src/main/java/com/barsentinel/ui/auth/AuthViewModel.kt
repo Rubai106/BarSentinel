@@ -401,9 +401,7 @@ class AuthViewModel(
                 val envelopeIds = if (uid == null || envelopeDao == null) {
                     emptyList()
                 } else {
-                    // Practice plans never reach Firestore.
                     envelopeDao.getAllVersionsForOwner(uid)
-                        .filter { !it.isPractice }
                         .map { it.id }.distinct()
                 }
                 val repo = buddyRepository

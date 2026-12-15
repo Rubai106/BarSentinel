@@ -13,7 +13,7 @@
     <string name="privacy_row_sos_t">SOS text</string>
     <string name="privacy_row_sos_b">SMS from this phone to your buddy and trusted contacts: name, SOS category, time, and a location link (marked approximate if coarse) or a note that location was unavailable. Your carrier carries it, recipients keep their copy, and the app cannot take it back.</string>
     <string name="privacy_row_exports_t">Exports and QR</string>
-    <string name="privacy_row_exports_b">Sharing is yours to start. A data export holds every plan version, timeline, incident reports, evidence details (file names and hashes, not files), contacts, venue notes including any saved map pin coordinates, compiler answers and precautions, check-ins, acceptances, your profile, and settings including discoverability and whether your number is shown nearby; an incident PDF holds that report and attached evidence file names. Whoever you send either to can read and keep it. Your QR card shows whoever scans it your name and phone, and chamber, practice areas and enrolment year if filled in — self-declared, checked against no register.</string>
+    <string name="privacy_row_exports_b">Sharing is yours to start. A data export holds every plan version, timeline, incident reports, evidence details (file names and hashes, not files), contacts, venue notes including any saved map pin coordinates, stored protocol answers and precautions, check-ins, acceptances, your profile, and settings including discoverability and whether your number is shown nearby; an incident PDF holds that report and attached evidence file names. Whoever you send either to can read and keep it. Your QR card shows whoever scans it your name and phone, and chamber, practice areas and enrolment year if filled in — self-declared, checked against no register.</string>
     <string name="privacy_loc_live_t">Live sharing</string>
     <string name="privacy_loc_live_b">Only while a live envelope runs and you switched sharing on.</string>
     <string name="privacy_loc_sos_t">SOS</string>
@@ -50,12 +50,6 @@
     <string name="vault_pill_hash">Hash shows changes</string>
     <string name="common_selected">Selected</string>
     <string name="common_pick">Pick</string>
-    <string name="template_home_visit_label">Home visit · alone, after dark</string>
-    <string name="template_client_meeting_label">Client meeting · first visit</string>
-    <string name="template_hearing_label">Court hearing · long day</string>
-    <string name="precautions_checkin_label">Check-in</string>
-    <string name="precautions_tier_disclaimer">The tier summarises your precautions — not a prediction, and it never calls anything safe.</string>
-    <string name="precautions_preview_only">Preview only</string>
     <string name="buddy_location_live_label">Live location</string>
     <string name="buddy_location_last_label">Last known location</string>
     <string name="buddy_coords">%1$s, %2$s</string>
@@ -63,9 +57,9 @@
     <string name="sos_accuracy_label">Location accuracy</string>
     <string name="sos_accuracy_approximate">Approximate</string>
     <string name="export_included_t">Included</string>
-    <string name="export_included_b">Every plan version, timeline, reports, venue notes with any saved pin coordinates, compiler answers and precautions, check-ins, acceptances, profile, contacts, vault list and settings (including discoverability and show-number), in one file.</string>
+    <string name="export_included_b">Every plan version, timeline, reports, venue notes with any saved pin coordinates, stored protocol answers and precautions, check-ins, acceptances, profile, contacts, vault list and settings (including discoverability and show-number), in one file.</string>
     <string name="export_excluded_t">Not included</string>
-    <string name="export_excluded_b">Evidence and profile photos themselves (file name/path and hash only), queued SOS texts, timeline chain anchors, wizard drafts, and passwords or credentials.</string>
+    <string name="export_excluded_b">Evidence and profile photos themselves (file name/path and hash only), queued SOS texts, timeline chain anchors, and passwords or credentials.</string>
     <string name="export_share_t">Sharing</string>
     <string name="export_share_b">Nothing is sent anywhere until you share it.</string>
     <string name="delete_phone_t">On this phone</string>
@@ -87,4 +81,12 @@
     <string name="nearby_rationale_publish_b">Only if you turn on discoverability, your approximate area is published.</string>
     <string name="nearby_rationale_never_t">Never uploaded</string>
     <string name="nearby_rationale_never_b">Your exact position is never uploaded.</string>
+    <!-- Rescued from strings_practice.xml (deleted with practice
+         mode): these five are evidence/access-log strings, not
+         practice strings, and are still referenced. -->
+    <string name="evidence_mismatch_ack">I understand — show it anyway</string>
+    <string name="evidence_mismatch_blocked">This file is hidden until you acknowledge the hash mismatch above.</string>
+    <string name="evidence_log_failed">The access log could not be updated, so this open may not be recorded.</string>
+    <string name="evidence_reassign_invalid">That plan cannot take this item. Pick one of your plans, or leave it unfiled.</string>
+    <string name="access_hash_mismatch">Hash mismatch when opened %1$s</string>
 </resources>

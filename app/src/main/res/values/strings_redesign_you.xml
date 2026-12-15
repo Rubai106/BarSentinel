@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="you_shake_sos">Shake to SOS</string>
+    <string name="you_shake_sos_hint">Shake the phone hard three times to open SOS. Nothing is sent until you confirm. Uses battery while on; some phones may stop it in the background.</string>
+    <string name="you_widget_hint">Add the BarSentinel SOS widget to your home screen for one-tap SOS without opening the app.</string>
+</resources>

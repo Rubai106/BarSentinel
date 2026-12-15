@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Precaution rule wording (i18n wave). The compiler returns rule IDs
-         plus args; these resources are the only wording, mapped by rule ID
+    <!-- Precaution rule wording (i18n wave). Stored rows carry rule IDs;
+         these resources are the only wording, mapped by rule ID
          at display time so rows stored with English text by older builds
          also show in the advocate's language. -->
     <string name="rule_r01_action">একজন বাডি ঠিক করুন এবং শুরু হওয়ার আগে তার গ্রহণ করা বাধ্যতামূলক করুন</string>
@@ -31,8 +31,6 @@
     <string name="rule_r12_trigger">পরিকল্পনা গ্রহণ করার পর বাডি বদলেছে।</string>
 
     <!-- Interval conflict note, worded from the structured conflict data. -->
-    <string name="interval_conflict_default">%2$s অনুযায়ী ব্যবধান %1$d মিনিট করা হয়েছে, %3$d মিনিটের ডিফল্ট বাদ দিয়ে।</string>
-    <string name="interval_conflict_rules">%2$s অনুযায়ী ব্যবধান %1$d মিনিট করা হয়েছে, %4$s-এর %3$d মিনিট বাদ দিয়ে।</string>
 
     <!-- Chain verification reasons, mapped from reason codes. -->
     <string name="chain_broken_sequence_gap">ক্রমে ফাঁক বা উলটপালট: %1$d নম্বর ইভেন্ট আসার কথা ছিল, পাওয়া গেছে %2$d।</string>

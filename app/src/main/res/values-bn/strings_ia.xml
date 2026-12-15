@@ -2,7 +2,6 @@
 <resources>
     <!-- Direction A information architecture: five tabs, Home dashboard,
          Buddy tab, You screen. -->
-    <string name="nav_plans">পরিকল্পনা</string>
     <string name="nav_buddy">বাডি</string>
     <string name="nav_you">আপনি</string>
 

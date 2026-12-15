@@ -72,24 +72,6 @@
     <string name="venue_first_visit">এখানে প্রথমবার</string>
     <string name="venue_other_premises">অন্য কারো জায়গা</string>
 
-    <!-- Company / counterparty / travel / connectivity -->
-    <string name="company_alone">একা</string>
-    <string name="company_with_colleague">সহকর্মীর সঙ্গে</string>
-    <string name="company_with_client">শুধু ক্লায়েন্টের সঙ্গে</string>
-    <string name="company_group">দলের সঙ্গে</string>
-    <string name="counterparty_known">চেনা কেউ</string>
-    <string name="counterparty_referred">কেউ পরিচয় করিয়ে দিয়েছে</string>
-    <string name="counterparty_first_contact">প্রথম যোগাযোগ</string>
-    <string name="counterparty_difficult">আগে ঝামেলা হয়েছে</string>
-    <string name="travel_own">নিজের গাড়ি</string>
-    <string name="travel_ride">রাইড-হেইলিং</string>
-    <string name="travel_public">গণপরিবহন</string>
-    <string name="travel_on_foot">হেঁটে</string>
-    <string name="travel_arranged">অন্য পক্ষের ব্যবস্থা করা</string>
-    <string name="connectivity_good">ভালো সিগন্যাল</string>
-    <string name="connectivity_poor">দুর্বল সিগন্যাল</string>
-    <string name="connectivity_unknown">নিশ্চিত নই</string>
-
     <!-- Status labels -->
     <string name="status_live">লাইভ</string>
     <string name="status_proposed">প্রস্তাবিত</string>
@@ -105,81 +87,10 @@
     <string name="tier_high">হাই</string>
     <string name="tier_high_desc">উত্তরগুলো সবচেয়ে শক্ত পরিকল্পনা চায়: বাডির গ্রহণযোগ্যতা জোরালোভাবে সুপারিশ করা হয় এবং এস্ক্রো চালু। তা ছাড়াও সতর্কবার্তাসহ লাইভ যাওয়া যায়।</string>
 
-    <!-- Compile wizard -->
-    <string name="compile_new_envelope">নতুন খাম</string>
-    <string name="compile_your_precautions">আপনার সতর্কতা</string>
-    <string name="compile_clear_answers">উত্তর মুছে ফেলুন</string>
-    <string name="compile_step">ধাপ %1$d / ৫</string>
-    <string name="compile_draft_loaded">আপনার সংরক্ষিত খসড়া লোড হয়েছে। যেকোনো উত্তর বদলান, অথবা মুছে নতুন করে শুরু করুন।</string>
-    <string name="compile_template_applied">টেমপ্লেট প্রয়োগ হয়েছে: %1$s। যেকোনো উত্তর ঠিক করে নিন।</string>
-    <string name="compile_see_precautions">সতর্কতা দেখুন</string>
-    <string name="compile_continue">চালিয়ে যান</string>
-    <string name="compile_draft_autosaved">খসড়া স্বয়ংক্রিয়ভাবে সংরক্ষিত হয়। উত্তর দেওয়ার সময় কিছুই পাঠানো বা শেয়ার করা হয় না।</string>
-    <string name="compile_type_title">এটি কী ধরনের কাজ?</string>
-    <string name="compile_start_template">টেমপ্লেট দিয়ে শুরু করুন</string>
-    <string name="compile_use">ব্যবহার করুন</string>
-    <string name="compile_from_scratch">অথবা শুরু থেকে উত্তর দিন</string>
-    <string name="compile_venue_title">জায়গাটি কতটা চেনেন?</string>
-    <string name="compile_time_title">কখন শেষ হবে, আর কতক্ষণ লাগবে?</string>
-    <string name="compile_finish_time">শেষের সময়</string>
-    <string name="compile_before_dark">অন্ধকারের আগে শেষ হবে</string>
-    <string name="compile_after_dark">অন্ধকারের পরে শেষ হবে</string>
-    <string name="compile_duration">কতক্ষণ লাগবে?</string>
-    <string name="compile_people_title">কারা আছেন?</string>
-    <string name="compile_people_help">একা হলে পরিকল্পনা বদলায়</string>
-    <string name="compile_with_whom">সঙ্গে কে থাকবে?</string>
-    <string name="compile_other_side">অন্য পক্ষে কে?</string>
-    <string name="compile_prefer_not_say">বলতে চাই না</string>
-    <string name="compile_plan_without_answer">এই উত্তর ছাড়াই পরিকল্পনা তৈরি হবে।</string>
-    <string name="compile_travel_title">যাওয়া ও সিগন্যাল</string>
-    <string name="compile_travel">যাতায়াত</string>
-    <string name="compile_signal">জায়গায় ফোনের সিগন্যাল</string>
-
-    <!-- Compile templates -->
-    <string name="template_home_visit_desc">প্রথম ভিজিট, একা, অন্ধকারের পরে শেষ</string>
-    <string name="template_client_meeting_desc">প্রথম ভিজিট, ক্লায়েন্টের সঙ্গে, পরিচয়ের মাধ্যমে</string>
-    <string name="template_hearing_desc">আদালতের শুনানি, চেনা জায়গা, লম্বা দিন</string>
-
-    <!-- Precautions review -->
-    <string name="precautions_dismiss_already">ইতিমধ্যে সামলানো হয়েছে</string>
-    <string name="precautions_dismiss_not_relevant">এখানে প্রযোজ্য নয়</string>
-    <string name="precautions_dismiss_differently">আমি অন্যভাবে সামলাবো</string>
-    <string name="precautions_no_plan">এখনো কোনো পরিকল্পনা তৈরি হয়নি। আগে প্রশ্নগুলোর উত্তর দিন — পরিকল্পনা এখানে দেখা যাবে।</string>
-    <string name="precautions_back_to_questions">প্রশ্নে ফিরে যান</string>
-    <string name="precautions_none">এই পরিকল্পনার জন্য কোনো সতর্কতা নেই।</string>
-    <string name="precautions_none_hint">আপনার উত্তরে কোনো নিয়ম চালু হয়নি। সাধারণ চেক-ইন সময়সূচি প্রযোজ্য থাকবে।</string>
+    <!-- Stored precaution levels -->
     <string name="precautions_required">আবশ্যক</string>
-    <string name="precautions_required_note">ছাড়া লাইভ হলে লেখা থাকে</string>
     <string name="precautions_recommended">সুপারিশকৃত</string>
-    <string name="precautions_recommended_note">বাদ দিলে লেখা থাকে</string>
     <string name="precautions_consider">বিবেচনা করুন</string>
-    <string name="precautions_revised_saved">সংশোধিত পরিকল্পনা সংস্করণ %1$d হিসেবে সংরক্ষিত হয়েছে।</string>
-    <string name="precautions_reacceptance_pending">পুনরায় গ্রহণযোগ্যতা অপেক্ষমাণ — বাডিকে সংশোধিত পরিকল্পনা গ্রহণ করতে হবে। বাডিকে কিছু জানানো হয় না; শুধু অপেক্ষমাণ হিসেবে রেকর্ড থাকে।</string>
-    <string name="precautions_draft_saved">পরিকল্পনা খসড়া হিসেবে সংরক্ষিত হয়েছে।</string>
-    <string name="precautions_back_home">হোমে ফিরে যান</string>
-    <string name="precautions_save_plan">পরিকল্পনা সংরক্ষণ করুন</string>
-    <string name="precautions_save_failed">সংরক্ষণ ব্যর্থ হয়েছে। কিছুই সংরক্ষিত হয়নি — আবার চেষ্টা করুন।</string>
-    <string name="precautions_change_answers">আমার উত্তর বদলান</string>
-    <string name="precautions_risk_tier">ঝুঁকির স্তর: %1$s</string>
-    <string name="precautions_because">কারণ: %1$s</string>
-    <string name="precautions_dismissed">বাদ দেওয়া হয়েছে: %1$s</string>
-    <string name="precautions_undo_dismissal">বাদ দেওয়া বাতিল করুন</string>
-    <string name="precautions_why_dismiss">এটি কেন বাদ দিচ্ছেন?</string>
-    <string name="precautions_keep_it">রাখুন</string>
-    <string name="precautions_dismiss_with_reason">কারণ দিয়ে বাদ দিন</string>
-    <string name="precautions_what_would_change">এই পরিকল্পনা কী বদলাবে?</string>
-    <string name="precautions_what_would_change_hint">সবচেয়ে সাধারণ দুটি বদল দেখুন। আপনার উত্তর যেমন আছে তেমনই থাকবে।</string>
-    <string name="precautions_preview_alone">একা যাওয়া</string>
-    <string name="precautions_preview_no_change">কোনো সতর্কতা বদলাবে না, তবে স্তর বা চেক-ইনের ব্যবধান বদলাতে পারে: স্তর %1$s, প্রতি %2$d মিনিটে।</string>
-    <string name="precautions_would_add">যোগ হবে:</string>
-    <string name="precautions_would_add_item">+ %1$s — %2$s</string>
-    <string name="precautions_would_remove">আর প্রযোজ্য হবে না:</string>
-    <string name="precautions_would_remove_item">− %1$s</string>
-    <string name="precautions_tier_would_be">স্তর হবে %1$s, চেক-ইন প্রতি %2$d মিনিটে।</string>
-    <string name="precautions_matches">আপনার বর্তমান উত্তরের সঙ্গে মিলে যাচ্ছে।</string>
-
-    <!-- Envelopes list -->
-    <string name="envelopes_title">পরিকল্পনা</string>
 
     <!-- Envelope detail -->
     <string name="envelope_detail_not_found">এই খামটি পাওয়া যায়নি।</string>
@@ -411,34 +322,6 @@
     <string name="incident_form_save">রিপোর্ট সংরক্ষণ করুন</string>
     <string name="incident_form_saved">রিপোর্ট এই ফোনে সংরক্ষিত হয়েছে</string>
 
-    <!-- Invalidation diff -->
-    <string name="invalidation_title">কী বদলেছে?</string>
-    <string name="invalidation_version">সংস্করণ %1$d</string>
-    <string name="invalidation_loading">সংরক্ষিত পরিকল্পনা লোড হচ্ছে…</string>
-    <string name="invalidation_load_failed">এই পরিকল্পনা লোড করা যায়নি। পেছনে গিয়ে আবার চেষ্টা করুন।</string>
-    <string name="invalidation_edit_hint">প্রভাব দেখতে একটি উত্তর সম্পাদনা করুন। এখনো কিছুই সংরক্ষিত হয়নি।</string>
-    <string name="invalidation_engagement">কাজ</string>
-    <string name="invalidation_venue">স্থান</string>
-    <string name="invalidation_impact">প্রভাব</string>
-    <string name="invalidation_changed">বদলেছে: %1$s</string>
-    <string name="invalidation_tier">ঝুঁকির স্তর: %1$s → %2$s</string>
-    <string name="invalidation_interval">চেক-ইনের ব্যবধান: %1$d মিনিট → %2$d মিনিট</string>
-    <string name="invalidation_unchanged_one">%1$dটি সতর্কতা অপরিবর্তিত।</string>
-    <string name="invalidation_unchanged_many">%1$dটি সতর্কতা অপরিবর্তিত।</string>
-    <string name="invalidation_no_longer">আর প্রযোজ্য নয়</string>
-    <string name="invalidation_newly_required">নতুন করে প্রয়োজন</string>
-    <string name="invalidation_revise">পরিকল্পনা সংশোধন করুন</string>
-    <string name="invalidation_status_not_revisable">এই পরিকল্পনা আর সংশোধন করা যাবে না। শুধু খসড়া, প্রস্তাবিত বা লাইভ পরিকল্পনা বদলানো যায়।</string>
-    <string name="field_engagement_type">কাজের ধরন</string>
-    <string name="field_venue">স্থান</string>
-    <string name="field_time">সময়</string>
-    <string name="field_duration">সময়কাল</string>
-    <string name="field_company">সঙ্গ</string>
-    <string name="field_counterparty">অন্য পক্ষ</string>
-    <string name="field_travel">যাতায়াত</string>
-    <string name="field_connectivity">সিগন্যাল</string>
-    <string name="field_buddy">বাডি</string>
-
     <!-- More -->
     <string name="vault_incidents">ঘটনার রিপোর্ট</string>
 
@@ -477,8 +360,6 @@
     <string name="envelope_choose_someone_else">অন্য কাউকে বেছে নিন</string>
     <string name="envelope_go_live_without_buddy">বাডি ছাড়াই লাইভ করুন</string>
     <string name="envelope_add_trusted_contact">বিশ্বস্ত যোগাযোগ যোগ করুন</string>
-    <string name="envelope_not_sent_yet">এখনো পাঠানো হয়নি।</string>
-    <string name="envelope_send_revised_plan">সংশোধিত পরিকল্পনা পাঠান</string>
     <string name="home_open_draft_plan">খসড়া পরিকল্পনা খুলুন</string>
     <string name="home_send_plan_to_buddy">এই পরিকল্পনাটি বাডির কাছে পাঠান</string>
     <string name="envelope_no_buddy_accepted">কোনো বাডি গ্রহণ করেনি।</string>

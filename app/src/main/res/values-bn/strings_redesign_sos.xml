@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Direction A redesign (15 Dec 2026): always-armed SOS, home-screen
+     widget and shake-to-SOS. Bangla twin of
+     values/strings_redesign_sos.xml — keep the pair in step. -->
+<resources>
+    <string name="sos_redesign_no_plan_title">SOS প্রস্তুত — কোনো পরিকল্পনা লাগবে না</string>
+    <string name="sos_redesign_no_plan_body">আপনার সার্কেল আপনার অবস্থানসহ একটি টেক্সট পাবেন, আর রেকর্ডিং শুরু হবে। আগে বাতিল করার জন্য কয়েক সেকেন্ড সময় পাবেন।</string>
+    <string name="sos_redesign_circle_count">আপনার সার্কেলে %1$d জন</string>
+    <string name="sos_redesign_circle_empty">আপনার সার্কেলে এখনো কেউ নেই</string>
+    <string name="sos_redesign_sign_in_title">SOS ব্যবহার করতে সাইন ইন করুন</string>
+    <string name="sos_redesign_sign_in_body">SOS আপনার অ্যাকাউন্ট থেকে আপনার সার্কেলকে টেক্সট করে। আগে সাইন ইন করুন — অথবা এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
+    <string name="sos_redesign_button_tap">SOS\nট্যাপ করুন — বাতিল করতে %1$d সেকেন্ড</string>
+    <string name="sos_redesign_button_hold">SOS\n৩ সেকেন্ড ধরে রাখুন</string>
+    <string name="sos_redesign_im_safe">আমি নিরাপদ — SOS শেষ করুন</string>
+    <string name="sos_redesign_ended_title">SOS শেষ হয়েছে</string>
+    <string name="sos_redesign_ended_body">আপনি %1$s-এ নিজেকে নিরাপদ হিসেবে চিহ্নিত করেছেন। চলমান কোনো রেকর্ডিং থাকলে তা আপনার ভল্টে সংরক্ষিত হয়েছে।</string>
+    <string name="sos_redesign_help_sent">সাহায্যের অ্যালার্ট পাঠানো হয়েছে</string>
+    <string name="sos_redesign_status_sms">আপনার সার্কেলকে SMS পাঠানো হয়েছে</string>
+    <string name="sos_redesign_status_location_shared">টেক্সটে অবস্থান শেয়ার করা হয়েছে</string>
+    <string name="sos_redesign_status_location_unavailable">টেক্সটে অবস্থান পাওয়া যায়নি</string>
+    <string name="sos_redesign_status_recording">আপনার ভল্টে অডিও + ভিডিও রেকর্ড হচ্ছে</string>
+    <string name="sos_redesign_status_recording_saved">রেকর্ডিং আপনার ভল্টে সংরক্ষিত হয়েছে</string>
+
+    <string name="sos_widget_label">SOS</string>
+    <string name="sos_widget_description">এক ট্যাপে BarSentinel SOS খোলে। অ্যাপে নিশ্চিত না করা পর্যন্ত কিছুই পাঠানো হয় না।</string>
+    <string name="sos_widget_tap_hint">SOS খুলতে ট্যাপ করুন</string>
+
+    <string name="shake_sos_channel_name">ঝাঁকিয়ে SOS</string>
+    <string name="shake_sos_channel_description">ঝাঁকিয়ে SOS চালু থাকলে এটি দেখা যায়, যাতে আপনি বুঝতে পারেন এটি চলছে এবং থামাতে পারেন।</string>
+    <string name="shake_sos_alert_channel_name">ঝাঁকিয়ে SOS অ্যালার্ট</string>
+    <string name="shake_sos_notification_title">ঝাঁকিয়ে SOS চালু আছে</string>
+    <string name="shake_sos_notification_text">SOS খুলতে ফোনটি জোরে ঝাঁকান। অ্যাপে নিশ্চিত না করা পর্যন্ত কিছুই পাঠানো হয় না।</string>
+    <string name="shake_sos_stop">থামান</string>
+    <string name="shake_sos_alert_title">ঝাঁকুনি শনাক্ত হয়েছে</string>
+    <string name="shake_sos_alert_text">SOS নিশ্চিত করতে BarSentinel খুলুন। এখনো কিছুই পাঠানো হয়নি।</string>
+    <string name="shake_sos_open">SOS খুলুন</string>
+    <string name="shake_sos_start_failed">ঝাঁকিয়ে SOS শুরু করা যায়নি। BarSentinel খুলে আবার চেষ্টা করুন।</string>
+    <string name="sos_intent_failed">এই ফোনে সেটি খোলা যায়নি। এখনই সাহায্য দরকার হলে ৯৯৯-এ কল করুন।</string>
+</resources>

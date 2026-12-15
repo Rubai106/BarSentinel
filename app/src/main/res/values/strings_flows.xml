@@ -1,20 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Wave 2 feature-flow strings. EN/BN parity is exact with values-bn. -->
-    <string name="flows_schedule_area_label">Area</string>
-    <string name="flows_schedule_area_hint">e.g. Dhanmondi</string>
-    <string name="flows_schedule_start">Starts</string>
-    <string name="flows_schedule_end">Expected end</string>
-    <string name="flows_schedule_pick_start">Pick start date and time</string>
-    <string name="flows_schedule_pick_end">Pick end date and time</string>
-    <string name="flows_schedule_not_set">Not set yet</string>
-    <string name="flows_schedule_end_before_start">The expected end must be after the start. Pick a later end time.</string>
-    <string name="flows_schedule_required">Add the area and the start and end times to continue.</string>
-    <string name="flows_template_replace_title">Replace your answers?</string>
-    <string name="flows_template_replace_body">You already have answers saved. Using this template will replace them. Your area and times stay as they are.</string>
-    <string name="flows_template_replace_confirm">Use template</string>
-    <string name="flows_template_replace_keep">Keep my answers</string>
-    <string name="flows_revision_blocked">This plan can no longer be revised because it is closed or escalating. Start a new plan instead.</string>
     <string name="flows_contact_duplicate_phone">A trusted contact with this phone number is already saved.</string>
     <string name="flows_phone_letters">That number has letters in it. Use digits only, with an optional + at the start.</string>
     <string name="flows_evidence_open">Open and check this item</string>

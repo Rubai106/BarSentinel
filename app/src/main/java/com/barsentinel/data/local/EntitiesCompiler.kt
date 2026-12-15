@@ -3,9 +3,12 @@ package com.barsentinel.data.local
 import androidx.room.Entity
 
 /**
- * Compiler entities (spec §7, §13). Compiler inputs are stored per envelope
- * version so invalidation can diff original vs changed inputs. Precautions
- * are data, not just UI text: the explanation survives export.
+ * Stored protocol entities (spec §7, §13). The compile wizard is gone
+ * (Direction A redesign), but the rows it wrote stay: the envelope
+ * detail reads the stored precautions as the plan's protocol, the
+ * extend guard reads the stored answers, and export carries both.
+ * Precautions are data, not just UI text: the explanation survives
+ * export.
  */
 
 @Entity(tableName = "compiler_inputs", primaryKeys = ["envelopeId", "envelopeVersion"])

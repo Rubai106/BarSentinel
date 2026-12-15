@@ -3,9 +3,9 @@ package com.barsentinel.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.barsentinel.data.auth.AuthRepository
 import com.barsentinel.data.buddy.BuddyRepository
-import androidx.room.withTransaction
 import com.barsentinel.data.local.AcceptanceDao
 import com.barsentinel.data.local.AcceptanceEntity
 import com.barsentinel.data.local.BarSentinelDatabase
@@ -13,6 +13,7 @@ import com.barsentinel.data.local.ChainHeadAnchor
 import com.barsentinel.data.local.CheckInDao
 import com.barsentinel.data.local.CheckInEntity
 import com.barsentinel.data.local.ContactDao
+import com.barsentinel.data.local.ContactEntity
 import com.barsentinel.data.local.EnvelopeDao
 import com.barsentinel.data.local.EnvelopeEntity
 import com.barsentinel.data.local.TimelineDao
@@ -24,8 +25,8 @@ import com.barsentinel.di.AppContainer
 import com.barsentinel.domain.buddy.EnvelopeMirror
 import com.barsentinel.domain.buddy.ProposalStatus
 import com.barsentinel.domain.envelope.EnvelopeLifecycle
-import com.barsentinel.domain.practice.PracticeMode
 import com.barsentinel.domain.timeline.TimelineChain
+import java.util.UUID
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,20 +37,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Home dashboard state, from real Room data only. Priority order for the
- * hero: escalating (SOS in progress) first — Home must never claim "no
- * live plan" while an SOS is active — then live, then proposed, then
- * none. The buddy card and recent activity read the same real rows.
+ * Home state after the SOS-first redesign, from real Room data only.
+ * Priority for the hero: escalating (SOS in progress) first — Home must
+ * never claim "protected, nothing running" while an SOS is active —
+ * then a live check-in timer, then a proposed (legacy) plan, then none.
+ * The circle list feeds the Protected pill, Broadcast and Watch me.
  */
 sealed interface HomeUiState {
     data object Loading : HomeUiState
-    data class NoEnvelope(
-        /** Real drafts only; a practice draft is labelled separately. */
-        val draftCount: Int = 0,
-        /** The one real draft to open when there is exactly one. */
-        val draftId: String? = null,
-        val hasPracticeDraft: Boolean = false
-    ) : HomeUiState
+    data object NoEnvelope : HomeUiState
     data class Proposed(
         val envelope: EnvelopeEntity,
         val buddyName: String?,
@@ -98,36 +94,34 @@ class HomeViewModel(
     private val _state = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
-    /** Advocate's display name for the greeting; empty until loaded. */
+    /** Advocate's display name for the header avatar; empty until loaded. */
     private val _advocateName = MutableStateFlow("")
     val advocateName: StateFlow<String> = _advocateName.asStateFlow()
 
-    /** Profile photo path for the greeting avatar; empty = initials. */
+    /** Profile photo path for the header avatar; empty = initials. */
     private val _photoPath = MutableStateFlow("")
     val photoPath: StateFlow<String> = _photoPath.asStateFlow()
 
-    /** Newest timeline events across this account's plans. */
-    private val _recentEvents = MutableStateFlow<List<TimelineEventEntity>>(emptyList())
-    val recentEvents: StateFlow<List<TimelineEventEntity>> = _recentEvents.asStateFlow()
+    /** The trusted circle, owner-scoped. Empty until loaded / when none. */
+    private val _contacts = MutableStateFlow<List<ContactEntity>>(emptyList())
+    val contacts: StateFlow<List<ContactEntity>> = _contacts.asStateFlow()
 
-    /** Envelope the Timeline quick action opens; null when no plan exists. */
+    /** Newest envelope id, for Records' timer/timeline rows; null when none. */
     private val _latestEnvelopeId = MutableStateFlow<String?>(null)
     val latestEnvelopeId: StateFlow<String?> = _latestEnvelopeId.asStateFlow()
 
-    /** Practice plan ids, so recent activity can label practice events. */
-    private val _practiceEnvelopeIds = MutableStateFlow<Set<String>>(emptySet())
-    val practiceEnvelopeIds: StateFlow<Set<String>> = _practiceEnvelopeIds.asStateFlow()
-
-    /** True briefly after a Home check-in so the button can confirm. */
+    /** True briefly after a check-in so the button can confirm. */
     private val _justCheckedIn = MutableStateFlow(false)
     val justCheckedIn: StateFlow<Boolean> = _justCheckedIn.asStateFlow()
 
-    /** True when the last Home check-in could not be saved. */
+    /** True when the last check-in could not be saved. */
     private val _checkInFailed = MutableStateFlow(false)
     val checkInFailed: StateFlow<Boolean> = _checkInFailed.asStateFlow()
 
     private var latest: List<EnvelopeEntity> = emptyList()
     private var checkingIn = false
+    private var endingWatch = false
+    private var startingWatch = false
 
     /**
      * The live Firestore proposal status (PENDING/ACCEPTED/DECLINED) for
@@ -151,8 +145,6 @@ class HomeViewModel(
                 loadProfile(uid)
                 envelopeDao.getLatestVersionsForOwner(uid).collect { envelopes ->
                     latest = envelopes
-                    _practiceEnvelopeIds.value = envelopes
-                        .filter { it.isPractice }.map { it.id }.toSet()
                     _latestEnvelopeId.value = envelopes
                         .maxByOrNull { it.createdAtEpochMillis }?.id
                     refresh()
@@ -161,8 +153,8 @@ class HomeViewModel(
         }
         viewModelScope.launch {
             if (uid != null) {
-                timelineDao.getRecentForOwner(uid, RECENT_LIMIT).collect { events ->
-                    _recentEvents.value = events
+                contactDao.getAllForOwner(uid).collect { rows ->
+                    _contacts.value = rows
                 }
             }
         }
@@ -184,7 +176,7 @@ class HomeViewModel(
     }
 
     /**
-     * Re-read on entry/resume: the greeting (a profile edit may have
+     * Re-read on entry/resume: the header (a profile edit may have
      * landed since this ViewModel was created — tab ViewModels are
      * kept) and the buddy acceptance for the current plan.
      */
@@ -208,15 +200,6 @@ class HomeViewModel(
      * later acceptance by the same buddy on a resent proposal.
      */
     private fun observeProposalFor(envelope: EnvelopeEntity) {
-        // Practice plans have no Firestore proposal to observe; their
-        // acceptance is the local practice row, read in refresh().
-        if (!PracticeMode.usesFirestore(envelope.isPractice)) {
-            proposalJob?.cancel()
-            proposalKey = null
-            observedProposalId = null
-            proposalStatus = null
-            return
-        }
         val key = envelope.id to envelope.version
         val proposalId = settingsStore?.proposalId(envelope.id, envelope.version)
             ?: "${envelope.id}-v${envelope.version}"
@@ -275,11 +258,88 @@ class HomeViewModel(
     }
 
     /**
-     * Records a check-in from Home, exactly as the plan detail screen
-     * does: check-in row + hash-chained event locally, then a best-effort
-     * mirror merge so the buddy's next-check-in time moves too. The
-     * existing mirror is read first and copied, so buddy binding, phones
-     * and any live location fields are preserved untouched.
+     * Starts a Watch-me check-in timer: one LIVE envelope of type
+     * WATCH_ME, buddy = first circle contact (second contact kept as
+     * the second pair of eyes), a hash-chained LIVE timeline event,
+     * then a best-effort status mirror so a buddy watching in the app
+     * sees the end time. The interval equals the chosen duration, so
+     * "next check-in due" is the end time itself. Refuses while any
+     * timer/SOS is already live — one running timer at a time.
+     * [onResult] runs on the main thread with true when the timer is
+     * stored (the mirror and the SMS are best-effort on top).
+     */
+    fun startWatch(durationMinutes: Int, onResult: (Boolean) -> Unit) {
+        if (startingWatch) return
+        startingWatch = true
+        viewModelScope.launch {
+            val started = runCatching {
+                val uid = authRepository?.currentUser()?.uid
+                    ?: error("Nobody is signed in")
+                check(_state.value !is HomeUiState.Live &&
+                    _state.value !is HomeUiState.Escalating) {
+                    "A timer or SOS is already running"
+                }
+                val circle = contactDao.getAllForOwnerList(uid)
+                check(circle.isNotEmpty()) { "Watch me needs a circle" }
+                val now = System.currentTimeMillis()
+                val envelope = EnvelopeEntity(
+                    id = UUID.randomUUID().toString(),
+                    ownerId = uid,
+                    version = 1,
+                    status = EnvelopeLifecycle.LIVE,
+                    type = WATCH_ME_TYPE,
+                    venueCategory = "OTHER",
+                    areaLabel = "",
+                    startEpochMillis = now,
+                    expectedEndEpochMillis = now + durationMinutes * 60_000L,
+                    intervalMinutes = durationMinutes,
+                    graceMinutes = WATCH_GRACE_MINUTES,
+                    tier = "STANDARD",
+                    rulesetVersion = WATCH_RULESET,
+                    buddyId = circle.first().id,
+                    secondContactId = circle.getOrNull(1)?.id,
+                    createdAtEpochMillis = now
+                )
+                val write: suspend () -> TimelineEventEntity = {
+                    envelopeDao.insert(envelope)
+                    TimelineWriter(timelineDao).recordEvent(
+                        envelopeId = envelope.id,
+                        eventType = TimelineChain.LIVE,
+                        canonicalPayload = TimelineChain.statusPayload(
+                            EnvelopeLifecycle.LIVE, "Watch-me timer started"
+                        ),
+                        timestampEpochMillis = now
+                    )
+                }
+                val event = if (database != null) {
+                    database.withTransaction { write() }
+                } else {
+                    write()
+                }
+                chainHeadAnchor?.put(event.envelopeId, event.sequence, event.eventHash)
+                envelope
+            }.getOrNull()
+            if (started != null) {
+                pushMirror(
+                    envelope = started,
+                    status = EnvelopeLifecycle.LIVE,
+                    lastCheckInAt = started.startEpochMillis,
+                    nextCheckInDue = started.expectedEndEpochMillis
+                )
+            }
+            startingWatch = false
+            onResult(started != null)
+        }
+    }
+
+    /**
+     * Records a check-in. For a Watch-me timer the end time also moves
+     * out by the timer's interval — checking in means "still out, keep
+     * watching" — in the same transaction as the check-in row and the
+     * hash-chained event, then a best-effort mirror merge so the
+     * buddy's next-check-in time moves too. The existing mirror is read
+     * first and copied, so buddy binding, phones and any live location
+     * fields are preserved untouched.
      */
     fun checkIn() {
         val live = (_state.value as? HomeUiState.Live) ?: return
@@ -308,11 +368,20 @@ class HomeViewModel(
                 check(EnvelopeLifecycle.canCheckIn(fresh.status)) {
                     "Cannot check in while the envelope is ${fresh.status}"
                 }
+                val extended = if (fresh.type == WATCH_ME_TYPE) {
+                    fresh.copy(
+                        expectedEndEpochMillis = fresh.expectedEndEpochMillis +
+                            fresh.intervalMinutes * 60_000L
+                    )
+                } else {
+                    fresh
+                }
                 // Row + hash-chained event in one transaction; the
                 // anchor is recorded after it commits, from the
                 // returned event (SharedPreferences is not part of a
                 // Room transaction).
                 val write: suspend () -> TimelineEventEntity = {
+                    if (extended != fresh) envelopeDao.update(extended)
                     checkInDao.insert(
                         CheckInEntity(
                             envelopeId = fresh.id,
@@ -337,7 +406,7 @@ class HomeViewModel(
                     write()
                 }
                 chainHeadAnchor?.put(event.envelopeId, event.sequence, event.eventHash)
-                fresh
+                extended
             }
             val fresh = result.getOrNull()
             if (fresh == null) {
@@ -345,53 +414,12 @@ class HomeViewModel(
             } else {
                 _justCheckedIn.value = true
                 refresh()
-                // Practice check-ins stay on this phone: no mirror.
-                if (!PracticeMode.usesFirestore(fresh.isPractice)) {
-                    delay(2_500)
-                    _justCheckedIn.value = false
-                    checkingIn = false
-                    return@launch
-                }
-                // Best-effort mirror merge after the local save: creates
-                // the mirror when none exists yet, and never overwrites
-                // an escalating/SOS mirror status with LIVE.
-                val repo = buddyRepository
-                if (repo != null) {
-                    try {
-                        val mirror = repo.observeMirror(fresh.id).first()
-                        val nextDue = now + fresh.intervalMinutes * 60_000L
-                        val updated = if (mirror != null) {
-                            mirror.copy(
-                                status = if (mirror.status == "ESCALATING" ||
-                                    mirror.sosAtEpochMillis != null
-                                ) {
-                                    mirror.status
-                                } else {
-                                    EnvelopeLifecycle.LIVE
-                                },
-                                lastCheckInAtEpochMillis = now,
-                                nextCheckInDueEpochMillis = nextDue,
-                                updatedAtEpochMillis = now
-                            )
-                        } else {
-                            EnvelopeMirror(
-                                envelopeId = fresh.id,
-                                advocateUid = fresh.ownerId,
-                                status = EnvelopeLifecycle.LIVE,
-                                lastCheckInAtEpochMillis = now,
-                                nextCheckInDueEpochMillis = nextDue,
-                                graceMinutes = fresh.graceMinutes,
-                                advocatePhone = userDao.getById(fresh.ownerId)
-                                    ?.phone?.takeIf { it.isNotBlank() },
-                                updatedAtEpochMillis = now
-                            )
-                        }
-                        repo.updateMirror(updated, includeLocation = false)
-                    } catch (failure: Exception) {
-                        // Mirror is best-effort; the local check-in stands.
-                        if (failure is kotlinx.coroutines.CancellationException) throw failure
-                    }
-                }
+                pushMirror(
+                    envelope = fresh,
+                    status = EnvelopeLifecycle.LIVE,
+                    lastCheckInAt = now,
+                    nextCheckInDue = fresh.expectedEndEpochMillis
+                )
                 delay(2_500)
                 _justCheckedIn.value = false
             }
@@ -400,10 +428,133 @@ class HomeViewModel(
     }
 
     /**
+     * Ends the running Watch-me timer safely ("I'm safe"): status
+     * CLOSED_SAFE + hash-chained CLOSED event in one transaction, then
+     * a best-effort mirror clear so sharing stops with the status
+     * change. [onResult] runs on the main thread.
+     */
+    fun endWatch(onResult: (Boolean) -> Unit = {}) {
+        val live = (_state.value as? HomeUiState.Live) ?: run {
+            onResult(false)
+            return
+        }
+        if (endingWatch) return
+        endingWatch = true
+        val envelope = live.envelope
+        viewModelScope.launch {
+            val closed = runCatching {
+                val write: suspend () -> TimelineEventEntity = {
+                    val fresh = envelopeDao.getLatestVersion(envelope.id)
+                        ?: error("Envelope not found")
+                    check(fresh.ownerId == envelope.ownerId &&
+                        fresh.version == envelope.version) { "Plan changed" }
+                    check(EnvelopeLifecycle.canClose(fresh.status)) {
+                        "Cannot close an envelope in status ${fresh.status}"
+                    }
+                    envelopeDao.update(
+                        fresh.copy(status = EnvelopeLifecycle.CLOSED_SAFE)
+                    )
+                    TimelineWriter(timelineDao).recordEvent(
+                        envelopeId = fresh.id,
+                        eventType = TimelineChain.CLOSED,
+                        canonicalPayload = TimelineChain.statusPayload(
+                            EnvelopeLifecycle.CLOSED_SAFE, "Watch-me timer ended safely"
+                        )
+                    )
+                }
+                val event = if (database != null) {
+                    database.withTransaction { write() }
+                } else {
+                    write()
+                }
+                chainHeadAnchor?.put(event.envelopeId, event.sequence, event.eventHash)
+                envelope
+            }.getOrNull()
+            if (closed != null) {
+                refresh()
+                pushMirror(
+                    envelope = closed,
+                    status = EnvelopeLifecycle.CLOSED_SAFE,
+                    lastCheckInAt = null,
+                    nextCheckInDue = null,
+                    clear = true
+                )
+            }
+            endingWatch = false
+            onResult(closed != null)
+        }
+    }
+
+    /**
+     * Best-effort status mirror write, merging with the mirror already
+     * in Firestore so a status write never wipes buddy binding, SOS or
+     * location fields. A mirror that is escalating/SOS is never
+     * overwritten back to LIVE by a check-in.
+     */
+    private suspend fun pushMirror(
+        envelope: EnvelopeEntity,
+        status: String,
+        lastCheckInAt: Long?,
+        nextCheckInDue: Long?,
+        clear: Boolean = false
+    ) {
+        val repo = buddyRepository ?: return
+        val now = System.currentTimeMillis()
+        try {
+            val mirror = withTimeoutOrNull(3_000L) {
+                repo.observeMirror(envelope.id).first()
+            }
+            val advocatePhone = runCatching {
+                userDao.getById(envelope.ownerId)?.phone?.takeIf { it.isNotBlank() }
+            }.getOrNull()
+            val updated = if (mirror != null) {
+                mirror.copy(
+                    status = if (status == EnvelopeLifecycle.LIVE &&
+                        (mirror.status == EnvelopeLifecycle.ESCALATING ||
+                            mirror.sosAtEpochMillis != null)
+                    ) {
+                        mirror.status
+                    } else {
+                        status
+                    },
+                    lastCheckInAtEpochMillis =
+                        lastCheckInAt ?: mirror.lastCheckInAtEpochMillis,
+                    nextCheckInDueEpochMillis = nextCheckInDue,
+                    graceMinutes = envelope.graceMinutes,
+                    expectedEndEpochMillis = envelope.expectedEndEpochMillis,
+                    advocatePhone = advocatePhone ?: mirror.advocatePhone,
+                    updatedAtEpochMillis = now
+                )
+            } else {
+                EnvelopeMirror(
+                    envelopeId = envelope.id,
+                    advocateUid = envelope.ownerId,
+                    status = status,
+                    lastCheckInAtEpochMillis = lastCheckInAt,
+                    nextCheckInDueEpochMillis = nextCheckInDue,
+                    graceMinutes = envelope.graceMinutes,
+                    expectedEndEpochMillis = envelope.expectedEndEpochMillis,
+                    advocatePhone = advocatePhone,
+                    updatedAtEpochMillis = now
+                )
+            }
+            repo.updateMirror(
+                updated,
+                includeLocation = false,
+                clearLocation = clear,
+                clearSos = clear
+            )
+        } catch (failure: Exception) {
+            // Mirror is best-effort; the local record stands.
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+        }
+    }
+
+    /**
      * Expires one overdue LIVE plan exactly as the plan detail does:
      * re-read inside the transaction, status + hash-chained EXPIRED
      * event together, anchor after commit, then a best-effort mirror
-     * clear for a real plan so sharing stops with the status change.
+     * clear so sharing stops with the status change.
      * True when this call expired it.
      */
     private suspend fun expireEnvelope(envelope: EnvelopeEntity): Boolean {
@@ -452,26 +603,14 @@ class HomeViewModel(
             }
             true
         }.getOrDefault(false)
-        if (expired && PracticeMode.usesFirestore(envelope.isPractice)) {
-            val repo = buddyRepository
-            if (repo != null) {
-                runCatching {
-                    val mirror = withTimeoutOrNull(3_000L) {
-                        repo.observeMirror(envelope.id).first()
-                    }
-                    if (mirror != null) {
-                        repo.updateMirror(
-                            mirror.copy(
-                                status = EnvelopeLifecycle.EXPIRED,
-                                nextCheckInDueEpochMillis = null,
-                                updatedAtEpochMillis = System.currentTimeMillis()
-                            ),
-                            clearLocation = true,
-                            clearSos = true
-                        )
-                    }
-                }
-            }
+        if (expired) {
+            pushMirror(
+                envelope = envelope,
+                status = EnvelopeLifecycle.EXPIRED,
+                lastCheckInAt = null,
+                nextCheckInDue = null,
+                clear = true
+            )
         }
         return expired
     }
@@ -482,27 +621,14 @@ class HomeViewModel(
         latest.filter { it.status == EnvelopeLifecycle.LIVE }
             .forEach { expireEnvelope(it) }
         val envelopes = latest
-        // Within each status tier a real plan wins over a practice
-        // plan: Home must never present a rehearsal as the current
-        // plan while a real one sits in the same tier.
         fun pick(status: String): EnvelopeEntity? =
-            envelopes.firstOrNull { it.status == status && !it.isPractice }
-                ?: envelopes.firstOrNull { it.status == status }
+            envelopes.firstOrNull { it.status == status }
         val escalating = pick(EnvelopeLifecycle.ESCALATING)
         val live = pick(EnvelopeLifecycle.LIVE)
         val proposed = pick(EnvelopeLifecycle.PROPOSED)
         val current = escalating ?: live ?: proposed
         if (current == null) {
-            val draftEnvelopes = envelopes.filter {
-                it.status == EnvelopeLifecycle.DRAFT && !it.isPractice
-            }
-            _state.value = HomeUiState.NoEnvelope(
-                draftCount = draftEnvelopes.size,
-                draftId = draftEnvelopes.singleOrNull()?.id,
-                hasPracticeDraft = envelopes.any {
-                    it.status == EnvelopeLifecycle.DRAFT && it.isPractice
-                }
-            )
+            _state.value = HomeUiState.NoEnvelope
             return
         }
         val buddy = current.buddyId?.let { contactDao.getByIdOwned(it, current.ownerId) }
@@ -567,8 +693,11 @@ class HomeViewModel(
         }
     }
 
-    private companion object {
-        const val RECENT_LIMIT = 3
+    companion object {
+        /** Envelope type stored for Watch-me check-in timers. */
+        const val WATCH_ME_TYPE = "WATCH_ME"
+        private const val WATCH_RULESET = "watch-me-1"
+        private const val WATCH_GRACE_MINUTES = 10
     }
 }
 

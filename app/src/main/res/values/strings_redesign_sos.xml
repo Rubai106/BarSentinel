@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Direction A redesign (15 Dec 2026): always-armed SOS, home-screen
+     widget and shake-to-SOS. Every string here has a Bangla twin in
+     values-bn/strings_redesign_sos.xml — keep the pair in step. -->
+<resources>
+    <string name="sos_redesign_no_plan_title">SOS is ready — no plan needed</string>
+    <string name="sos_redesign_no_plan_body">Your circle gets a text with your location, and recording starts. You get a few seconds to cancel first.</string>
+    <string name="sos_redesign_circle_count">%1$d in your circle</string>
+    <string name="sos_redesign_circle_empty">No one in your circle yet</string>
+    <string name="sos_redesign_sign_in_title">Sign in to use SOS</string>
+    <string name="sos_redesign_sign_in_body">SOS texts your circle from your account. Sign in first — or call 999 now if you need help.</string>
+    <string name="sos_redesign_button_tap">SOS\nTap — %1$ds to cancel</string>
+    <string name="sos_redesign_button_hold">SOS\nHold 3 seconds</string>
+    <string name="sos_redesign_im_safe">I\'m safe — end SOS</string>
+    <string name="sos_redesign_ended_title">SOS ended</string>
+    <string name="sos_redesign_ended_body">You marked yourself safe at %1$s. Any recording that was running was saved to your vault.</string>
+    <string name="sos_redesign_help_sent">Help alert sent</string>
+    <string name="sos_redesign_status_sms">SMS sent to your circle</string>
+    <string name="sos_redesign_status_location_shared">Location shared in the text</string>
+    <string name="sos_redesign_status_location_unavailable">Location was unavailable in the text</string>
+    <string name="sos_redesign_status_recording">Recording audio + video to your vault</string>
+    <string name="sos_redesign_status_recording_saved">Recording saved to your vault</string>
+
+    <string name="sos_widget_label">SOS</string>
+    <string name="sos_widget_description">One tap opens BarSentinel SOS. Nothing is sent until you confirm in the app.</string>
+    <string name="sos_widget_tap_hint">Tap to open SOS</string>
+
+    <string name="shake_sos_channel_name">Shake-to-SOS</string>
+    <string name="shake_sos_channel_description">Shows while shake-to-SOS is switched on, so you can see it is running and stop it.</string>
+    <string name="shake_sos_alert_channel_name">Shake-to-SOS alert</string>
+    <string name="shake_sos_notification_title">Shake-to-SOS is on</string>
+    <string name="shake_sos_notification_text">Shake your phone firmly to open SOS. Nothing is sent until you confirm in the app.</string>
+    <string name="shake_sos_stop">Stop</string>
+    <string name="shake_sos_alert_title">Shake detected</string>
+    <string name="shake_sos_alert_text">Open BarSentinel to confirm SOS. Nothing has been sent yet.</string>
+    <string name="shake_sos_open">Open SOS</string>
+    <string name="shake_sos_start_failed">Shake-to-SOS could not start. Open BarSentinel and try again.</string>
+    <!-- Pre-existing SosScreen reference with no definition in res/values; defined here so the screen compiles. -->
+    <string name="sos_intent_failed">That could not be opened on this phone. Call 999 if you need help now.</string>
+</resources>
